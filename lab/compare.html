@@ -1,0 +1,51 @@
+<!doctype html><meta charset=utf-8><link rel=stylesheet href="fixture/page.css">
+<body>
+<div id=ref></div>
+<canvas id=c2 content=drawable style="width:600px;height:800px;position:absolute;left:0;top:900px"></canvas>
+<canvas id=cg content=drawable style="width:600px;height:800px;position:absolute;left:0;top:1800px"></canvas>
+<script src="../node_modules/html-to-image/dist/html-to-image.js"></script>
+<script type=module>
+import { prepareCss, captureFO, warmUp } from './fo-capture.js';
+import { domToCanvas } from '../node_modules/modern-screenshot/dist/index.mjs';
+const frag = (await (await fetch('fixture/page.frag.html')).text()).replace('pic.svg', 'fixture/pic.svg');
+const dpr = devicePixelRatio, W = 600 * dpr, H = 800 * dpr;
+ref.innerHTML = frag; const el = ref.firstElementChild;
+const mk = (c) => { c.width = W; c.height = H; c.innerHTML = frag; const e = c.firstElementChild; e.setAttribute('drawable', ''); return e; };
+const e2 = mk(c2), eg = mk(cg);
+await document.fonts.ready; await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
+const paint = (c, f) => new Promise(res => { c.onpaint = () => { c.onpaint = null; res(f()); }; c.requestPaint(); });
+const med = a => a.sort((x, y) => x - y)[a.length >> 1];
+async function bench(f, n = 7) { const ts = []; let r; for (let i = 0; i < n; i++) { const t = performance.now(); r = await f(); ts.push(performance.now() - t); } return { first: +ts[0].toFixed(1), median: +med(ts.slice(1)).toFixed(1), r }; }
+const out = {}, res = {};
+const blank = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+// 1. HTML-in-Canvas, 2D
+{ const ctx = c2.getContext('2d');
+  const b = await bench(() => paint(c2, () => { ctx.reset(); ctx.drawElementImage(e2, 0, 0); }));
+  out.hic2d = b; res.hic2d = c2.toDataURL(); }
+// 2. HTML-in-Canvas, WebGL texture
+{ const gl = cg.getContext('webgl2', { preserveDrawingBuffer: true });
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, `#version 300 es
+  in vec2 a; out vec2 uv; void main(){ uv = a*.5+.5; uv.y = 1.-uv.y; gl_Position = vec4(a,0,1); }`));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `#version 300 es
+  precision highp float; in vec2 uv; uniform sampler2D t; out vec4 o; void main(){ o = texture(t, uv); }`));
+  gl.linkProgram(p); gl.useProgram(p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  const b = await bench(() => paint(cg, () => { gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, eg); gl.viewport(0, 0, W, H); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.finish(); return gl.getError(); }));
+  out.hicgl = b; res.hicgl = cg.toDataURL(); }
+// 3. own foreignObject
+{ const t = performance.now(); const css = await prepareCss(); await warmUp(el, css); out.foPrepareMs = +(performance.now() - t).toFixed(1); out.foCssKB = Math.round(css.length / 1024);
+  let cv; const b = await bench(async () => { const img = await captureFO(el, { scale: dpr, css }); cv = blank(); cv.getContext('2d').drawImage(img, 0, 0); cv.getContext('2d').getImageData(0, 0, 1, 1); });
+  out.fo = b; res.fo = cv.toDataURL(); }
+// 4. html-to-image
+{ let cv; const b = await bench(async () => { cv = await htmlToImage.toCanvas(el, { pixelRatio: dpr }); }, 4); out.h2i = b; res.h2i = cv.toDataURL(); }
+// 5. modern-screenshot
+{ let cv; const b = await bench(async () => { cv = await domToCanvas(el, { scale: dpr }); }, 4); out.ms = b; res.ms = cv.toDataURL(); }
+for (const k in out) if (out[k] && out[k].r !== undefined) { out[k].ret = out[k].r; delete out[k].r; }
+window.__out = out; window.__res = res; document.title = 'done';
+</script>

@@ -1,0 +1,24 @@
+@font-face{font-family:Literata;font-weight:400;src:url(literata-cyrillic-400-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Literata;font-weight:400;src:url(literata-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:Literata;font-weight:700;src:url(literata-cyrillic-700-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Literata;font-weight:700;src:url(literata-latin-700-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122}
+@font-face{font-family:Literata;font-style:italic;font-weight:400;src:url(literata-cyrillic-400-italic.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Literata;font-style:italic;font-weight:400;src:url(literata-latin-400-italic.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122}
+html,body{margin:0;background:#888}
+.page{box-sizing:border-box;width:600px;height:800px;padding:44px 48px;background:linear-gradient(90deg,#efe6d2,#fbf6ea 12%,#fbf6ea);color:#2a2622;
+  font:16px/1.5 Literata,serif;overflow:hidden;position:relative}
+.page h1{font-size:26px;line-height:1.2;margin:0 0 4px;letter-spacing:.01em}
+.page .sub{font-style:italic;color:#7a6a55;margin:0 0 18px;border-bottom:1px solid #c9b99a;padding-bottom:10px}
+.page p{margin:0;text-align:justify;hyphens:auto;text-indent:1.4em}
+.page p.first{text-indent:0}
+.page p.first::first-letter{float:left;font-size:58px;line-height:.85;padding:4px 8px 0 0;font-weight:700;color:#8a2b1d}
+.page figure{float:right;width:170px;margin:6px 0 8px 16px}
+.page figure img{width:100%;display:block;border-radius:6px;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.page figcaption{font-size:11px;line-height:1.3;color:#7a6a55;text-align:center;margin-top:6px}
+.page blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #8a2b1d;background:rgba(138,43,29,.07);font-style:italic}
+.page table{border-collapse:collapse;margin:12px auto;font-size:13px}
+.page td,.page th{border:1px solid #c9b99a;padding:3px 10px}
+.page th{background:#eadfc6}
+.page .badge{display:inline-block;background:#2f5d8a;color:#fff;border-radius:10px;padding:0 8px;font-size:12px;font-style:normal}
+.page .num{position:absolute;bottom:16px;left:0;right:0;text-align:center;font-size:12px;color:#7a6a55}
+.page a{color:#2f5d8a}
