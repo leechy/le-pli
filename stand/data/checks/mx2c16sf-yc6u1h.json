@@ -1,0 +1,31 @@
+{
+ "version": 1,
+ "id": "mx2c16sf-yc6u1h",
+ "createdAt": "2026-11-29T21:09:30.399Z",
+ "device": {
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+  "dpr": 2,
+  "viewport": {
+   "width": 412,
+   "height": 915
+  }
+ },
+ "results": {
+  "webgl2": true,
+  "htmlInCanvas": false,
+  "backend": "foreign-object",
+  "size": {
+   "width": 1200,
+   "height": 1600
+  },
+  "rect": {
+   "x": 0,
+   "y": 0,
+   "width": 1,
+   "height": 1
+  },
+  "readyMs": 252,
+  "maxTextureSize": 16384,
+  "error": null
+ }
+}
