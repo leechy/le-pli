@@ -23,7 +23,7 @@ export interface StandScene {
   setPerspective(value: number): void;
   /** After the sheet settled; not called for a cancelled gesture. */
   ongesture: ((result: GestureResult) => void) | null;
-  /** Plays recorded events in real time as if they were live; resolves when the sheet has settled. */
+  /** Plays recorded events in real time as if they were live; resolves when the sheet has settled, rejects if it is cancelled (resize, reset, another replay). */
   play(events: readonly PointerEventRecord[]): Promise<GestureResult>;
   /** The scene as it is after `steps` fixed steps of the given events, as a PNG data URL (for filmstrips). */
   frameAt(events: readonly PointerEventRecord[], steps: number): string;
@@ -44,7 +44,7 @@ const MAX_SETTLE_MS = 5000;
 interface Gesture {
   events: PointerEventRecord[]; start: number; steps: number;
   /** Live gestures take events from the pointer; a replay has them all from the start. */
-  live: boolean; done?: (r: GestureResult) => void; lastEventAt: number;
+  live: boolean; done?: (r: GestureResult) => void; fail?: (e: Error) => void; lastEventAt: number;
 }
 
 export async function createScene(options: SceneOptions): Promise<StandScene> {
@@ -128,8 +128,8 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
     },
     play(events) {
       cancel(); model.reset(sheet, values);
-      return new Promise<GestureResult>(done => {
-        gesture = { events: events.map(e => ({ ...e })), start: performance.now(), steps: 0, live: false, done, lastEventAt: events.length ? events[events.length - 1].t : 0 };
+      return new Promise<GestureResult>((done, fail) => {
+        gesture = { events: events.map(e => ({ ...e })), start: performance.now(), steps: 0, live: false, done, fail, lastEventAt: events.length ? events[events.length - 1].t : 0 };
         draw(); show(true); schedule();
       });
     },
@@ -149,7 +149,12 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
     },
   };
 
-  function cancel(): void { if (gesture) { gesture = null; cancelAnimationFrame(frame); } }
+  function cancel(): void {
+    const g = gesture;
+    if (!g) return;
+    gesture = null; cancelAnimationFrame(frame);
+    g.fail?.(new Error('replay cancelled')); // a waiting play() must not hang
+  }
   function schedule(): void { cancelAnimationFrame(frame); frame = requestAnimationFrame(tick); }
 
   function tick(): void {
