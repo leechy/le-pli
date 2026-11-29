@@ -4,4 +4,6 @@
 <!-- #ref holds the live reference page; scenes under test are built in #stage. -->
 <div id=ref style="position:absolute;left:0;top:0"></div>
 <div id=stage style="position:absolute;left:0;top:820px"></div>
+<!-- ?hold: keep the load event pending until the capture is posted, so `firefox --screenshot` (taken on load) sees it; see lab/run-fo-firefox.mjs -->
+<script>if (location.search.includes('hold')) (window.__hold = new Image()).src = '/hold?' + Date.now();</script>
 <script type=module src="./harness.ts"></script>

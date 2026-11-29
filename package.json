@@ -4,7 +4,8 @@
   "scripts": {
     "test": "playwright test",
     "build": "vite build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:firefox": "node lab/run-fo-firefox.mjs"
   },
   "repository": {
     "type": "git",

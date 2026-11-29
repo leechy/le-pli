@@ -117,3 +117,14 @@ export type Harness = typeof harness;
 declare global { interface Window { harness: Harness } }
 window.harness = harness;
 document.title = 'ready';
+
+// Stock-Firefox run: capture, show the texture right of the reference (same size), report to the runner.
+if (location.search.includes('hold')) {
+  const snap = await harness.capture({ mode: 'outside' });
+  const shot = document.createElement('img'); shot.id = 'shot';
+  shot.style.cssText = 'position:absolute;left:610px;top:0;width:600px;height:800px';
+  if (snap.png) { shot.src = snap.png; await shot.decode(); }
+  document.body.append(shot);
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  await fetch('/done', { method: 'POST', body: JSON.stringify({ ua: navigator.userAgent, dpr: devicePixelRatio, ...snap }) });
+}
