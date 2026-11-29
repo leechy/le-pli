@@ -1,0 +1,134 @@
+import { test, expect, type Page } from '@playwright/test';
+import { diffRatio, foLimit, fromDataUrl } from '../helpers/diff';
+
+const STAND = 'http://127.0.0.1:5189';
+test.use({ viewport: { width: 1000, height: 1900 } });
+
+interface Rect { x: number; y: number; width: number; height: number }
+async function open(page: Page): Promise<Rect> {
+  await page.goto(`${STAND}/index.html?bare`);
+  await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
+  return page.evaluate(() => window.stand.sheetRect());
+}
+const shot = (page: Page, r: Rect) => page.screenshot({ clip: r });
+const reference = (page: Page) => page.locator('#ref .page').screenshot();
+const limit = (browserName: string) => (browserName === 'chromium' ? 0 : foLimit(browserName));
+/** A real mouse drag in sheet coordinates. */
+async function drag(page: Page, r: Rect, from: [number, number], to: [number, number], steps = 30, release = true) {
+  await page.mouse.move(r.x + from[0], r.y + from[1]);
+  await page.mouse.down();
+  await page.mouse.move(r.x + to[0], r.y + to[1], { steps });
+  if (release) await page.mouse.up();
+}
+const gestures = (page: Page) => page.evaluate(() => window.stand.gestures.length);
+const lastGesture = (page: Page) => page.evaluate(() => window.stand.gestures[window.stand.gestures.length - 1]);
+
+test('page at rest looks like plain HTML', async ({ page, browserName }) => {
+  const r = await open(page);
+  expect(r.width).toBe(600); expect(r.height).toBe(800);
+  expect(diffRatio(await shot(page, r), await reference(page))).toBeLessThanOrEqual(limit(browserName));
+});
+
+test('no jump when a gesture starts', async ({ page, browserName }) => {
+  const r = await open(page), before = await shot(page, r);
+  await page.mouse.move(r.x + 580, r.y + 700); await page.mouse.down();
+  await page.waitForTimeout(150);
+  expect(diffRatio(await shot(page, r), before)).toBeLessThanOrEqual(limit(browserName));
+  await page.mouse.up();
+});
+
+test('no jump after the sheet returns', async ({ page, browserName }) => {
+  const r = await open(page), before = await shot(page, r);
+  await drag(page, r, [580, 700], [540, 700], 5, false);
+  await page.mouse.move(r.x + 580, r.y + 700, { steps: 5 }); await page.mouse.up();
+  await expect.poll(() => gestures(page)).toBe(1);
+  expect((await lastGesture(page)).settled).toBe('returned');
+  expect(diffRatio(await shot(page, r), before)).toBeLessThanOrEqual(limit(browserName));
+});
+
+test('dragging right-to-left turns the page', async ({ page }) => {
+  const r = await open(page);
+  await drag(page, r, [580, 700], [60, 640]);
+  await expect.poll(() => gestures(page)).toBe(1);
+  expect((await lastGesture(page)).settled).toBe('flipped');
+  // The second page is on top now.
+  const second = await page.evaluate(() => window.stand.scene.current);
+  expect(second).toBe(1);
+});
+
+test('the page really bends while it is held', async ({ page }) => {
+  const r = await open(page), before = await shot(page, r);
+  await drag(page, r, [580, 700], [300, 650], 10, false);
+  await page.waitForTimeout(100);
+  expect(diffRatio(await shot(page, r), before)).toBeGreaterThan(0.05);
+  await page.mouse.up();
+});
+
+test('coordinates are in sheet pixels', async ({ page }) => {
+  const r = await open(page);
+  await page.mouse.move(r.x + 300, r.y + 400); await page.mouse.down(); await page.mouse.up();
+  await expect.poll(() => gestures(page)).toBe(1);
+  const first = (await lastGesture(page)).events[0];
+  expect(first.type).toBe('down'); expect(first.t).toBe(0);
+  expect(Math.abs(first.x - 300)).toBeLessThanOrEqual(1); expect(Math.abs(first.y - 400)).toBeLessThanOrEqual(1);
+});
+
+test('a touch outside the page is not a gesture', async ({ page }) => {
+  const r = await open(page);
+  await page.mouse.move(r.x - 40, r.y + 400); await page.mouse.down(); await page.mouse.move(r.x - 80, r.y + 400); await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect(await gestures(page)).toBe(0);
+});
+
+test('live gesture and its replay agree', async ({ page }) => {
+  const r = await open(page);
+  await drag(page, r, [580, 700], [200, 600], 25);
+  await expect.poll(() => gestures(page)).toBe(1);
+  const live = await lastGesture(page);
+  const replay = await page.evaluate(g => window.stand.rerun(g.events), live);
+  expect({ settled: replay.settled, steps: replay.steps, checksum: replay.checksum }).toEqual({ settled: live.settled, steps: live.steps, checksum: live.checksum });
+});
+
+test('play() repeats a recorded gesture on screen', async ({ page }) => {
+  const r = await open(page);
+  await drag(page, r, [580, 700], [60, 640]);
+  await expect.poll(() => gestures(page)).toBe(1);
+  const live = await lastGesture(page);
+  const played = await page.evaluate(async g => { window.stand.scene.reset(); return window.stand.scene.play(g.events); }, live);
+  expect({ settled: played.settled, checksum: played.checksum }).toEqual({ settled: live.settled, checksum: live.checksum });
+});
+
+test('resize during a gesture cancels it', async ({ page }) => {
+  const r = await open(page);
+  await drag(page, r, [580, 700], [300, 650], 10, false);
+  await page.setViewportSize({ width: 900, height: 1900 });
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  expect(await gestures(page)).toBe(0);
+  // The scene still works at the new size.
+  const r2 = await page.evaluate(() => window.stand.sheetRect());
+  await drag(page, r2, [580, 700], [60, 640]);
+  await expect.poll(() => gestures(page)).toBe(1);
+  expect((await lastGesture(page)).settled).toBe('flipped');
+});
+
+test('frameAt is repeatable and shows the bent sheet', async ({ page }) => {
+  const r = await open(page);
+  await drag(page, r, [580, 700], [60, 640]);
+  await expect.poll(() => gestures(page)).toBe(1);
+  const g = await lastGesture(page);
+  const [a, b, flat] = await page.evaluate(e => [window.stand.scene.frameAt(e, 20), window.stand.scene.frameAt(e, 20), window.stand.scene.frameAt(e, 0)], g.events);
+  expect(a).toBe(b);
+  expect(diffRatio(fromDataUrl(a), fromDataUrl(flat))).toBeGreaterThan(0.01);
+});
+
+test('on a narrow host the sheet shrinks to fit', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const r = await open(page);
+  expect(r.width).toBeLessThanOrEqual(390); expect(r.width).toBeGreaterThanOrEqual(360);
+  expect(Math.abs(r.height - (r.width * 4) / 3)).toBeLessThanOrEqual(1);
+  await drag(page, r, [r.width - 20, r.height - 80], [30, r.height - 120]);
+  await expect.poll(() => gestures(page)).toBe(1);
+  expect((await lastGesture(page)).sheet).toEqual({ width: r.width, height: r.height });
+});
