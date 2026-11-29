@@ -50,11 +50,16 @@ for (const mode of ['outside', 'slot'] as const) {
   });
 }
 
-test('late image load triggers an update', async ({ page }) => {
+test('late image load triggers an update', async ({ page, browserName }) => {
+  // The src change itself is a DOM mutation (first update); the image arriving half a second later must cause another.
+  await page.route('**/pic.svg?slow', async route => { await new Promise(r => setTimeout(r, 500)); await route.continue(); });
   await openHarness(page);
   await page.evaluate(() => window.harness.capture({ mode: 'outside' }));
-  await page.evaluate(() => { window.harness.el!.querySelector('img')!.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 120"><rect width="170" height="120" fill="#2f5d8a"/></svg>'); });
-  await expect.poll(() => updates(page)).toBeGreaterThan(0);
+  await page.evaluate(() => { window.harness.el!.querySelector('img')!.src = '/lab/fixture/pic.svg?slow'; });
+  await expect.poll(() => updates(page), { timeout: 8000 }).toBeGreaterThanOrEqual(2);
+  const ref = await page.locator('#stage .page').screenshot();
+  const png = fromDataUrl((await page.evaluate(() => window.harness.snapshot())).png!);
+  expect(diffRatio(png, ref)).toBeLessThanOrEqual(foLimit(browserName));
 });
 
 test('a stylesheet change reaches the fallback capture', async ({ page, browserName }) => {

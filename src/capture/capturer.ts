@@ -18,6 +18,8 @@ class Page implements PageCapture {
   onupdate: (() => void) | null = null;
   ready!: Promise<void>;
   released = false;
+  /** Fonts are known to be inside this page's fallback image. */
+  warm = false;
   /** Stops change detection (foreignObject path only). */
   unwatch: (() => void) | undefined;
   private running: Promise<void> | undefined;
@@ -30,9 +32,9 @@ class Page implements PageCapture {
     this.place();
   }
 
-  /** Element size in CSS pixels; also updates `rect`. */
+  /** Element layout size in CSS pixels (ancestor transforms do not count); also updates `rect`. */
   place(): Size {
-    const box = this.el.getBoundingClientRect(), css = { width: box.width, height: box.height };
+    const css = { width: this.el.offsetWidth, height: this.el.offsetHeight };
     this.rect = computeRect(css, this.sheet, css.width > 0 && css.height > 0 ? this.fit : 'none', this.align).rect;
     return css;
   }
@@ -50,7 +52,7 @@ class Page implements PageCapture {
   }
 
   async refresh(): Promise<void> {
-    if (this.released) return;
+    if (this.released || !this.el.isConnected) return; // a detached element keeps the texture it has
     await this.capture();
     // On the html-in-canvas path the paint pass itself notifies.
     if (!this.released && this.backend === 'foreign-object') this.onupdate?.();
@@ -67,45 +69,22 @@ interface Owner {
 export function createCapturer(options: CapturerOptions): Capturer {
   const { gl, canvas } = options;
   const hic = supportsHtmlInCanvas(gl);
+  const pages = new Map<HTMLElement, Page>();
   /** Resolvers of html-in-canvas captures waiting for the next paint pass. */
   let waiting: (() => void)[] = [];
-  /** Pages whose first paint pass has happened; later passes count as updates. */
+  /** Pages that have been through a paint pass; what happens to them later counts as an update. */
   const painted = new WeakSet<Page>();
   /** Stops watching the document's stylesheets; set while at least one fallback page exists. */
   let unwatchStyles: (() => void) | undefined;
-  const fallbackPages = (): Page[] => [...pages.values()].filter(p => p.backend === 'foreign-object');
-  const pixelRatio = options.pixelRatio ?? devicePixelRatio;
-  const pages = new Map<HTMLElement, Page>();
-  let fontsWarm: Promise<void> | undefined;
   let warnedClamp = false;
+  const fallbackPages = (): Page[] => [...pages.values()].filter(p => p.backend === 'foreign-object');
+  // Read live: browser zoom or a move to another monitor changes it, and html-in-canvas always rasterises at this ratio.
+  const pixelRatio = (): number => devicePixelRatio;
+  const textureLimit = (): number => gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
 
   function freeTexture(page: Page): void {
     if (page.texture) gl.deleteTexture(page.texture);
     page.texture = null; page.size = EMPTY;
-  }
-
-  /** Uploads without disturbing the renderer's GL state. Texture row 0 is the top of the page. */
-  function upload(page: Page, image: HTMLImageElement): void {
-    const boundBefore = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
-    const flipBefore = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL) as boolean;
-    const fresh = !page.texture;
-    page.texture ??= gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, page.texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    if (fresh) configureTexture();
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipBefore);
-    gl.bindTexture(gl.TEXTURE_2D, boundBefore);
-    page.size = { width: image.width, height: image.height };
-  }
-
-  /** Scale from CSS to texture pixels, reduced when the texture would exceed the GPU limit. */
-  function textureScale(css: Size): number {
-    const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
-    const longest = Math.max(css.width, css.height) * pixelRatio;
-    if (longest <= limit) return pixelRatio;
-    if (!warnedClamp) { warnedClamp = true; console.warn(`le-pli: page texture would be ${Math.round(longest)}px, over the GPU limit of ${limit}px; it is scaled down`); }
-    return (pixelRatio * limit) / longest;
   }
 
   function configureTexture(): void {
@@ -115,47 +94,109 @@ export function createCapturer(options: CapturerOptions): Capturer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
 
+  /** Runs `work` with UNPACK_FLIP_Y off, then restores the renderer's texture binding and flip flag. Row 0 is the top of the page. */
+  function withCleanState(work: () => void): void {
+    const boundBefore = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
+    const flipBefore = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL) as boolean;
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    try { work(); } finally {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipBefore);
+      gl.bindTexture(gl.TEXTURE_2D, boundBefore);
+    }
+  }
+
+  function upload(page: Page, image: HTMLImageElement): void {
+    withCleanState(() => {
+      const fresh = !page.texture;
+      page.texture ??= gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, page.texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      if (fresh) configureTexture();
+    });
+    page.size = { width: image.width, height: image.height };
+  }
+
+  /** Scale from CSS to texture pixels, reduced when the texture would exceed the GPU limit. */
+  function textureScale(css: Size): number {
+    const limit = textureLimit(), ratio = pixelRatio();
+    const longest = Math.max(css.width, css.height) * ratio;
+    if (longest <= limit) return ratio;
+    if (!warnedClamp) { warnedClamp = true; console.warn(`le-pli: page texture would be ${Math.round(longest)}px, over the GPU limit of ${limit}px; it is scaled down`); }
+    return (ratio * limit) / longest;
+  }
+
+  /** Starts change detection for a page on the foreignObject path. */
+  function watch(page: Page): void {
+    page.unwatch ??= watchElement(page.el, () => { void page.refresh(); });
+    unwatchStyles ??= watchStyles(page.el.ownerDocument, () => {
+      invalidateCss(page.el.ownerDocument);
+      for (const p of fallbackPages()) void p.refresh();
+    });
+  }
+
   /** One html-in-canvas paint pass: the browser calls this whenever a drawable page changed, or after requestPaint(). */
   function paint(): void {
-    const boundBefore = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
-    const updated: Page[] = [];
-    for (const page of pages.values()) {
-      if (page.backend !== 'html-in-canvas' || !page.el.isConnected) continue;
-      const css = page.place();
-      const width = Math.round(css.width * pixelRatio), height = Math.round(css.height * pixelRatio);
-      if (width <= 0 || height <= 0) { freeTexture(page); continue; }
-      try {
-        if (!page.texture || page.size.width !== width || page.size.height !== height) {
-          page.texture ??= gl.createTexture();
-          gl.bindTexture(gl.TEXTURE_2D, page.texture);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-          configureTexture();
-          page.size = { width, height };
+    const updated: Page[] = [], demoted: Page[] = [], limit = textureLimit(), ratio = pixelRatio();
+    withCleanState(() => {
+      for (const page of pages.values()) {
+        if (page.backend !== 'html-in-canvas' || !page.el.isConnected) continue;
+        const known = painted.has(page); painted.add(page);
+        const css = page.place();
+        const width = Math.round(css.width * ratio), height = Math.round(css.height * ratio);
+        if (width <= 0 || height <= 0) {
+          if (page.texture) { freeTexture(page); if (known) updated.push(page); }
+          continue;
         }
-        uploadElement(gl, page.texture!, page.el);
-      } catch (e) { console.error('le-pli: html-in-canvas capture failed', e); continue; }
-      if (painted.has(page)) updated.push(page); else painted.add(page);
-    }
-    gl.bindTexture(gl.TEXTURE_2D, boundBefore);
+        if (Math.max(width, height) > limit) {
+          // The browser rasterises at its own scale and cannot shrink: this page goes to the fallback, which can.
+          freeTexture(page); page.backend = 'foreign-object'; demoted.push(page);
+          continue;
+        }
+        try {
+          if (!page.texture || page.size.width !== width || page.size.height !== height) {
+            page.texture ??= gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, page.texture);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            configureTexture();
+            page.size = { width, height };
+          }
+          uploadElement(gl, page.texture!, page.el);
+        } catch (e) { console.error('le-pli: html-in-canvas capture failed', e); freeTexture(page); }
+        if (known) updated.push(page);
+      }
+    });
     const resolve = waiting; waiting = [];
+    // A demoted page that nobody is waiting on must be recaptured by the fallback; one inside capture() continues there itself.
+    for (const page of demoted) { watch(page); if (!resolve.length) void page.refresh(); }
     for (const done of resolve) done();
     for (const page of updated) page.onupdate?.();
     capturer.onaftercapture?.();
   }
 
+  async function captureFallback(page: Page): Promise<void> {
+    if (!page.el.isConnected) return;
+    const css = page.place();
+    if (css.width <= 0 || css.height <= 0) { freeTexture(page); return; }
+    const doc = page.el.ownerDocument;
+    await doc.fonts.ready;
+    const styles = await prepareCss(doc);
+    // Fonts inside the SVG image load late in Chromium, and each page may use different faces: warm up each page once.
+    if (!page.warm) { await warmUp(page.el, styles); page.warm = true; }
+    const image = await renderToImage(page.el, { scale: textureScale(css), css: styles });
+    if (!page.released) upload(page, image);
+  }
+
   const owner: Owner = {
     async capture(page) {
       if (page.backend === 'html-in-canvas') {
+        // Nothing is painted for a canvas or page outside the document: resolve without a texture rather than hang.
+        if (!canvas.isConnected || !page.el.isConnected) return;
+        await page.el.ownerDocument.fonts.ready;
         await new Promise<void>(done => { waiting.push(done); (canvas as HicCanvas).requestPaint(); });
-        return;
+        if (page.backend === 'html-in-canvas' || page.released) return;
+        // The paint pass moved this page to the fallback (too large): finish the capture there.
       }
-      const css = page.place();
-      if (css.width <= 0 || css.height <= 0) { freeTexture(page); return; }
-      const styles = await prepareCss(page.el.ownerDocument);
-      // Fonts inside the SVG image load late in Chromium: warm up once before the first real capture.
-      await (fontsWarm ??= warmUp(page.el, styles));
-      const image = await renderToImage(page.el, { scale: textureScale(css), css: styles });
-      if (!page.released) upload(page, image);
+      await captureFallback(page);
     },
     release(page) {
       page.released = true;
@@ -179,14 +220,7 @@ export function createCapturer(options: CapturerOptions): Capturer {
         el.setAttribute('drawable', '');
         canvas.setAttribute('content', 'drawable');
         (canvas as HicCanvas).onpaint = paint;
-      } else {
-        const watched = page;
-        page.unwatch = watchElement(el, () => { void watched.refresh(); });
-        unwatchStyles ??= watchStyles(el.ownerDocument, () => {
-          invalidateCss(el.ownerDocument);
-          for (const p of fallbackPages()) if (p.el.isConnected) void p.refresh();
-        });
-      }
+      } else watch(page);
       page.ready = page.capture();
       return page;
     },

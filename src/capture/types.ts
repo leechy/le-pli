@@ -21,8 +21,6 @@ export interface CapturerOptions {
   /** The canvas the page-flip renderer draws into. */
   canvas: HTMLCanvasElement;
   gl: WebGL2RenderingContext;
-  /** Defaults to `devicePixelRatio`. */
-  pixelRatio?: number;
 }
 
 export interface PageCapture {
@@ -32,8 +30,9 @@ export interface PageCapture {
   readonly backend: Backend;
   /** Resolves once the first texture (with fonts) is uploaded. */
   readonly ready: Promise<void>;
+  /** Row 0 is the top of the page. Null while the element has no size or is not in the document. */
   readonly texture: WebGLTexture | null;
-  /** Texture size in device pixels. */
+  /** Texture size in device pixels: the element's layout size × devicePixelRatio, less if the GPU limit forces it. */
   readonly size: Size;
   /** Where the content lies on the sheet. */
   readonly rect: Rect;

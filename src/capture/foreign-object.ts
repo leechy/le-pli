@@ -42,27 +42,55 @@ async function inlineCssUrls(css: string, base: string): Promise<string> {
   return css;
 }
 
-const cssCache = new WeakMap<Document, Promise<string>>();
-
-/** All stylesheets of the document as one string, with url() resources inlined. Cached per document. */
-export function prepareCss(doc: Document = document): Promise<string> {
-  let p = cssCache.get(doc);
-  if (!p) {
-    p = (async () => {
-      let out = '';
-      for (const sheet of doc.styleSheets) {
-        let rules: CSSRuleList;
-        try { rules = sheet.cssRules; } catch { continue; } // cross-origin sheet without CORS
-        out += await inlineCssUrls([...rules].map(r => r.cssText).join('\n'), sheet.href || doc.baseURI);
-      }
-      return out;
-    })();
-    cssCache.set(doc, p);
+/** Rules of one stylesheet as text: @import followed, media respected, url() resources inlined. */
+async function sheetText(sheet: CSSStyleSheet, base: string): Promise<string> {
+  if (sheet.disabled) return '';
+  let rules: CSSRuleList;
+  try { rules = sheet.cssRules; } catch {
+    // Cross-origin sheet without CORS: its rules cannot be read.
+    const url = sheet.href ?? '(inline)';
+    if (!warned.has(url)) { warned.add(url); console.warn(`le-pli: cannot read stylesheet ${url} (cross-origin without CORS); it will be missing from the capture`); }
+    return '';
   }
-  return p;
+  const own = sheet.href || base;
+  let plain = '', out = '';
+  const flush = async (): Promise<void> => { if (plain) { out += await inlineCssUrls(plain, own); plain = ''; } };
+  for (const rule of rules) {
+    if (rule instanceof CSSImportRule) {
+      // An @import only works at the top of a sheet, which concatenation would break: splice the imported rules in instead.
+      await flush();
+      if (rule.styleSheet) out += wrapMedia(await sheetText(rule.styleSheet, own), rule.media.mediaText);
+    } else plain += rule.cssText + '\n';
+  }
+  await flush();
+  return wrapMedia(out, sheet.media.mediaText);
+}
+const wrapMedia = (css: string, media: string): string => (css && media && media !== 'all' ? `@media ${media}{${css}}` : css);
+
+const sheets = (doc: Document): CSSStyleSheet[] => [...doc.styleSheets, ...doc.adoptedStyleSheets];
+
+/** Cheap fingerprint of the document's stylesheets: catches added or removed sheets and rules, including insertRule(). */
+function signature(doc: Document): string {
+  return sheets(doc).map(s => { let n = -1; try { n = s.cssRules.length; } catch { /* unreadable */ } return `${n}${s.disabled ? 'd' : ''}${s.media.mediaText}`; }).join('|');
 }
 
-/** Drops the cached stylesheet text; call after the document's styles changed. */
+const cssCache = new WeakMap<Document, { signature: string; css: Promise<string> }>();
+
+/** All stylesheets of the document as one string, with url() resources inlined. Cached until the stylesheets change. */
+export function prepareCss(doc: Document = document): Promise<string> {
+  const now = signature(doc), cached = cssCache.get(doc);
+  if (cached && cached.signature === now) return cached.css;
+  const css = (async () => {
+    let out = '';
+    for (const sheet of sheets(doc)) out += await sheetText(sheet, doc.baseURI);
+    return out;
+  })();
+  cssCache.set(doc, { signature: now, css });
+  css.catch(() => { if (cssCache.get(doc)?.css === css) cssCache.delete(doc); }); // never keep a failure
+  return css;
+}
+
+/** Drops the cached stylesheet text; call after the document's styles changed in a way the fingerprint cannot see. */
 export function invalidateCss(doc: Document = document): void {
   cssCache.delete(doc);
 }
@@ -90,7 +118,8 @@ const links = (root: Element): HTMLElement[] => [...(root.matches('a[href]') ? [
 /** Renders `el` into an image of its border box × `scale`. Usable as a WebGL texture source. */
 export async function renderToImage(el: HTMLElement, opts: { scale: number; css: string }): Promise<HTMLImageElement> {
   const { scale, css } = opts;
-  const { width, height } = el.getBoundingClientRect();
+  // Layout size, not getBoundingClientRect(): ancestor transforms must not change what is captured.
+  const width = el.offsetWidth, height = el.offsetHeight;
   const clone = el.cloneNode(true) as HTMLElement;
   const src = el.querySelectorAll('img'), dst = clone.querySelectorAll('img');
   await Promise.all([...src].map(async (im, i) => {
@@ -100,9 +129,15 @@ export async function renderToImage(el: HTMLElement, opts: { scale: number; css:
   // Inside an SVG image <a href> is not a link (Chromium, WebKit), so the UA rule for links (colour, underline) is lost: carry it over.
   const cloned = links(clone);
   links(el).forEach((a, i) => { const cs = getComputedStyle(a); cloned[i].style.color = cs.color; cloned[i].style.textDecoration = cs.textDecoration; });
-  clone.style.margin = '0';
+  // The clone stands alone in the SVG: pin the box the element got from its surroundings (percent sizes, flex, positioning).
+  const positioned = getComputedStyle(el).position !== 'static';
+  Object.assign(clone.style, {
+    margin: '0', boxSizing: 'border-box', width: `${width}px`, height: `${height}px`, flex: 'none', float: 'none',
+    transform: 'none', inset: 'auto', position: positioned ? 'relative' : 'static', // stay a containing block if it was one
+  });
   const xhtml = new XMLSerializer().serializeToString(clone);
-  const style = `<style xmlns="${XHTML}">${css.replace(/</g, '\\3c ')}</style>`;
+  // The stylesheet text is XML character data here: escape it, or one "&" (CSS nesting, a URL) makes the SVG undecodable.
+  const style = `<style xmlns="${XHTML}">${css.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</style>`;
   const w = width * scale, h = height * scale;
   // viewBox scaling is the most faithful, but WebKit ignores it for layered foreignObject content; CSS zoom is the closest substitute there.
   const svg = scale === 1 || await viewBoxScales()

@@ -24,7 +24,7 @@ const page = capturer.add(element, {
 
 await page.ready;      // first texture uploaded, fonts included
 page.texture;          // WebGLTexture — row 0 is the top of the page
-page.size;             // texture size in device pixels
+page.size;             // texture size in device pixels (layout size × devicePixelRatio)
 page.rect;             // where the content lies on the sheet, in fractions of the sheet
 page.onupdate = () => { /* the texture was rewritten */ };
 page.refresh();        // capture again now
@@ -44,8 +44,8 @@ The module never moves your elements or changes their styles. It does not scale 
 
 The method is chosen per element, and callers never need to know which one ran (`page.backend` is there for debugging).
 
-- **HTML-in-Canvas** (Chrome 157+) — used when the element is a descendant of `canvas`, directly or through a slot. Exact, synchronous, and the browser reports changes itself. The module sets the `drawable` attribute on the element and `content="drawable"` on the canvas.
-- **SVG `foreignObject`** — everywhere else. Stylesheets are embedded with their resources inlined and the element is cloned into an SVG image. The element is watched (DOM, size, images, fonts, stylesheets) and recaptured when it changes.
+- **HTML-in-Canvas** (Chrome 157+) — used when the element is a descendant of `canvas`, directly or through a slot. Exact, done in the browser's own paint pass, and the browser reports changes itself. The module sets the `drawable` attribute on the element and `content="drawable"` on the canvas.
+- **SVG `foreignObject`** — everywhere else. Stylesheets are embedded with their resources inlined and the element is cloned into an SVG image. The element is watched (DOM, size, images, fonts, stylesheets added to or edited in `<head>`) and recaptured when it changes. Rules added with `insertRule()` are picked up by the next capture; call `page.refresh()` to see them at once.
 
 | Browser | Method | Difference from a browser screenshot |
 |---|---|---|
@@ -58,9 +58,11 @@ These are the limits the tests enforce on the book-page fixture in `lab/fixture`
 
 ### Known limits
 
-- In the `foreignObject` path, selectors that depend on the page's ancestors (`.book .page p`) do not apply, and states that are not in the DOM (hover, text selection) are not captured.
+- In the `foreignObject` path, selectors that depend on the page's ancestors (`.book .page p`) and styles inherited from them (`body { font }`) do not apply, and states that are not in the DOM (hover, text selection) are not captured.
 - The `foreignObject` path cannot capture the contents of `<canvas>`, `<video>`, `<iframe>`, or images from other origins without CORS. A resource that fails to download is left out; the capture still succeeds.
-- The HTML-in-Canvas path does not shrink a page that exceeds the GPU's texture size limit; the fallback path does.
+- A page larger than the GPU's texture size limit is scaled down to fit; in Chrome such a page is captured through the fallback path.
+- A page that has no size, or whose canvas is not in the document, has `texture === null`; `ready` still resolves. Call `refresh()` once it is attached.
+- Stylesheets inside shadow roots are not collected by the fallback path.
 - Not yet checked: Edge, Samsung Internet, iOS Safari.
 
 ## Development

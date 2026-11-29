@@ -27,8 +27,25 @@ export interface CaptureOptions {
   /** Where the page lives: next to the canvas, as its direct child, or slotted into it. */
   mode: 'outside' | 'canvas-child' | 'slot';
   fit?: Fit; align?: Align; elSize?: Size; hidden?: boolean; maxTexture?: number;
+  /** Leave UNPACK_FLIP_Y_WEBGL set, as many renderers do. */
+  flipY?: boolean;
+  /** Give the heading a web font that is still downloading when the page is added. */
+  lateFont?: boolean;
+  /** Add a page that uses no web font to the same capturer first. */
+  plainFirst?: boolean;
+  /** Size and position the page from outside: absolutely positioned, width in percent of a wrapper. */
+  outerLayout?: boolean;
+  /** Slot mode only: do not attach the book (and its canvas) to the document. */
+  detached?: boolean;
 }
-export interface Snapshot { png: string | null; size: Size; rect: Rect; backend: Backend; textures: number }
+export interface Snapshot {
+  png: string | null; size: Size; rect: Rect; backend: Backend; textures: number;
+  /** Whether `ready` settled within two seconds. */
+  ready: 'resolved' | 'pending';
+  /** document.fonts.status at the moment `ready` resolved. */
+  fontsAtReady: string;
+  flipY: boolean;
+}
 
 let live = new Set<WebGLTexture>();
 
@@ -38,6 +55,8 @@ const harness = {
   el: null as HTMLElement | null,
   gl: null as WebGL2RenderingContext | null,
   updates: 0,
+  ready: 'pending' as 'resolved' | 'pending',
+  fontsAtReady: '',
 
   /** Builds a second page in #stage whose image cannot be downloaded. */
   async buildBrokenImagePage(): Promise<void> {
@@ -62,12 +81,18 @@ const harness = {
     stage.replaceChildren(); stage.style.cssText += ';display:flex;gap:10px;align-items:flex-start';
     let canvas: HTMLCanvasElement, el: HTMLElement;
     if (opts.mode === 'slot') {
-      const book = document.createElement('x-book'); stage.append(book);
+      const book = document.createElement('x-book'); if (!opts.detached) stage.append(book);
       canvas = book.shadowRoot!.querySelector('canvas')!; el = makePage(book);
     } else {
       canvas = document.createElement('canvas'); canvas.style.cssText = 'width:600px;height:800px;display:block;flex:none'; stage.append(canvas);
-      el = makePage(opts.mode === 'canvas-child' ? canvas : stage);
+      let host: Element = opts.mode === 'canvas-child' ? canvas : stage;
+      if (opts.outerLayout) {
+        host = document.createElement('div'); (host as HTMLElement).style.cssText = 'position:relative;width:1200px;height:900px;flex:none'; stage.append(host);
+      }
+      el = makePage(host);
+      if (opts.outerLayout) el.style.cssText = 'position:absolute;left:60px;top:40px;width:50%';
     }
+    const pageHost = el.parentElement!;
     canvas.width = SHEET.width * devicePixelRatio; canvas.height = SHEET.height * devicePixelRatio;
     if (opts.elSize) { el.style.width = opts.elSize.width + 'px'; el.style.height = opts.elSize.height + 'px'; }
     if (opts.hidden) el.style.display = 'none';
@@ -82,12 +107,29 @@ const harness = {
     gl.createTexture = () => { const t = create(); live.add(t); return t; };
     gl.deleteTexture = t => { if (t) live.delete(t); del(t); };
     if (opts.maxTexture) gl.getParameter = p => (p === gl.MAX_TEXTURE_SIZE ? opts.maxTexture : param(p));
+    if (opts.flipY) gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
 
     const capturer = createCapturer({ canvas, gl });
+    if (opts.plainFirst) {
+      const plain = document.createElement('div'); plain.textContent = 'A page set in a system font.';
+      plain.style.cssText = 'width:600px;height:800px;font:16px sans-serif;background:#fff'; pageHost.prepend(plain);
+      await capturer.add(plain, { index: 1, sheet: SHEET }).ready;
+    }
+    if (opts.lateFont) {
+      const style = document.createElement('style');
+      style.textContent = '@font-face{font-family:Late;src:url(/lab/fixture/literata-latin-700-normal.woff2?late) format("woff2")}';
+      document.head.append(style);
+      el.querySelector('h1')!.style.fontFamily = 'Late, serif';
+      el.querySelector('h1')!.textContent = 'Late font heading';
+      void el.offsetWidth; // start the download
+    }
     const page = capturer.add(el, { index: 0, sheet: SHEET, fit: opts.fit, align: opts.align });
-    Object.assign(harness, { capturer, page, el, gl, updates: 0 });
+    Object.assign(harness, { capturer, page, el, gl, updates: 0, ready: 'pending', fontsAtReady: '' });
     page.onupdate = () => { harness.updates++; };
-    await page.ready;
+    harness.ready = await Promise.race([
+      page.ready.then(() => { harness.fontsAtReady = document.fonts.status; return 'resolved' as const; }),
+      new Promise<'pending'>(r => setTimeout(() => r('pending'), 2000)),
+    ]);
     return harness.snapshot();
   },
 
@@ -101,8 +143,10 @@ const harness = {
     const { width, height } = page.size, px = new Uint8ClampedArray(width * height * 4), fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, page.texture, 0);
-    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (complete) gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, px);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
+    if (!complete) return null;
     const c = document.createElement('canvas'); c.width = width; c.height = height;
     c.getContext('2d')!.putImageData(new ImageData(px, width, height), 0, 0);
     return c.toDataURL();
@@ -110,7 +154,8 @@ const harness = {
 
   snapshot(): Snapshot {
     const p = harness.page!;
-    return { png: harness.readPng(), size: { ...p.size }, rect: { ...p.rect }, backend: p.backend, textures: live.size };
+    return { png: harness.readPng(), size: { ...p.size }, rect: { ...p.rect }, backend: p.backend, textures: live.size,
+      ready: harness.ready, fontsAtReady: harness.fontsAtReady, flipY: harness.gl!.getParameter(harness.gl!.UNPACK_FLIP_Y_WEBGL) };
   },
 };
 export type Harness = typeof harness;
