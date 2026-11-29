@@ -1,0 +1,309 @@
+{
+ "version": 1,
+ "id": "mx2gjsnf-4ncl2d",
+ "createdAt": "2026-11-29T23:15:57.003Z",
+ "device": {
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.6 Safari/537.36",
+  "dpr": 2,
+  "viewport": {
+   "width": 1200,
+   "height": 1000
+  }
+ },
+ "sheet": {
+  "width": 600,
+  "height": 800
+ },
+ "events": [
+  {
+   "t": 0,
+   "id": 1,
+   "type": "down",
+   "x": 580,
+   "y": 700,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 203.10000002384186,
+   "id": 1,
+   "type": "move",
+   "x": 562,
+   "y": 698,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 400.80000001192093,
+   "id": 1,
+   "type": "move",
+   "x": 544,
+   "y": 696,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 556.6999999880791,
+   "id": 1,
+   "type": "move",
+   "x": 526,
+   "y": 694,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 707.5,
+   "id": 1,
+   "type": "move",
+   "x": 508,
+   "y": 692,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 855.3999999761581,
+   "id": 1,
+   "type": "move",
+   "x": 490,
+   "y": 690,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 1004.8999999761581,
+   "id": 1,
+   "type": "move",
+   "x": 472,
+   "y": 688,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 1159.199999988079,
+   "id": 1,
+   "type": "move",
+   "x": 454,
+   "y": 686,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 1317.8999999761581,
+   "id": 1,
+   "type": "move",
+   "x": 436,
+   "y": 684,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 1460.1000000238419,
+   "id": 1,
+   "type": "move",
+   "x": 418,
+   "y": 682,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 1601.8999999761581,
+   "id": 1,
+   "type": "move",
+   "x": 400,
+   "y": 680,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 1819.800000011921,
+   "id": 1,
+   "type": "move",
+   "x": 382,
+   "y": 678,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 2041.300000011921,
+   "id": 1,
+   "type": "move",
+   "x": 364,
+   "y": 676,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 2187.199999988079,
+   "id": 1,
+   "type": "move",
+   "x": 346,
+   "y": 674,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 2337.100000023842,
+   "id": 1,
+   "type": "move",
+   "x": 328,
+   "y": 672,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 2501.800000011921,
+   "id": 1,
+   "type": "move",
+   "x": 310,
+   "y": 670,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 2657.399999976158,
+   "id": 1,
+   "type": "move",
+   "x": 292,
+   "y": 668,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 2804.300000011921,
+   "id": 1,
+   "type": "move",
+   "x": 274,
+   "y": 666,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 2958,
+   "id": 1,
+   "type": "move",
+   "x": 256,
+   "y": 664,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 3113.899999976158,
+   "id": 1,
+   "type": "move",
+   "x": 238,
+   "y": 662,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 3265,
+   "id": 1,
+   "type": "move",
+   "x": 220,
+   "y": 660,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 3420.600000023842,
+   "id": 1,
+   "type": "move",
+   "x": 202,
+   "y": 658,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 3577.800000011921,
+   "id": 1,
+   "type": "move",
+   "x": 184,
+   "y": 656,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 3724.300000011921,
+   "id": 1,
+   "type": "move",
+   "x": 166,
+   "y": 654,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 3873.699999988079,
+   "id": 1,
+   "type": "move",
+   "x": 148,
+   "y": 652,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 4067.5,
+   "id": 1,
+   "type": "move",
+   "x": 130,
+   "y": 650,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 4218.800000011921,
+   "id": 1,
+   "type": "move",
+   "x": 112,
+   "y": 648,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 4367.5,
+   "id": 1,
+   "type": "move",
+   "x": 94,
+   "y": 646,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 4515.5,
+   "id": 1,
+   "type": "move",
+   "x": 76,
+   "y": 644,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 4665.300000011921,
+   "id": 1,
+   "type": "move",
+   "x": 58,
+   "y": 642,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 4808,
+   "id": 1,
+   "type": "move",
+   "x": 40,
+   "y": 640,
+   "pointerType": "mouse",
+   "pressure": 0.5
+  },
+  {
+   "t": 4926.199999988079,
+   "id": 1,
+   "type": "up",
+   "x": 40,
+   "y": 640,
+   "pointerType": "mouse",
+   "pressure": 0
+  }
+ ],
+ "durationMs": 5608.333333333333,
+ "expectedFlip": true
+}

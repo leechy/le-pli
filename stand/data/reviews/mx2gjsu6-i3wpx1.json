@@ -1,0 +1,19 @@
+{
+ "version": 1,
+ "id": "mx2gjsu6-i3wpx1",
+ "recordingId": "mx2gjsnf-4ncl2d",
+ "createdAt": "2026-11-29T23:15:57.246Z",
+ "model": {
+  "name": "curl",
+  "values": {
+   "radius": 40,
+   "stiffness": 120,
+   "damping": 18,
+   "flipSpeed": 1.2
+  }
+ },
+ "perspective": 0.4,
+ "outcome": "flipped",
+ "natural": null,
+ "note": "deploy smoke test (chromium)"
+}
