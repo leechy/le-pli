@@ -1,0 +1,31 @@
+{
+ "version": 1,
+ "id": "mx2cu2nh-jqhc4c",
+ "createdAt": "2026-11-29T21:31:58.061Z",
+ "device": {
+  "ua": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36 EdgA/158.0.0.0",
+  "dpr": 2.625,
+  "viewport": {
+   "width": 640,
+   "height": 1080
+  }
+ },
+ "results": {
+  "webgl2": true,
+  "htmlInCanvas": true,
+  "backend": "html-in-canvas",
+  "size": {
+   "width": 1575,
+   "height": 2100
+  },
+  "rect": {
+   "x": 0,
+   "y": 0,
+   "width": 1,
+   "height": 1
+  },
+  "readyMs": 58,
+  "maxTextureSize": 8192,
+  "error": null
+ }
+}
