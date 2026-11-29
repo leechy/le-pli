@@ -1,4 +1,5 @@
 import { prepareCss, renderToImage, warmUp } from './foreign-object';
+import { isCanvasDescendant, supportsHtmlInCanvas, uploadElement, type HicCanvas } from './html-in-canvas';
 import { computeRect } from './placement';
 import type { AddOptions, Align, Backend, Capturer, CapturerOptions, Fit, PageCapture, Rect, Size } from './types';
 
@@ -48,7 +49,8 @@ class Page implements PageCapture {
   async refresh(): Promise<void> {
     if (this.released) return;
     await this.capture();
-    if (!this.released) this.onupdate?.();
+    // On the html-in-canvas path the paint pass itself notifies.
+    if (!this.released && this.backend === 'foreign-object') this.onupdate?.();
   }
 
   release(): void { this.owner.release(this); }
@@ -60,7 +62,12 @@ interface Owner {
 }
 
 export function createCapturer(options: CapturerOptions): Capturer {
-  const { gl } = options;
+  const { gl, canvas } = options;
+  const hic = supportsHtmlInCanvas(gl);
+  /** Resolvers of html-in-canvas captures waiting for the next paint pass. */
+  let waiting: (() => void)[] = [];
+  /** Pages whose first paint pass has happened; later passes count as updates. */
+  const painted = new WeakSet<Page>();
   const pixelRatio = options.pixelRatio ?? devicePixelRatio;
   const pages = new Map<HTMLElement, Page>();
   let fontsWarm: Promise<void> | undefined;
@@ -80,12 +87,7 @@ export function createCapturer(options: CapturerOptions): Capturer {
     gl.bindTexture(gl.TEXTURE_2D, page.texture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    if (fresh) {
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    }
+    if (fresh) configureTexture();
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipBefore);
     gl.bindTexture(gl.TEXTURE_2D, boundBefore);
     page.size = { width: image.width, height: image.height };
@@ -100,8 +102,47 @@ export function createCapturer(options: CapturerOptions): Capturer {
     return (pixelRatio * limit) / longest;
   }
 
+  function configureTexture(): void {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  /** One html-in-canvas paint pass: the browser calls this whenever a drawable page changed, or after requestPaint(). */
+  function paint(): void {
+    const boundBefore = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
+    const updated: Page[] = [];
+    for (const page of pages.values()) {
+      if (page.backend !== 'html-in-canvas' || !page.el.isConnected) continue;
+      const css = page.place();
+      const width = Math.round(css.width * pixelRatio), height = Math.round(css.height * pixelRatio);
+      if (width <= 0 || height <= 0) { freeTexture(page); continue; }
+      try {
+        if (!page.texture || page.size.width !== width || page.size.height !== height) {
+          page.texture ??= gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, page.texture);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          configureTexture();
+          page.size = { width, height };
+        }
+        uploadElement(gl, page.texture!, page.el);
+      } catch (e) { console.error('le-pli: html-in-canvas capture failed', e); continue; }
+      if (painted.has(page)) updated.push(page); else painted.add(page);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, boundBefore);
+    const resolve = waiting; waiting = [];
+    for (const done of resolve) done();
+    for (const page of updated) page.onupdate?.();
+    capturer.onaftercapture?.();
+  }
+
   const owner: Owner = {
     async capture(page) {
+      if (page.backend === 'html-in-canvas') {
+        await new Promise<void>(done => { waiting.push(done); (canvas as HicCanvas).requestPaint(); });
+        return;
+      }
       const css = page.place();
       if (css.width <= 0 || css.height <= 0) { freeTexture(page); return; }
       const styles = await prepareCss(page.el.ownerDocument);
@@ -117,7 +158,7 @@ export function createCapturer(options: CapturerOptions): Capturer {
     },
   };
 
-  return {
+  const capturer: Capturer = {
     onaftercapture: null,
     add(el, o) {
       let page = pages.get(el);
@@ -125,11 +166,21 @@ export function createCapturer(options: CapturerOptions): Capturer {
       page = new Page(el, owner);
       pages.set(el, page);
       page.configure(o);
+      if (hic && isCanvasDescendant(el, canvas)) {
+        page.backend = 'html-in-canvas';
+        el.setAttribute('drawable', '');
+        canvas.setAttribute('content', 'drawable');
+        (canvas as HicCanvas).onpaint = paint;
+      }
       page.ready = page.capture();
       return page;
     },
     dispose() {
       for (const page of [...pages.values()]) owner.release(page);
+      if (hic && (canvas as HicCanvas).onpaint === paint) (canvas as HicCanvas).onpaint = null;
+      const resolve = waiting; waiting = [];
+      for (const done of resolve) done();
     },
   };
+  return capturer;
 }
