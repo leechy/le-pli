@@ -71,7 +71,9 @@ const harness = {
     canvas.width = SHEET.width * devicePixelRatio; canvas.height = SHEET.height * devicePixelRatio;
     if (opts.elSize) { el.style.width = opts.elSize.width + 'px'; el.style.height = opts.elSize.height + 'px'; }
     if (opts.hidden) el.style.display = 'none';
-    await Promise.all([...el.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
+    // Let the scene's images finish loading first, so that their load events are not counted as updates.
+    await Promise.all([...el.querySelectorAll('img')].map(i => i.complete ? undefined : new Promise(r => { i.onload = i.onerror = r; })));
+    await new Promise(r => setTimeout(r, 50));
 
     const gl = canvas.getContext('webgl2')!;
     // Count live textures, and optionally pretend the GPU has a small texture limit.

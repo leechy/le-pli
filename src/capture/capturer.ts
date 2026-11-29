@@ -1,6 +1,7 @@
-import { prepareCss, renderToImage, warmUp } from './foreign-object';
+import { invalidateCss, prepareCss, renderToImage, warmUp } from './foreign-object';
 import { isCanvasDescendant, supportsHtmlInCanvas, uploadElement, type HicCanvas } from './html-in-canvas';
 import { computeRect } from './placement';
+import { watchElement, watchStyles } from './watch';
 import type { AddOptions, Align, Backend, Capturer, CapturerOptions, Fit, PageCapture, Rect, Size } from './types';
 
 const EMPTY: Size = { width: 0, height: 0 };
@@ -17,6 +18,8 @@ class Page implements PageCapture {
   onupdate: (() => void) | null = null;
   ready!: Promise<void>;
   released = false;
+  /** Stops change detection (foreignObject path only). */
+  unwatch: (() => void) | undefined;
   private running: Promise<void> | undefined;
   private again = false;
 
@@ -68,6 +71,9 @@ export function createCapturer(options: CapturerOptions): Capturer {
   let waiting: (() => void)[] = [];
   /** Pages whose first paint pass has happened; later passes count as updates. */
   const painted = new WeakSet<Page>();
+  /** Stops watching the document's stylesheets; set while at least one fallback page exists. */
+  let unwatchStyles: (() => void) | undefined;
+  const fallbackPages = (): Page[] => [...pages.values()].filter(p => p.backend === 'foreign-object');
   const pixelRatio = options.pixelRatio ?? devicePixelRatio;
   const pages = new Map<HTMLElement, Page>();
   let fontsWarm: Promise<void> | undefined;
@@ -153,8 +159,10 @@ export function createCapturer(options: CapturerOptions): Capturer {
     },
     release(page) {
       page.released = true;
+      page.unwatch?.(); page.unwatch = undefined;
       freeTexture(page);
       if (pages.get(page.el) === page) pages.delete(page.el);
+      if (unwatchStyles && !fallbackPages().length) { unwatchStyles(); unwatchStyles = undefined; }
     },
   };
 
@@ -171,6 +179,13 @@ export function createCapturer(options: CapturerOptions): Capturer {
         el.setAttribute('drawable', '');
         canvas.setAttribute('content', 'drawable');
         (canvas as HicCanvas).onpaint = paint;
+      } else {
+        const watched = page;
+        page.unwatch = watchElement(el, () => { void watched.refresh(); });
+        unwatchStyles ??= watchStyles(el.ownerDocument, () => {
+          invalidateCss(el.ownerDocument);
+          for (const p of fallbackPages()) if (p.el.isConnected) void p.refresh();
+        });
       }
       page.ready = page.capture();
       return page;
