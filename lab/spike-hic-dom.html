@@ -1,0 +1,26 @@
+<!doctype html><meta charset=utf-8><title>spike</title><link rel=stylesheet href="fixture/page.css">
+<!-- THROWAWAY SPIKE. Question: if pages are children of our component, does HTML-in-Canvas draw them,
+     and do text selection and links still work?  A: page is a direct child of the canvas.
+     B: page is a light-DOM child of a custom element, slotted into a canvas in its shadow root. -->
+<body>
+<canvas id=ca content=drawable style="width:600px;height:800px;position:absolute;left:0;top:0"></canvas>
+<x-book id=xb style="position:absolute;left:620px;top:0;display:block;width:600px;height:800px"></x-book>
+<script type=module>
+const frag = (await (await fetch('fixture/page.frag.html')).text()).replace('pic.svg', 'fixture/pic.svg');
+const ca = document.getElementById('ca'), xb = document.getElementById('xb'), out = { clicks: [] };
+customElements.define('x-book', class extends HTMLElement { constructor() { super();
+  this.attachShadow({ mode: 'open' }).innerHTML = '<canvas content=drawable width=600 height=800 style="width:600px;height:800px;display:block"><slot></slot></canvas>'; } });
+ca.width = 600; ca.height = 800; ca.innerHTML = frag; xb.innerHTML = frag;
+const cb = xb.shadowRoot.querySelector('canvas'), ea = ca.firstElementChild, eb = xb.firstElementChild;
+ea.setAttribute('drawable', ''); eb.setAttribute('drawable', '');
+await document.fonts.ready; await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
+const setup = (c, e, k) => { const ctx = c.getContext('2d'), o = out[k] = { paints: 0, err: null, ret: null };
+  c.onpaint = () => { o.paints++; try { ctx.reset(); const r = ctx.drawElementImage(e, 0, 0); o.ret = r == null ? String(r) : r.constructor.name;
+      if (r instanceof DOMMatrix) e.style.transform = r.toString(); } catch (x) { o.err = `${x.name}: ${x.message}`; } };
+  try { c.requestPaint(); } catch (x) { o.err = `requestPaint ${x.name}: ${x.message}`; } };
+setup(ca, ea, 'A'); setup(cb, eb, 'B');
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a'); if (a) { e.preventDefault(); out.clicks.push(a.closest('x-book') ? 'B' : 'A'); } }, true);
+window.__sum = k => { const c = k === 'A' ? ca : cb, d = c.getContext('2d').getImageData(0, 0, 600, 800).data; let s = 0, ink = 0;
+  for (let i = 0; i < d.length; i += 4) { s = (s + d[i] * 3 + d[i + 1] * 5 + d[i + 2] * 7 + i) | 0; if (d[i + 3]) ink++; } return { s, ink }; };
+window.__out = out; setTimeout(() => document.title = 'done', 400);
+</script>
