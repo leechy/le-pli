@@ -13,14 +13,29 @@ export async function prepareCss(doc = document) {
     out += await inlineCssUrls([...rules].map(r => r.cssText).join('\n'), s.href || doc.baseURI); }
   return out;
 }
+// Feature test, run once: does viewBox scaling reach foreignObject content? (a 1x1 box must fill a 2x2 image)
+// The box is positioned on purpose: WebKit scales plain blocks but not elements that get their own layer.
+let vbProbe;
+const viewBoxScales = () => vbProbe ??= (async () => {
+  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2" viewBox="0 0 1 1"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;overflow:hidden;width:1px;height:1px;background:#000"></div></foreignObject></svg>');
+  try { await img.decode(); const c = document.createElement('canvas'); c.width = c.height = 2; const x = c.getContext('2d'); x.drawImage(img, 0, 0); return x.getImageData(1, 1, 1, 1).data[3] > 200; } catch { return false; }
+})();
 export async function captureFO(el, { scale = 1, css }) {
   const { width, height } = el.getBoundingClientRect();
   const clone = el.cloneNode(true);
   const src = el.querySelectorAll('img'), dst = clone.querySelectorAll('img');
   await Promise.all([...src].map(async (im, i) => { dst[i].setAttribute('src', await inline(im.currentSrc || im.src)); }));
+  // Inside an SVG image <a href> is not a link (Chromium, WebKit), so the UA rule `:any-link{underline; link colour}` is lost: carry it over.
+  const links = e => [...(e.matches('a[href]') ? [e] : []), ...e.querySelectorAll('a[href]')], dl = links(clone);
+  links(el).forEach((a, i) => { const cs = getComputedStyle(a); dl[i].style.color = cs.color; dl[i].style.textDecoration = cs.textDecoration; });
   clone.style.margin = '0';
   const xhtml = new XMLSerializer().serializeToString(clone);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${height * scale}" viewBox="0 0 ${width} ${height}"><foreignObject width="100%" height="100%"><style xmlns="http://www.w3.org/1999/xhtml">${css.replace(/</g, '\\3c ')}</style>${xhtml}</foreignObject></svg>`;
+  // viewBox scaling is the most faithful (Chromium: 0.02% diff at 2x) but WebKit ignores it for layered foreignObject content;
+  // there CSS zoom is the closest substitute (0.3% at 2x; transform:scale gives 0.8%, zoom in Chromium 0.25%).
+  const style = `<style xmlns="http://www.w3.org/1999/xhtml">${css.replace(/</g, '\\3c ')}</style>`;
+  const svg = scale === 1 || await viewBoxScales()
+    ? `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${height * scale}" viewBox="0 0 ${width} ${height}"><foreignObject width="100%" height="100%">${style}${xhtml}</foreignObject></svg>`
+    : `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${height * scale}"><foreignObject width="100%" height="100%">${style}<div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px;height:${height}px;zoom:${scale}">${xhtml}</div></foreignObject></svg>`;
   const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   await img.decode();
   return img; // drawable into 2D canvas or usable as WebGL texture source
