@@ -7,7 +7,10 @@
     "typecheck": "tsc --noEmit",
     "test:firefox": "node lab/run-fo-firefox.mjs",
     "stand:dev": "vite -c vite.stand.config.ts --host",
-    "stand:build": "vite build -c vite.stand.config.ts"
+    "stand:build": "vite build -c vite.stand.config.ts",
+    "stand:pull": "node --experimental-strip-types stand/tools/pull.mjs",
+    "stand:probe-rules": "node --experimental-strip-types stand/tools/probe-rules.mjs",
+    "stand:deploy": "vite build -c vite.stand.config.ts --mode hosted && firebase deploy --only hosting,firestore:rules"
   },
   "repository": {
     "type": "git",
@@ -26,6 +29,7 @@
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.11",
     "@types/pngjs": "^6.0.5",
+    "firebase-admin": "^14.5.1",
     "html-to-image": "^1.11.13",
     "modern-screenshot": "^4.7.0",
     "pixelmatch": "^8.0.0",
@@ -34,5 +38,8 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "firebase": "^13.4.0"
+  }
 }

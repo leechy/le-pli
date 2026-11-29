@@ -1,2 +1,16 @@
-<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>le-pli stand: check</title>
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=640"><title>le-pli stand: capture check</title>
+<style>
+  body{margin:0;padding:20px;background:#888;color:#fff;font:14px/1.5 system-ui,sans-serif}
+  h2{font-size:14px;margin:16px 0 6px;font-weight:600}
+  #stage canvas,#shot{width:600px;height:800px;display:block}
+  pre{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,monospace;margin:0}
+  [data-ui=status]{font-weight:600}
+</style>
 <body>
+<p>Capture check — <span data-ui=status>running…</span></p>
+<pre id=log></pre>
+<!-- The WebGL canvas comes first and stays on screen: with HTML-in-Canvas the browser paints the page only while its canvas is near the viewport. -->
+<h2>WebGL canvas (blank by design)</h2><div id=stage></div>
+<h2>Live page</h2><div id=ref></div>
+<h2>Its texture</h2><div id=out></div>
+<script type=module src="./check.ts"></script>

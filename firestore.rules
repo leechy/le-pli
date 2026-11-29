@@ -1,18 +1,37 @@
-rules_version='2'
+rules_version = '2';
 
+// The stand's database. A visitor of the site may only ADD a well-formed document; nothing can be read,
+// changed or deleted from outside. Documents are pulled into the repository with `npm run stand:pull`.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      // This rule allows anyone with your database reference to view, edit,
-      // and delete all data in your database. It is useful for getting
-      // started, but it is configured to expire after 30 days because it
-      // leaves your app open to attackers. At that time, all client
-      // requests to your database will be denied.
-      //
-      // Make sure to write security rules for your app before that time, or
-      // else all client requests to your database will be denied until you
-      // update your rules.
-      allow read, write: if request.time < timestamp.date(2026, 12, 29);
+    function wellFormed(id, fields) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(fields) && d.keys().hasAll(fields)
+        && d.version == 1 && d.id == id && d.createdAt is string && d.createdAt.size() <= 40;
+    }
+
+    match /recordings/{id} {
+      allow create: if wellFormed(id, ['version', 'id', 'createdAt', 'device', 'sheet', 'events', 'durationMs', 'expectedFlip'])
+        && request.resource.data.device is map && request.resource.data.sheet is map
+        && request.resource.data.events is list
+        && request.resource.data.events.size() > 0 && request.resource.data.events.size() <= 8000
+        && request.resource.data.durationMs is number
+        && request.resource.data.durationMs >= 0 && request.resource.data.durationMs <= 30000
+        && (request.resource.data.expectedFlip == null || request.resource.data.expectedFlip is bool);
+    }
+
+    match /reviews/{id} {
+      allow create: if wellFormed(id, ['version', 'id', 'recordingId', 'createdAt', 'model', 'perspective', 'outcome', 'natural', 'note'])
+        && request.resource.data.recordingId is string && request.resource.data.recordingId.size() <= 64
+        && request.resource.data.model is map && request.resource.data.perspective is number
+        && request.resource.data.outcome in ['flipped', 'returned']
+        && (request.resource.data.natural == null || (request.resource.data.natural is int && request.resource.data.natural >= 1 && request.resource.data.natural <= 5))
+        && request.resource.data.note is string && request.resource.data.note.size() <= 2000;
+    }
+
+    match /checks/{id} {
+      allow create: if wellFormed(id, ['version', 'id', 'createdAt', 'device', 'results'])
+        && request.resource.data.device is map && request.resource.data.results is map;
     }
   }
 }
