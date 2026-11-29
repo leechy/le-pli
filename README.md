@@ -4,7 +4,7 @@ A web library for realistic page turning. A page should bend like real paper —
 
 Pages are ordinary HTML. le-pli does not lay out text on a canvas: while a page lies flat it is normal DOM with selection and links, and it is captured into a texture only to be bent.
 
-**Status: early.** Only the capture module exists so far. The page-turn renderer and the `<le-pli>` component are not written yet.
+**Status: early.** There is a capture module, a sheet renderer, a first crude paper model and a stand for experimenting with them. The physical paper model, gesture-intent detection and the `<le-pli>` component are not written yet.
 
 ## Capture module
 
@@ -64,6 +64,29 @@ These are the limits the tests enforce on the book-page fixture in `lab/fixture`
 - A page that has no size, or whose canvas is not in the document, has `texture === null`; `ready` still resolves. Call `refresh()` once it is attached.
 - Stylesheets inside shadow roots are not collected by the fallback path.
 - Not yet checked: Edge, Samsung Internet, iOS Safari.
+
+## Stand
+
+Whether a page turn feels natural can only be judged by a person. The stand (`stand/`) turns that judgement into data: you make a gesture on a book page, it is recorded, you say whether you expected the page to turn and how natural it felt, and the recording can be replayed on any paper model with any parameters.
+
+```bash
+npm run stand:dev     # prints the stand's address; gestures are saved into stand/data/
+```
+
+- **Models** (`src/paper`) are deterministic: they advance in fixed steps of 1/120 s and output a grid of vertices, so a recording always replays to the same result. `curl` is a baseline that winds the sheet onto a cylinder and follows one finger.
+- **The renderer** (`src/render`) draws that grid in the same WebGL2 canvas the capture module uses. A sheet lying flat is copied texel for texel, so nothing changes on screen when the canvas takes over from the HTML page.
+- **A recording** holds the pointer events of one gesture (every finger, in sheet coordinates) and the answer to "did you expect the page to turn?". **A review** is one evaluation of a recording against a model and its values; a recording can have many.
+- **Storage.** Locally the dev server writes JSON files into `stand/data/`. The hosted stand (https://le-pli-dev.web.app) writes to Firestore, where a visitor can only add documents; `npm run stand:pull` copies them into `stand/data/`.
+
+```bash
+npm run stand:replay -- <id> [--model curl] [--set radius=80]   # outcome + 12-frame filmstrip in stand/out/
+npm run stand:report                                            # expected vs. actual outcome for every answered recording
+npm run stand:pull                                              # hosted recordings -> stand/data/ (needs gcloud application-default login)
+npm run stand:deploy                                            # builds for hosting, deploys the site and the Firestore rules
+npm run stand:probe-rules                                       # checks the deployed rules from outside
+```
+
+`https://le-pli-dev.web.app/check.html` runs the capture module on whatever device opens it and saves a report.
 
 ## Development
 
