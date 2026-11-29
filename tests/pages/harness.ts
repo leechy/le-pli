@@ -1,13 +1,16 @@
-// Test bench: builds scenes from the lab fixture and hands results back to Playwright as PNG data URLs.
 /// <reference types="vite/client" />
+// Test bench: builds scenes from the lab fixture and hands results back to Playwright as PNG data URLs.
+import { createCapturer } from '../../src/capture';
+import type { Align, Backend, Capturer, Fit, PageCapture, Rect, Size } from '../../src/capture';
 import { prepareCss, renderToImage, warmUp } from '../../src/capture/foreign-object';
 // Imported raw: fetched as a page, Vite's dev server would inject its client script into the fragment.
 import rawFragment from '../../lab/fixture/page.frag.html?raw';
 
 const fragment = rawFragment.replace('pic.svg', '/lab/fixture/pic.svg');
 const refHost = document.getElementById('ref')!, stage = document.getElementById('stage')!;
+const SHEET: Size = { width: 600, height: 800 };
 
-function makePage(host: HTMLElement): HTMLElement {
+function makePage(host: Element): HTMLElement {
   const t = document.createElement('div'); t.innerHTML = fragment;
   const el = t.firstElementChild as HTMLElement; host.append(el); return el;
 }
@@ -15,14 +18,35 @@ const ref = makePage(refHost);
 await document.fonts.ready;
 await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
 
+/** Page host with the canvas in its shadow root; light-DOM children are slotted into the canvas. */
+customElements.define('x-book', class extends HTMLElement {
+  constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<canvas style="width:600px;height:800px;display:block"><slot></slot></canvas>'; }
+});
+
+export interface CaptureOptions {
+  /** Where the page lives: next to the canvas, as its direct child, or slotted into it. */
+  mode: 'outside' | 'canvas-child' | 'slot';
+  fit?: Fit; align?: Align; elSize?: Size; hidden?: boolean; maxTexture?: number;
+}
+export interface Snapshot { png: string | null; size: Size; rect: Rect; backend: Backend; textures: number }
+
+let live = new Set<WebGLTexture>();
+
 const harness = {
-  /** foreignObject capture of the page as a PNG data URL, at devicePixelRatio. */
+  capturer: null as Capturer | null,
+  page: null as PageCapture | null,
+  el: null as HTMLElement | null,
+  gl: null as WebGL2RenderingContext | null,
+  updates: 0,
+
   /** Builds a second page in #stage whose image cannot be downloaded. */
   async buildBrokenImagePage(): Promise<void> {
     stage.replaceChildren();
     const img = makePage(stage).querySelector('img')!; img.src = '/lab/fixture/does-not-exist.png';
     await new Promise(r => { img.onerror = r; img.onload = r; });
   },
+
+  /** foreignObject capture of the page as a PNG data URL, at devicePixelRatio. */
   async foImage(opts: { warm?: boolean; stage?: boolean } = {}): Promise<string> {
     const el = opts.stage ? (stage.firstElementChild as HTMLElement) : ref;
     const css = await prepareCss();
@@ -31,6 +55,60 @@ const harness = {
     const c = document.createElement('canvas'); c.width = image.width; c.height = image.height;
     c.getContext('2d')!.drawImage(image, 0, 0);
     return c.toDataURL();
+  },
+
+  /** Builds a scene, adds its page to a fresh capturer and waits until it is ready. */
+  async capture(opts: CaptureOptions): Promise<Snapshot> {
+    stage.replaceChildren(); stage.style.cssText += ';display:flex;gap:10px;align-items:flex-start';
+    let canvas: HTMLCanvasElement, el: HTMLElement;
+    if (opts.mode === 'slot') {
+      const book = document.createElement('x-book'); stage.append(book);
+      canvas = book.shadowRoot!.querySelector('canvas')!; el = makePage(book);
+    } else {
+      canvas = document.createElement('canvas'); canvas.style.cssText = 'width:600px;height:800px;display:block;flex:none'; stage.append(canvas);
+      el = makePage(opts.mode === 'canvas-child' ? canvas : stage);
+    }
+    canvas.width = SHEET.width * devicePixelRatio; canvas.height = SHEET.height * devicePixelRatio;
+    if (opts.elSize) { el.style.width = opts.elSize.width + 'px'; el.style.height = opts.elSize.height + 'px'; }
+    if (opts.hidden) el.style.display = 'none';
+    await Promise.all([...el.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
+
+    const gl = canvas.getContext('webgl2')!;
+    // Count live textures, and optionally pretend the GPU has a small texture limit.
+    live = new Set();
+    const create = gl.createTexture.bind(gl), del = gl.deleteTexture.bind(gl), param = gl.getParameter.bind(gl);
+    gl.createTexture = () => { const t = create(); live.add(t); return t; };
+    gl.deleteTexture = t => { if (t) live.delete(t); del(t); };
+    if (opts.maxTexture) gl.getParameter = p => (p === gl.MAX_TEXTURE_SIZE ? opts.maxTexture : param(p));
+
+    const capturer = createCapturer({ canvas, gl });
+    const page = capturer.add(el, { index: 0, sheet: SHEET, fit: opts.fit, align: opts.align });
+    Object.assign(harness, { capturer, page, el, gl, updates: 0 });
+    page.onupdate = () => { harness.updates++; };
+    await page.ready;
+    return harness.snapshot();
+  },
+
+  show(): void { harness.el!.style.display = ''; },
+  liveTextures(): number { return live.size; },
+
+  /** The page's texture read back through a framebuffer. Texture row 0 is the top of the page. */
+  readPng(): string | null {
+    const { gl, page } = harness;
+    if (!gl || !page || !page.texture) return null;
+    const { width, height } = page.size, px = new Uint8ClampedArray(width * height * 4), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, page.texture, 0);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
+    const c = document.createElement('canvas'); c.width = width; c.height = height;
+    c.getContext('2d')!.putImageData(new ImageData(px, width, height), 0, 0);
+    return c.toDataURL();
+  },
+
+  snapshot(): Snapshot {
+    const p = harness.page!;
+    return { png: harness.readPng(), size: { ...p.size }, rect: { ...p.rect }, backend: p.backend, textures: live.size };
   },
 };
 export type Harness = typeof harness;

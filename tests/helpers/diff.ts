@@ -1,4 +1,11 @@
+import type { Page } from '@playwright/test';
 import pixelmatch from 'pixelmatch';
+
+export async function openHarness(page: Page, query = ''): Promise<void> {
+  await page.goto('/tests/pages/harness.html' + query);
+  await page.waitForFunction(() => document.title === 'ready');
+}
+
 import { PNG } from 'pngjs';
 
 /** Share of visibly different pixels (pixelmatch, threshold 0.1); Infinity when the sizes differ. */
