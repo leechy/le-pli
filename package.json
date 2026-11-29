@@ -5,7 +5,9 @@
     "test": "playwright test",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test:firefox": "node lab/run-fo-firefox.mjs"
+    "test:firefox": "node lab/run-fo-firefox.mjs",
+    "stand:dev": "vite -c vite.stand.config.ts --host",
+    "stand:build": "vite build -c vite.stand.config.ts"
   },
   "repository": {
     "type": "git",

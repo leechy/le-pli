@@ -5,3 +5,5 @@ lab/out/
 dist/
 test-results/
 playwright-report/
+dist-stand/
+stand/out/
