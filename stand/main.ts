@@ -1,7 +1,9 @@
 import { defaults, models, run, type PaperModel } from '../src/paper';
 import { makePage } from './fixture';
-import type { PointerEventRecord } from './recording';
-import { createScene, type GestureResult, type StandScene } from './scene';
+import { toRecording, toReview } from './recorder';
+import { validateRecording, validateReview, type PointerEventRecord } from './recording';
+import { createScene, type GestureResult } from './scene';
+import { store } from './store';
 
 const bare = new URLSearchParams(location.search).has('bare');
 const host = document.getElementById('scene')!;
@@ -15,9 +17,10 @@ const stand = {
   sheetRect: () => scene.sheetRect(),
   /** The same events through a fresh model, without the screen: what a replay must reproduce. */
   rerun(events: PointerEventRecord[]) { const m = models.curl(); return run(m, scene.sheet, defaults(m), events); },
+  toRecording, toReview, validateRecording, validateReview, store,
 };
 scene.ongesture = g => { stand.gestures.push(g); };
-declare global { interface Window { stand: { scene: StandScene; gestures: GestureResult[]; sheetRect(): { x: number; y: number; width: number; height: number }; rerun(events: PointerEventRecord[]): { settled: string | null; steps: number; checksum: string } } } }
+declare global { interface Window { stand: typeof stand } }
 window.stand = stand;
 
 if (bare) {

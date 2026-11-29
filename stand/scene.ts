@@ -27,6 +27,8 @@ export interface StandScene {
   play(events: readonly PointerEventRecord[]): Promise<GestureResult>;
   /** The scene as it is after `steps` fixed steps of the given events, as a PNG data URL (for filmstrips). */
   frameAt(events: readonly PointerEventRecord[], steps: number): string;
+  /** Events of the gesture in progress under the finger, or null. */
+  liveEvents(): readonly PointerEventRecord[] | null;
   /** Where the flat sheet lies on screen, CSS pixels in client coordinates. */
   sheetRect(): { x: number; y: number; width: number; height: number };
   /** Flat sheet, first page on top. */
@@ -119,6 +121,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
     ongesture: null,
     setModel(m, v) { cancel(); model = m; values = v; rest(); },
     setPerspective(v) { perspective = v; if (!gesture) draw(); },
+    liveEvents() { return gesture?.live ? gesture.events : null; },
     sheetRect() {
       const r = canvas.getBoundingClientRect(), dpr = devicePixelRatio;
       return { x: r.left + device.x / dpr, y: r.top + device.y / dpr, width: sheet.width, height: sheet.height };

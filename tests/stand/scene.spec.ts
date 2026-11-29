@@ -13,12 +13,15 @@ async function open(page: Page): Promise<Rect> {
 const shot = (page: Page, r: Rect) => page.screenshot({ clip: r });
 const reference = (page: Page) => page.locator('#ref .page').screenshot();
 const limit = (browserName: string) => (browserName === 'chromium' ? 0 : foLimit(browserName));
-/** A real mouse drag in sheet coordinates. */
+/** A real mouse drag in sheet coordinates, at a human pace (about 8 ms per step). */
 async function drag(page: Page, r: Rect, from: [number, number], to: [number, number], steps = 30, release = true) {
   await page.mouse.move(r.x + from[0], r.y + from[1]);
   await page.mouse.down();
-  await page.mouse.move(r.x + to[0], r.y + to[1], { steps });
-  if (release) await page.mouse.up();
+  for (let i = 1; i <= steps; i++) {
+    await page.waitForTimeout(8);
+    await page.mouse.move(r.x + from[0] + ((to[0] - from[0]) * i) / steps, r.y + from[1] + ((to[1] - from[1]) * i) / steps);
+  }
+  if (release) { await page.waitForTimeout(8); await page.mouse.up(); }
 }
 const gestures = (page: Page) => page.evaluate(() => window.stand.gestures.length);
 const lastGesture = (page: Page) => page.evaluate(() => window.stand.gestures[window.stand.gestures.length - 1]);
@@ -40,7 +43,8 @@ test('no jump when a gesture starts', async ({ page, browserName }) => {
 test('no jump after the sheet returns', async ({ page, browserName }) => {
   const r = await open(page), before = await shot(page, r);
   await drag(page, r, [580, 700], [540, 700], 5, false);
-  await page.mouse.move(r.x + 580, r.y + 700, { steps: 5 }); await page.mouse.up();
+  for (let i = 1; i <= 5; i++) { await page.waitForTimeout(8); await page.mouse.move(r.x + 540 + i * 8, r.y + 700); }
+  await page.mouse.up();
   await expect.poll(() => gestures(page)).toBe(1);
   expect((await lastGesture(page)).settled).toBe('returned');
   expect(diffRatio(await shot(page, r), before)).toBeLessThanOrEqual(limit(browserName));
@@ -102,7 +106,8 @@ test('resize during a gesture cancels it', async ({ page }) => {
   const r = await open(page);
   await drag(page, r, [580, 700], [300, 650], 10, false);
   await page.setViewportSize({ width: 900, height: 1900 });
-  await page.waitForTimeout(300);
+  // Wait until the scene has really been laid out for the new width: the sheet moves 50 px to the left.
+  await expect.poll(async () => (await page.evaluate(() => window.stand.sheetRect())).x).toBe(r.x - 50);
   await page.mouse.up();
   await page.waitForTimeout(600);
   expect(await gestures(page)).toBe(0);

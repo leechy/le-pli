@@ -6,7 +6,8 @@ export default defineConfig({
   root: 'stand',
   publicDir: false,
   plugins: [devStore()],
-  server: { fs: { allow: ['..'] } },
+  // Saved recordings land in stand/data/: do not reload the page under the person's finger when one is written.
+  server: { fs: { allow: ['..'] }, watch: { ignored: ['**/stand/data/**', '**/stand/out/**'] } },
   // Pre-bundle at start-up: discovered lazily, these make the dev server reload the page on its first visit.
   optimizeDeps: { include: ['firebase/app', 'firebase/firestore/lite'] },
   build: {
