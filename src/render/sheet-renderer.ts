@@ -88,6 +88,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
   let sheet: Grid | undefined;     // the model's mesh
 
   function draw(scene: Scene): void {
+    if (gl.isContextLost()) return; // nothing can be drawn (or queried) until the context is restored
     // Everything the renderer touches is put back afterwards: the canvas belongs to the host as well.
     const saved = {
       program: gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null, vao: gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null,

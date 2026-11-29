@@ -24,7 +24,7 @@ service cloud.firestore {
       allow create: if wellFormed(id, ['version', 'id', 'recordingId', 'createdAt', 'model', 'perspective', 'outcome', 'natural', 'note'])
         && request.resource.data.recordingId is string && request.resource.data.recordingId.size() <= 64
         && request.resource.data.model is map && request.resource.data.perspective is number
-        && request.resource.data.outcome in ['flipped', 'returned']
+        && request.resource.data.outcome in ['flipped', 'returned', 'unsettled']
         && (request.resource.data.natural == null || (request.resource.data.natural is int && request.resource.data.natural >= 1 && request.resource.data.natural <= 5))
         && request.resource.data.note is string && request.resource.data.note.size() <= 2000;
     }

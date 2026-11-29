@@ -91,3 +91,42 @@ test('the sheet is not stretched: a bent row keeps its length', () => {
   for (let c = 1; c < cols; c++) { const i = c * 3, j = i - 3; length += Math.hypot(positions[i] - positions[j], positions[i + 1] - positions[j + 1], positions[i + 2] - positions[j + 2]); }
   expect(Math.abs(length - 600)).toBeLessThan(6); // within 1%: chords of the arc are slightly shorter
 });
+
+// ---- found by the whole-branch review ----
+const hold = (x: number, y: number, ms: number): TimedEvent[] => [{ t: 0, id: 1, type: 'down', x, y }, { t: ms, id: 1, type: 'up', x, y }];
+
+test('a tap anywhere on the page returns, also on its left half', () => {
+  for (const [x, y] of [[100, 400], [299, 400], [10, 10], [580, 700]]) expect(run(fresh(), sheet, defaults(fresh()), hold(x, y, 110)).settled).toBe('returned');
+});
+
+test('a grab on the left half dragged a little to the right returns', () => {
+  expect(run(fresh(), sheet, defaults(fresh()), drag([200, 400], [230, 400], 300)).settled).toBe('returned');
+});
+
+test('grabbing the middle of the page does not snap the sheet over', () => {
+  const m = fresh(), events: TimedEvent[] = [{ t: 0, id: 1, type: 'down', x: 300, y: 400 }, { t: 10, id: 1, type: 'move', x: 299.99, y: 400 }];
+  for (let n = 1; n <= 12; n++) m.step(STEP, pointersAt(events, (n * 1000) / 120));
+  let lifted = 0, highest = 0;
+  for (let i = 2; i < m.mesh.positions.length; i += 3) { if (m.mesh.positions[i] > 0) lifted++; highest = Math.max(highest, m.mesh.positions[i]); }
+  expect(highest).toBeLessThan(2);
+  expect(lifted).toBeLessThan(200);
+});
+
+test('a small movement gives a small change wherever the page is grabbed', () => {
+  // One more pixel of finger travel never moves a vertex by more than a few pixels.
+  for (const from of [[300, 400], [450, 200], [580, 700], [150, 600]] as [number, number][]) {
+    const m = fresh(), events: TimedEvent[] = [{ t: 0, id: 1, type: 'down', x: from[0], y: from[1] }];
+    for (let i = 1; i <= 120; i++) events.push({ t: i * 8, id: 1, type: 'move', x: from[0] - i, y: from[1] });
+    let before = Float32Array.from(m.mesh.positions), worst = 0;
+    for (let n = 1; n <= 115; n++) {
+      m.step(STEP, pointersAt(events, (n * 1000) / 120));
+      for (let i = 0; i < before.length; i += 3) worst = Math.max(worst, Math.hypot(m.mesh.positions[i] - before[i], m.mesh.positions[i + 1] - before[i + 1], m.mesh.positions[i + 2] - before[i + 2]));
+      before = Float32Array.from(m.mesh.positions);
+    }
+    expect(worst).toBeLessThan(12); // about one step's worth of finger travel (≈1 px) amplified by the curl, never a jump
+  }
+});
+
+test('a long drag from the middle of the page still turns it', () => {
+  expect(run(fresh(), sheet, defaults(fresh()), drag([300, 400], [20, 380], 400)).settled).toBe('flipped');
+});

@@ -22,7 +22,9 @@ function recording(expectedFlip: boolean | null, to: [number, number] = [60, 640
   return id;
 }
 const tool = (script: string, args: string[]) => new Promise<{ code: number; out: string }>(resolve =>
-  execFile('node', ['--experimental-strip-types', `stand/tools/${script}`, ...args], { timeout: 100000 }, (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: stdout + stderr })));
+  execFile('node', ['--experimental-strip-types', `stand/tools/${script}`, ...args], { timeout: 100000 }, (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
+    // Node's own notice about running .ts files is not part of the tool's output.
+    out: (stdout + stderr).split('\n').filter(l => !/ExperimentalWarning|--trace-warnings/.test(l)).join('\n') })));
 test.afterEach(() => { for (const f of cleanup.splice(0)) fs.rmSync(f, { force: true }); });
 test.beforeEach(({ browserName }) => test.skip(browserName !== 'chromium', 'the tools start their own browser'));
 

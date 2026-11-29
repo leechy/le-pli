@@ -1,5 +1,9 @@
 // Baseline model: the sheet beyond a straight fold line is wound onto a cylinder. One finger only.
 // It exists to get the stand's record / replay / rate loop going; physical accuracy is not a goal here.
+//
+// Wherever the finger lands, it drives the point of the page's right edge at the finger's height: that point moves by
+// as much as the finger does. A fold line cannot express "pinched in the middle" — winding everything beyond the
+// finger would throw half the page over at the first movement — so a mid-page touch pushes the edge instead.
 import type { Size } from '../capture/types';
 import { flatGrid, type PaperModel, type ParamSpec, type Pointer, type Settled } from './model';
 
@@ -20,8 +24,10 @@ class CurlModel implements PaperModel {
   private v: Record<string, number> = {};
   private state: 'rest' | 'held' | 'free' = 'rest';
   private holder = -1;
-  /** Grabbed material point (where the finger first touched the flat sheet). */
+  /** Driven material point: on the right edge, at the height where the finger first touched. */
   private gx = 0; private gy = 0;
+  /** Where the finger first touched. */
+  private ox = 0; private oy = 0;
   /** Where that point is now. */
   private px = 0; private py = 0;
   private vx = 0; private vy = 0;
@@ -38,22 +44,24 @@ class CurlModel implements PaperModel {
   step(dt: number, pointers: readonly Pointer[]): void {
     const { width, height } = this.sheet;
     if (this.state === 'rest') {
-      if (pointers.length === 0) { this.settled = 'returned'; return; }
+      if (pointers.length === 0) { this.settled ??= 'returned'; return; } // a sheet at rest stays as it settled
       const p = pointers[0];
       this.state = 'held'; this.holder = p.id; this.settled = null;
-      this.gx = this.px = Math.min(Math.max(p.x, 0), width); this.gy = this.py = Math.min(Math.max(p.y, 0), height);
+      this.ox = p.x; this.oy = p.y;
+      this.gx = this.px = width; this.gy = this.py = Math.min(Math.max(p.y, 0), height);
       this.vx = this.vy = 0;
     }
     if (this.state === 'held') {
       const p = pointers.find(q => q.id === this.holder);
       if (p) {
         const before = { x: this.px, y: this.py };
-        this.px = p.x; this.py = p.y; this.clamp();
+        this.px = this.gx + (p.x - this.ox); this.py = this.gy + (p.y - this.oy); this.clamp();
         // Smoothed finger velocity (time constant about five steps), used to decide the outcome on release.
         this.vx += 0.2 * ((this.px - before.x) / dt - this.vx); this.vy += 0.2 * ((this.py - before.y) / dt - this.vy);
       } else {
         this.state = 'free';
-        const flip = this.px < width / 2 || -this.vx > this.v.flipSpeed * width;
+        // Turn the page when the edge has been carried well to the left, or was flicked leftwards. A tap does neither.
+        const flip = this.gx - this.px > 0.35 * width || -this.vx > this.v.flipSpeed * width;
         this.goal = flip ? 'flipped' : 'returned';
         this.tx = flip ? -this.gx : this.gx; this.ty = this.gy; // flipped: the grabbed point mirrored about the spine
       }

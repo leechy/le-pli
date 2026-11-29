@@ -1,8 +1,8 @@
 // The stand's controls: model and its sliders, rating of the last gesture, saved gestures and their replay.
-import { defaults, models, type PaperModel, type Settled } from '../src/paper';
+import { defaults, models, type PaperModel } from '../src/paper';
 import { toRecording, toReview } from './recorder';
 import type { Recording } from './recording';
-import type { GestureResult, StandScene } from './scene';
+import type { GestureResult, Outcome, StandScene } from './scene';
 import type { Store } from './store';
 
 export interface Saved { recordingId: string; reviewId: string }
@@ -16,7 +16,13 @@ const h = (html: string): HTMLElement => { const t = document.createElement('tem
 export function mountUi(root: HTMLElement, scene: StandScene, store: Store, initial: { model: PaperModel; perspective: number }): Ui {
   let model = initial.model, values = defaults(model), perspective = initial.perspective;
   /** The gesture waiting to be rated: a fresh one, or a replay of a saved recording. */
-  let pending: { outcome: Settled; gesture: GestureResult; recording: Recording | null } | null = null;
+  let pending: {
+    outcome: Outcome; gesture: GestureResult; recording: Recording | null;
+    /** The model, values and perspective the outcome was produced with — not whatever the sliders say later. */
+    made: { model: string; values: Record<string, number>; perspective: number };
+    /** A save failed: this gesture stays until it is saved or discarded. */
+    failed?: boolean;
+  } | null = null;
   let expected: boolean | null = null, natural: number | null = null;
   const saved: Saved[] = [];
 
@@ -34,7 +40,7 @@ export function mountUi(root: HTMLElement, scene: StandScene, store: Store, init
       <div class=row>Expected the page to turn?
         <button data-ui=expected-yes>yes</button><button data-ui=expected-no>no</button></div>
       <div class=row>Natural? ${[1, 2, 3, 4, 5].map(n => `<button data-ui=natural-${n}>${n}</button>`).join('')}</div>
-      <div class=row><input data-ui=note placeholder="note" maxlength=2000><button data-ui=save disabled>save</button></div>
+      <div class=row><input data-ui=note placeholder="note" maxlength=2000><button data-ui=save disabled>save</button><button data-ui=discard hidden>discard</button></div>
     </section>`));
   root.append(h(`<section class=saved><h2>Saved gestures</h2><ul data-ui=recordings></ul></section>`));
 
@@ -80,7 +86,8 @@ export function mountUi(root: HTMLElement, scene: StandScene, store: Store, init
   function paint(): void {
     $('expected-yes').classList.toggle('on', expected === true); $('expected-no').classList.toggle('on', expected === false);
     for (let n = 1; n <= 5; n++) $(`natural-${n}`).classList.toggle('on', natural === n);
-    saveButton.disabled = !pending;
+    saveButton.disabled = !pending || saving;
+    $('discard').hidden = !pending?.failed;
     // Whether a turn was expected belongs to the gesture; for a replay it was answered when the gesture was saved.
     for (const b of [$<HTMLButtonElement>('expected-yes'), $<HTMLButtonElement>('expected-no')]) b.disabled = !pending || !!pending.recording;
     for (let n = 1; n <= 5; n++) $<HTMLButtonElement>(`natural-${n}`).disabled = !pending;
@@ -89,31 +96,42 @@ export function mountUi(root: HTMLElement, scene: StandScene, store: Store, init
     pending = next; natural = null; note.value = ''; expected = next?.recording ? next.recording.expectedFlip : null;
     saveButton.textContent = 'save'; status.textContent = label; paint();
   }
-  /** Changing the model or its values makes an unsaved outcome stale. */
-  function dropPending(): void { if (pending) setPending(null, 'make a gesture on the page'); }
+  /** Changing the model or its values makes an unsaved outcome stale — unless it is waiting for a retry. */
+  function dropPending(): void { if (pending && !pending.failed && !saving) setPending(null, 'make a gesture on the page'); }
+  const made = (): { model: string; values: Record<string, number>; perspective: number } => ({ model: model.name, values: { ...values }, perspective });
+  let saving = false;
+  $('discard').addEventListener('click', () => { if (pending?.failed) setPending(null, 'discarded'); });
   $('expected-yes').addEventListener('click', () => { expected = expected === true ? null : true; paint(); });
   $('expected-no').addEventListener('click', () => { expected = expected === false ? null : false; paint(); });
   for (let n = 1; n <= 5; n++) $(`natural-${n}`).addEventListener('click', () => { natural = natural === n ? null : n; paint(); });
 
   saveButton.addEventListener('click', async () => {
     const p = pending;
-    if (!p) return;
-    saveButton.disabled = true; status.textContent = 'saving…';
+    if (!p || saving) return;
+    // Everything that goes into the documents is fixed here, before the first await: the person may touch the
+    // sliders or the page while the request is on its way.
+    const answers = { expected, natural, note: note.value };
+    saving = true; saveButton.disabled = true; status.textContent = 'saving…';
     try {
       // The recording is saved once; if only the review fails, a retry does not create a second recording.
-      if (!p.recording) { const rec = toRecording(p.gesture, expected); await store.saveRecording(rec); p.recording = rec; }
-      const review = toReview(p.recording, p.outcome, model.name, values, perspective, natural, note.value);
+      if (!p.recording) { const rec = toRecording(p.gesture, answers.expected); await store.saveRecording(rec); p.recording = rec; }
+      const review = toReview(p.recording, p.outcome, p.made.model, p.made.values, p.made.perspective, answers.natural, answers.note);
       await store.saveReview(review);
       saved.push({ recordingId: p.recording.id, reviewId: review.id });
-      setPending(null, 'saved');
-      scene.reset();
+      saving = false;
+      if (pending === p) { setPending(null, 'saved'); if (!scene.liveEvents()) scene.reset(); } else status.textContent = 'saved';
       void refresh();
     } catch (e) {
-      status.textContent = `not saved: ${(e as Error).message}`; saveButton.textContent = 'retry'; saveButton.disabled = false;
+      saving = false; p.failed = true; pending = p;
+      status.textContent = `not saved: ${(e as Error).message}`; saveButton.textContent = 'retry'; paint();
     }
   });
 
-  scene.ongesture = g => setPending({ outcome: g.settled, gesture: g, recording: null }, `gesture: ${g.settled}`);
+  scene.ongesture = g => {
+    // An unsaved gesture is never replaced silently: it stays until it is saved or discarded.
+    if (pending?.failed || saving) return;
+    setPending({ outcome: g.settled, gesture: g, recording: null, made: made() }, `gesture: ${g.settled}`);
+  };
 
   // ---- saved gestures ----
   async function refresh(): Promise<void> {
@@ -124,6 +142,7 @@ export function mountUi(root: HTMLElement, scene: StandScene, store: Store, init
       const li = h(`<li data-id="${rec.id}"><button data-ui=replay>replay</button> <span></span></li>`);
       li.querySelector('span')!.textContent = `${rec.createdAt.slice(0, 16).replace('T', ' ')} · ${rec.sheet.width}×${rec.sheet.height} · ${(rec.durationMs / 1000).toFixed(1)} s · expected: ${intent}`;
       li.querySelector('button')!.addEventListener('click', async () => {
+        if (pending?.failed || saving) return; // first save or discard the gesture that is waiting
         if (rec.sheet.width !== scene.sheet.width || rec.sheet.height !== scene.sheet.height) {
           setPending(null, `recorded on a ${rec.sheet.width}×${rec.sheet.height} sheet; this screen shows ${scene.sheet.width}×${scene.sheet.height}`); return;
         }
@@ -131,7 +150,7 @@ export function mountUi(root: HTMLElement, scene: StandScene, store: Store, init
         scene.reset();
         try {
           const result = await scene.play(rec.events);
-          setPending({ outcome: result.settled, gesture: result, recording: rec }, `replay: ${result.settled}`);
+          setPending({ outcome: result.settled, gesture: result, recording: rec, made: made() }, `replay: ${result.settled}`);
         } catch (e) { setPending(null, (e as Error).message); }
       });
       return li;

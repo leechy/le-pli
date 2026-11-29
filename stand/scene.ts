@@ -14,7 +14,9 @@ export interface SceneOptions {
   /** Fixed sheet size (used to replay a recording at the size it was made). Default: 600×800, or less to fit the host. */
   sheet?: Size;
 }
-export interface GestureResult { events: PointerEventRecord[]; durationMs: number; settled: Settled; sheet: Size; steps: number; checksum: string }
+/** How a gesture ended. `unsettled`: the sheet had not come to rest 5 s after the last event (a replay then reports null). */
+export type Outcome = Settled | 'unsettled';
+export interface GestureResult { events: PointerEventRecord[]; durationMs: number; settled: Outcome; sheet: Size; steps: number; checksum: string }
 export interface StandScene {
   /** Index of the page on top: 0, 1 or 2. */
   readonly current: number;
@@ -54,7 +56,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
   (host.style as unknown as Record<string, string>).webkitUserSelect = 'none';
 
   const canvas = document.createElement('canvas');
-  canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
+  canvas.style.cssText = 'position:absolute;left:0;top:0;display:block';
   host.append(canvas);
   const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true });
   if (!gl) throw new Error('this browser has no WebGL2');
@@ -80,6 +82,9 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
     sheet = { width, height: options.sheet?.height ?? Math.round((width * 4) / 3) };
     host.style.height = `${sheet.height + 2 * MARGIN}px`;
     canvas.width = Math.round(hostWidth * dpr); canvas.height = Math.round((sheet.height + 2 * MARGIN) * dpr);
+    // One canvas pixel per device pixel, also at fractional ratios: a canvas stretched by a fraction of a pixel
+    // would blur and shift the flat sheet against the HTML page it replaces.
+    canvas.style.width = `${canvas.width / dpr}px`; canvas.style.height = `${canvas.height / dpr}px`;
     device = { x: Math.round((canvas.width - Math.round(sheet.width * dpr)) / 2), y: Math.round(MARGIN * dpr), width: Math.round(sheet.width * dpr), height: Math.round(sheet.height * dpr) };
     for (const [i, p] of pages.entries()) {
       p.style.width = `${sheet.width}px`; p.style.height = `${sheet.height}px`;
@@ -89,10 +94,10 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
   }
   layout();
 
-  const capturer = createCapturer({ canvas, gl });
+  let capturer = createCapturer({ canvas, gl });
   let captures: PageCapture[] = pages.map((el, index) => capturer.add(el, { index, sheet }));
   await Promise.all(captures.map(c => c.ready));
-  const renderer = createSheetRenderer(gl);
+  let renderer = createSheetRenderer(gl);
 
   function draw(): void {
     const top = captures[current], under = captures[(current + 1) % captures.length];
@@ -112,8 +117,24 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
   function rest(): void { model.reset(sheet, values); draw(); show(false); }
   rest();
   // Textures can change at any time (fonts, late images, a resize): keep the resting picture current.
-  capturer.onaftercapture = () => { if (!gesture) draw(); };
-  for (const c of captures) c.onupdate = () => { if (!gesture) draw(); };
+  function follow(): void {
+    capturer.onaftercapture = () => { if (!gesture) draw(); };
+    for (const c of captures) c.onupdate = () => { if (!gesture) draw(); };
+  }
+  follow();
+
+  // A lost WebGL context (a backgrounded tab on a phone) takes every texture and program with it.
+  function onLost(e: Event): void { e.preventDefault(); cancel(); active.clear(); }
+  async function onRestored(): Promise<void> {
+    renderer.dispose(); capturer.dispose();
+    capturer = createCapturer({ canvas, gl: gl! }); renderer = createSheetRenderer(gl!);
+    captures = pages.map((el, index) => capturer.add(el, { index, sheet }));
+    await Promise.all(captures.map(c => c.ready));
+    if (disposed) return;
+    follow(); if (!gesture) rest();
+  }
+  canvas.addEventListener('webglcontextlost', onLost);
+  canvas.addEventListener('webglcontextrestored', () => { void onRestored(); });
 
   const scene: StandScene = {
     get current() { return current; },
@@ -159,16 +180,16 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
 
   function tick(): void {
     const g = gesture;
-    if (!g || disposed) return;
+    if (!g || disposed || gl!.isContextLost()) return;
     // Run every fixed step that is due. There is deliberately no cap per frame: a replay runs them all too.
     const due = Math.floor((performance.now() - g.start) / (STEP * 1000));
-    let settled: Settled | null = null;
+    let settled: Outcome | null = null;
     while (g.steps < due) {
       const t = stepTime(++g.steps);
       const down = pointersAt(g.events, t);
       model.step(STEP, down);
       const over = !g.live || down.length === 0; // a live gesture cannot end while a finger is still down
-      if (over && t >= g.lastEventAt && (model.settled || t > g.lastEventAt + MAX_SETTLE_MS)) { settled = model.settled ?? 'returned'; break; }
+      if (over && t >= g.lastEventAt && (model.settled || t > g.lastEventAt + MAX_SETTLE_MS)) { settled = model.settled ?? 'unsettled'; break; }
     }
     draw();
     if (!settled) { schedule(); return; }
@@ -184,6 +205,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
   function onPointer(e: PointerEvent): void {
     const r = scene.sheetRect(), x = e.clientX - r.x, y = e.clientY - r.y;
     if (e.type === 'pointerdown') {
+      if (gl!.isContextLost()) return;
       if (gesture && !gesture.live) return; // a replay is running
       if (!gesture) {
         if (x < 0 || y < 0 || x > r.width || y > r.height) return; // only a touch on the page grabs the paper

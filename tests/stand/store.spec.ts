@@ -69,3 +69,35 @@ test('reviews and checks go to their own folders', async ({ request }) => {
   expect(fs.existsSync(file('reviews', rid))).toBe(true);
   expect(fs.existsSync(file('checks', cid))).toBe(true);
 });
+
+// ---- found by the whole-branch review ----
+const ev = (t: number) => ({ t, id: 1, type: 'move', x: 1, y: 1, pointerType: 'mouse', pressure: 0 });
+
+test('event times must be in order and inside the gesture', async ({ request }) => {
+  const unsorted = await request.post(`${STAND}/__stand/recordings`, { data: sampleRecording(track('recordings', uid()), { events: [ev(0), ev(50), ev(20)] }) });
+  expect(unsorted.status()).toBe(400); expect(await unsorted.text()).toContain('order');
+  const late = await request.post(`${STAND}/__stand/recordings`, { data: sampleRecording(track('recordings', uid()), { events: [ev(0), ev(3e9)], durationMs: 900 }) });
+  expect(late.status()).toBe(400);
+});
+
+test('oversized strings and sheets are refused', async ({ request }) => {
+  const post = (over: Record<string, unknown>) => request.post(`${STAND}/__stand/recordings`, { data: sampleRecording(track('recordings', uid()), over) });
+  expect((await post({ device: { ua: 'x'.repeat(5000), dpr: 2, viewport: { width: 412, height: 915 } } })).status()).toBe(400);
+  expect((await post({ sheet: { width: 1e9, height: 1e9 } })).status()).toBe(400);
+  expect((await post({ events: [{ ...ev(0), pointerType: 'y'.repeat(1000) }] })).status()).toBe(400);
+});
+
+test('an existing file is never overwritten', async ({ request }) => {
+  const id = track('recordings', uid());
+  expect((await request.post(`${STAND}/__stand/recordings`, { data: sampleRecording(id) })).status()).toBe(204);
+  expect((await request.post(`${STAND}/__stand/recordings`, { data: sampleRecording(id, { expectedFlip: false }) })).status()).toBe(409);
+  expect(JSON.parse(fs.readFileSync(file('recordings', id), 'utf8')).expectedFlip).toBe(true);
+});
+
+test('writes from another site are refused', async ({ request }) => {
+  // A "simple" cross-site form post needs no CORS preflight: only JSON from the stand's own origin is accepted.
+  const id = track('recordings', uid()), body = JSON.stringify(sampleRecording(id));
+  expect((await request.post(`${STAND}/__stand/recordings`, { data: body, headers: { 'content-type': 'text/plain' } })).status()).toBe(415);
+  expect((await request.post(`${STAND}/__stand/recordings`, { data: body, headers: { 'content-type': 'application/json', origin: 'https://evil.example' } })).status()).toBe(403);
+  expect(fs.existsSync(file('recordings', id))).toBe(false);
+});

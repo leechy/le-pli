@@ -123,3 +123,49 @@ test('touching the page neither scrolls nor selects text', async ({ page, browse
   await expect(ui(page, 'status')).toHaveText(/^gesture: /);
   expect(await page.evaluate(() => [scrollY, getSelection()!.toString()])).toEqual([0, '']);
 });
+
+// ---- found by the whole-branch review ----
+test('what was rated is what gets saved, even if a slider moves while saving', async ({ page }) => {
+  await open(page);
+  await page.route('**/__stand/recordings', async route => { if (route.request().method() === 'POST') await new Promise(r => setTimeout(r, 800)); await route.continue(); });
+  await drag(page, [580, 700], [60, 640]);
+  await ui(page, 'natural-4').click(); await ui(page, 'note').fill('first');
+  await ui(page, 'save').click();
+  await page.locator('[data-param=radius]').fill('150'); // while the recording is on its way
+  await expect(ui(page, 'status')).toHaveText('saved');
+  const s = (await saved(page))[0];
+  cleanup.push(file('recordings', s.recordingId), file('reviews', s.reviewId));
+  expect(read('reviews', s.reviewId)).toMatchObject({ natural: 4, note: 'first', model: { values: { radius: 40 } } });
+});
+
+test('a gesture that failed to save is not replaced by the next touch', async ({ page }) => {
+  await open(page);
+  let fail = true;
+  await page.route('**/__stand/recordings', async route => { if (route.request().method() === 'POST' && fail) await route.abort(); else await route.continue(); });
+  await drag(page, [580, 700], [60, 640]);
+  await ui(page, 'natural-5').click(); await ui(page, 'note').fill('keep me');
+  await ui(page, 'save').click();
+  await expect(ui(page, 'status')).toHaveText(/^not saved: /);
+  // Another gesture and a slider move: the unsaved one must still be there.
+  const r = await page.evaluate(() => window.stand.sheetRect());
+  await page.mouse.move(r.x + 580, r.y + 700); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up();
+  await page.waitForTimeout(700);
+  await page.locator('[data-param=radius]').fill('90');
+  await expect(ui(page, 'status')).toHaveText(/^not saved: /);
+  await expect(ui(page, 'note')).toHaveValue('keep me');
+  fail = false;
+  const s = await save(page);
+  expect(read('reviews', s.reviewId)).toMatchObject({ natural: 5, note: 'keep me', outcome: 'flipped', model: { values: { radius: 40 } } });
+  expect((await saved(page)).length).toBe(1);
+});
+
+test('an unsaved gesture can be discarded', async ({ page }) => {
+  await open(page);
+  await page.route('**/__stand/recordings', route => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+  await drag(page, [580, 700], [60, 640]);
+  await ui(page, 'save').click();
+  await expect(ui(page, 'status')).toHaveText(/^not saved: /);
+  await ui(page, 'discard').click();
+  await expect(ui(page, 'save')).toBeDisabled();
+  await drag(page, [580, 700], [540, 700], 6); // the stand takes gestures again
+});

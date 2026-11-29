@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
+import { validateRecording } from '../recording.ts';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 export const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -12,7 +13,10 @@ export const OUT = path.join(ROOT, 'stand/out');
 export function loadRecording(id) {
   const file = path.join(DATA, 'recordings', `${id}.json`);
   if (!/^[a-z0-9-]+$/.test(id) || !fs.existsSync(file)) return null;
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const reason = validateRecording(value); // files can come from the public database: never trust their shape
+  if (reason) { console.error(`skipping ${id}: ${reason}`); return null; }
+  return value;
 }
 export const allRecordingIds = () => {
   const dir = path.join(DATA, 'recordings');

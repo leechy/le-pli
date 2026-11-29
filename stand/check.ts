@@ -10,7 +10,7 @@ const $ = (sel: string): HTMLElement => document.querySelector<HTMLElement>(sel)
 const results: Record<string, unknown> = { webgl2: false, htmlInCanvas: false, backend: null, size: null, rect: null, readyMs: null, maxTextureSize: null, error: null };
 const report: CheckReport = {
   version: 1, id: newId(), createdAt: new Date().toISOString(),
-  device: { ua: navigator.userAgent, dpr: devicePixelRatio, viewport: { width: innerWidth, height: innerHeight } },
+  device: { ua: navigator.userAgent.slice(0, 512), dpr: devicePixelRatio, viewport: { width: innerWidth, height: innerHeight } },
   results,
 };
 

@@ -123,7 +123,9 @@ test('frameAt is repeatable and shows the bent sheet', async ({ page }) => {
   await drag(page, r, [580, 700], [60, 640]);
   await expect.poll(() => gestures(page)).toBe(1);
   const g = await lastGesture(page);
-  const [a, b, flat] = await page.evaluate(e => [window.stand.scene.frameAt(e, 20), window.stand.scene.frameAt(e, 20), window.stand.scene.frameAt(e, 0)], g.events);
+  // A frame from the middle of the drag, whatever its pace was.
+  const mid = Math.round((g.events[g.events.length - 1].t * 0.6 * 120) / 1000);
+  const [a, b, flat] = await page.evaluate(([e, n]) => [window.stand.scene.frameAt(e, n), window.stand.scene.frameAt(e, n), window.stand.scene.frameAt(e, 0)], [g.events, mid] as const);
   expect(a).toBe(b);
   expect(diffRatio(fromDataUrl(a), fromDataUrl(flat))).toBeGreaterThan(0.01);
 });
@@ -136,4 +138,46 @@ test('on a narrow host the sheet shrinks to fit', async ({ page }) => {
   await drag(page, r, [r.width - 20, r.height - 80], [30, r.height - 120]);
   await expect.poll(() => gestures(page)).toBe(1);
   expect((await lastGesture(page)).sheet).toEqual({ width: r.width, height: r.height });
+});
+
+// ---- found by the whole-branch review ----
+test.describe('fractional device pixel ratio', () => {
+  test.use({ deviceScaleFactor: 1.25, viewport: { width: 1001, height: 1900 } });
+  test('no jump when a gesture starts', async ({ page, browserName }) => {
+    const r = await open(page), before = await shot(page, r);
+    await page.mouse.move(r.x + 580, r.y + 700); await page.mouse.down();
+    await page.waitForTimeout(200);
+    // Not pixel-exact here (the fallback capture is rasterised at a fractional scale), but never a visible shift.
+    // Measured 2.2% in WebKit after the canvas was snapped to device pixels (5.8% before): what is left is the fallback
+    // capture's own rasterisation at a fractional scale, not a shift of the page.
+    expect(diffRatio(await shot(page, r), before)).toBeLessThanOrEqual(browserName === 'chromium' ? 0 : 0.03);
+    await page.mouse.up();
+  });
+});
+
+test('a sheet that does not come to rest is reported as unsettled, exactly as a replay reports it', async ({ page }) => {
+  test.setTimeout(60000);
+  const r = await open(page);
+  await page.evaluate(() => window.stand.useValues({ stiffness: 10 }));
+  await drag(page, r, [580, 700], [60, 640]);
+  await expect.poll(() => gestures(page), { timeout: 20000 }).toBe(1);
+  const g = await lastGesture(page);
+  expect(g.settled).toBe('unsettled');
+  expect(await page.evaluate(() => window.stand.scene.current)).toBe(0); // the page did not turn
+  expect((await page.evaluate(e => window.stand.rerun(e, { stiffness: 10 }), g.events)).settled).toBeNull();
+});
+
+test('the scene survives a lost WebGL context', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const r = await open(page);
+  await page.evaluate(async () => {
+    const gl = document.querySelector<HTMLCanvasElement>('#scene canvas')!.getContext('webgl2')!, ext = gl.getExtension('WEBGL_lose_context')!;
+    ext.loseContext(); await new Promise(res => setTimeout(res, 200));
+    ext.restoreContext(); await new Promise(res => setTimeout(res, 600));
+  });
+  await drag(page, r, [580, 700], [60, 640]);
+  await expect.poll(() => gestures(page), { timeout: 15000 }).toBe(1);
+  expect((await lastGesture(page)).settled).toBe('flipped');
+  expect(errors).toEqual([]);
 });
