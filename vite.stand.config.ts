@@ -7,6 +7,8 @@ export default defineConfig({
   publicDir: false,
   plugins: [devStore()],
   server: { fs: { allow: ['..'] } },
+  // Pre-bundle at start-up: discovered lazily, these make the dev server reload the page on its first visit.
+  optimizeDeps: { include: ['firebase/app', 'firebase/firestore/lite'] },
   build: {
     outDir: '../dist-stand',
     emptyOutDir: true,
