@@ -2,3 +2,6 @@ node_modules/
 lab/out/
 .claude/
 .superpowers/
+dist/
+test-results/
+playwright-report/
