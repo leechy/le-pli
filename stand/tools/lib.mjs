@@ -23,16 +23,20 @@ export const allRecordingIds = () => {
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).sort() : [];
 };
 
-/** Starts the stand's dev server on a free port and opens stand/replay.html in headless Chromium. */
-export async function openReplayPage() {
+/** Starts the stand's dev server on a free port and opens one of its pages in headless Chromium. */
+export async function openPage(name) {
   process.chdir(ROOT);
   const server = await createServer({ configFile: path.join(ROOT, 'vite.stand.config.ts'), // the config sets root: 'stand', relative to the repository root
-     logLevel: 'silent', server: { host: '127.0.0.1', port: 5190, strictPort: false } });
+    logLevel: 'silent', server: { host: '127.0.0.1', port: 5190, strictPort: false } });
   await server.listen();
-  const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1000, height: 1000 }, deviceScaleFactor: 1 });
-  page.on('pageerror', e => console.error('[page error]', e.message));
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/replay.html`);
-  await page.waitForFunction(() => document.title === 'ready', null, { timeout: 30000 });
-  return { page, close: async () => { await browser.close(); await server.close(); } };
+  let browser;
+  try {
+    browser = await chromium.launch();
+    const page = await browser.newPage({ viewport: { width: 1000, height: 1000 }, deviceScaleFactor: 1 });
+    page.on('pageerror', e => console.error('[page error]', e.message));
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/${name}`);
+    await page.waitForFunction(() => document.title === 'ready', null, { timeout: 30000 });
+    return { page, close: async () => { await browser.close(); await server.close(); } };
+  } catch (e) { await browser?.close(); await server.close(); throw e; } // never leave a server or a browser behind
 }
+export const openReplayPage = () => openPage('replay.html');

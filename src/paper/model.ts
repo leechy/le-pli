@@ -7,6 +7,17 @@ export interface ParamSpec { key: string; label: string; min: number; max: numbe
 
 export type Settled = 'flipped' | 'returned';
 
+/** Cross-section of the sheet, for models that have one: the page seen from its bottom edge. */
+export interface Section {
+  /** x, z pairs from the spine to the free edge, in sheet units; x < 0 is left of the spine. */
+  points: Float32Array;
+  /**
+   * The finger, drawn as a circle of `radius` resting on the page at `x`, and how it touches the sheet:
+   * `above` presses it down, `slipping` is sliding along it, `below` supports it, `edge` holds its free edge.
+   */
+  finger: { x: number; radius: number; contact: 'above' | 'slipping' | 'below' | 'edge' } | null;
+}
+
 /**
  * A model of a sheet of paper hinged along its left edge (the spine).
  *
@@ -26,6 +37,8 @@ export interface PaperModel {
   readonly mesh: { cols: number; rows: number; positions: Float32Array };
   /** Set once the sheet has come to rest with no pointers down; null while it moves, is held, or was never stepped. */
   readonly settled: Settled | null;
+  /** Present on models that work in the cross-section. */
+  readonly section?: Section;
 }
 
 /** The fixed simulation step, in seconds. */

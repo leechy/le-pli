@@ -14,6 +14,6 @@ export default defineConfig({
     outDir: '../dist-stand',
     emptyOutDir: true,
     target: 'esnext',
-    rollupOptions: { input: ['stand/index.html', 'stand/check.html', 'stand/replay.html'] },
+    rollupOptions: { input: ['stand/index.html', 'stand/check.html', 'stand/replay.html', 'stand/side.html'] },
   },
 });
