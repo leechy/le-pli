@@ -3,7 +3,7 @@ import type { Section } from '../src/paper';
 
 export interface Box { x: number; y: number; width: number; height: number }
 
-const COLOURS: Record<string, string> = { above: '#2f5d8a', slipping: '#c77d1a', below: '#8a2b1d', edge: '#3d7a45' };
+const COLOURS: Record<string, string> = { above: '#2f5d8a', below: '#8a2b1d', edge: '#3d7a45' };
 
 /**
  * Draws a section into `box`: the spine in the middle, the page's surface at 80% of the height,
@@ -24,8 +24,7 @@ export function drawSection(ctx: CanvasRenderingContext2D, section: Section, she
   if (f) {
     const colour = COLOURS[f.contact];
     ctx.fillStyle = colour + '33'; ctx.strokeStyle = colour; ctx.lineWidth = 1.5;
-    // On top the finger rests on the sheet; underneath it is a bump on the page that the sheet lies over.
-    ctx.beginPath(); ctx.arc(X(f.x), Y(f.contact === 'below' ? 0 : f.radius), f.radius * scale, f.contact === 'below' ? Math.PI : 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(X(f.x), Y(f.radius), f.radius * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = colour; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(f.contact, Math.min(Math.max(X(f.x), box.x + 30), box.x + box.width - 30), oy + 16);
   }

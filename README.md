@@ -75,7 +75,7 @@ npm run stand:dev     # prints the stand's address; gestures are saved into stan
 
 The stand has two modes. **Play** records nothing and leaves the sliders free. In **Rate** every gesture ends in a window over the page that asks whether you expected the page to turn and how natural it felt; no new gesture can start until you save or cancel.
 
-- **Models** (`src/paper`) are deterministic: they advance in fixed steps of 1/120 s and output a grid of vertices, so a recording replays to the same result every time (compared within one browser engine). `curl` is a baseline that winds the sheet onto a cylinder; wherever the finger lands, it drives the page's right edge by as much as the finger moves, and only one finger counts.
+- **Models** (`src/paper`) are deterministic: they advance in fixed steps of 1/120 s and output a grid of vertices, so a recording replays to the same result every time (compared within one browser engine). `rod` (a prototype, not yet on the stand) treats the sheet's cross-section as an elastic rod: a finger pressing on the page pushes it into a hump, then lets it spring out and carries it from underneath. `curl` is a baseline that winds the sheet onto a cylinder; wherever the finger lands, it drives the page's right edge by as much as the finger moves, and only one finger counts.
 - **The renderer** (`src/render`) draws that grid in the same WebGL2 canvas the capture module uses. A sheet lying flat is copied texel for texel, so nothing changes on screen when the canvas takes over from the HTML page. (Exact at whole pixel ratios; in browsers without HTML-in-Canvas a fractional ratio such as 1.25 leaves a difference of about 2% of pixels.)
 - **A recording** holds the pointer events of one gesture (every finger, in sheet coordinates) and the answer to "did you expect the page to turn?". **A review** is one evaluation of a recording against a model and its values; a recording can have many. The outcome is `flipped`, `returned`, or `unsettled` when the sheet had not come to rest five seconds after the last touch.
 - **Storage.** Locally the dev server writes JSON files into `stand/data/`. The hosted stand (https://le-pli-dev.web.app) writes to Firestore, where a visitor can only add documents; `npm run stand:pull` copies them into `stand/data/`.
@@ -83,6 +83,7 @@ The stand has two modes. **Play** records nothing and leaves the sliders free. I
 ```bash
 npm run stand:replay -- <id> [--model curl] [--set radius=80]   # outcome + 12-frame filmstrip in stand/out/
 npm run stand:report                                            # expected vs. actual outcome for every answered recording
+npm run stand:side -- [scenario] [--paper book]                 # side-view filmstrips of scripted finger paths, in stand/out/
 npm run stand:pull                                              # hosted recordings -> stand/data/ (needs gcloud application-default login)
 npm run stand:deploy                                            # builds for hosting, deploys the site and the Firestore rules
 npm run stand:probe-rules                                       # checks the deployed rules from outside
