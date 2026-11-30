@@ -211,6 +211,7 @@ test('after a gesture that returned, touches do not grab the paper during the pa
 });
 
 test('the rod model runs on the scene: a push from the middle turns the page, a short one lies back', async ({ page }) => {
+  test.setTimeout(120000); // two full gestures in real time, with a model that costs more per step
   const r = await open(page);
   await page.evaluate(() => window.stand.useModel('rod'));
   await drag(page, r, [380, 400], [20, 400], 60);

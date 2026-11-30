@@ -22,7 +22,7 @@ export const scenarios: Record<string, { title: string; events: TimedEvent[] }> 
   'along': { title: 'drag along the spine', events: path([300, 200], [[300, 500, 400]]) },
   'push-return': { title: 'push a little toward the spine, stop, let go', events: path([380, 400], [[350, 400, 300], [350, 400, 300]]) },
   'push-slip-flip': { title: 'push all the way to the spine', events: path([380, 400], [[20, 400, 1500], [20, 400, 200]]) },
-  'push-slip-back': { title: 'push, then go back', events: path([380, 400], [[150, 400, 900], [450, 400, 900]]) },
+  'push-slip-back': { title: 'push until the sheet slips off, then go back', events: path([380, 400], [[140, 400, 1000], [140, 400, 250], [450, 400, 1000]]) },
   'edge-flip': { title: 'take the edge to the spine', events: path([590, 400], [[20, 400, 1200], [20, 400, 200]]) },
   'edge-return': { title: 'take the edge and bring it back', events: path([590, 400], [[400, 400, 500], [590, 400, 500]]) },
   'teleport': { title: 'finger jumps 400 px in one step', events: [{ t: 0, id: 1, type: 'down', x: 380, y: 400 }, { t: 16, id: 1, type: 'move', x: -20, y: 400 }, { t: 316, id: 1, type: 'up', x: -20, y: 400 }] },

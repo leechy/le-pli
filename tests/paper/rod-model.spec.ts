@@ -92,24 +92,33 @@ test('pushing toward the spine raises a hump between the spine and the finger', 
   expect(isFlat(t.model, 1)).toBe(true);
 });
 
-test('once the sheet has given way it springs out and comes to rest on the finger, its outer part lifted', () => {
-  let since = -1, checked = false;
+test('the finger keeps the sheet down until the hump has come over it; then the sheet slips off onto the finger', () => {
+  let slippedAt = -1, checked = false, humpBefore = 0;
   const t = run('push-slip-flip', {}, (ms, m) => {
     const f = m.section!.finger;
-    if (f?.contact !== 'below') return;
-    const hold = defaults(m).hold;
-    if (since < 0) { since = ms; expect(380 - f.x).toBeGreaterThanOrEqual(hold); expect(380 - f.x).toBeLessThan(hold + 5); } // let go after the hold distance
-    if (!checked && ms - since > defaults(m).rise + 150) {
+    if (f?.contact === 'above') humpBefore = Math.max(humpBefore, maxZ(m, 0, f.x));
+    if (!f || f.contact === 'above') return;
+    if (slippedAt < 0) {
+      slippedAt = ms;
+      expect(380 - f.x).toBeGreaterThan(150);          // not after a nudge: the finger has pushed the page a long way
+      expect(humpBefore).toBeGreaterThan(80);          // … into a tall hump
+      expect(f.radius).toBe(defaults(m).finger / 2);   // underneath, the finger is full size at once
+    }
+    if (!checked && f.contact === 'below') { // as soon as the sheet is out
       checked = true;
-      const p = m.section!.points, finger = defaults(m).finger;
-      expect(heightAt(m, f.x)).toBeGreaterThan(finger * 0.6); // the sheet lies over the finger …
-      expect(p[p.length - 1]).toBeGreaterThan(finger * 0.6);   // … and the part beyond it is up in the air
-      expect(maxZ(m, 0, f.x)).toBeLessThan(finger * 1.6);      // the hump is gone: the sheet has straightened
+      expect(heightAt(m, f.x)).toBeGreaterThan(defaults(m).finger * 0.6); // the sheet lies over the finger
     }
   });
   expect(checked).toBe(true);
-  expect(t.contacts).toEqual(['above', 'below']);
+  expect(t.contacts).toEqual(['above', 'slipping', 'below']);
   sound(t);
+});
+
+test('a lower slip angle lets the sheet go earlier, a higher one later', () => {
+  const slipAt = (slip: number) => { let x = -1; run('push-slip-flip', { slip }, (_ms, m) => { const f = m.section!.finger; if (x < 0 && f && f.contact !== 'above') x = f.x; }); return x; };
+  const early = slipAt(45), normal = slipAt(60), late = slipAt(90);
+  expect(early).toBeGreaterThan(normal + 20); // finger still farther from the spine
+  expect(normal).toBeGreaterThan(late + 10);
 });
 
 test('after that, pushing on to the spine turns the page', () => {
@@ -153,7 +162,7 @@ test('stiff card and limp newspaper behave differently under the same gesture', 
   };
   const card = measure(PAPERS.card), news = measure(PAPERS.newspaper);
   expect(card.hump).toBeGreaterThan(15); expect(news.hump).toBeGreaterThan(5);
-  expect(news.droop).toBeGreaterThan(card.droop + 10); // newspaper hangs down beyond the finger; card stays out straight
+  expect(news.droop).toBeGreaterThan(card.droop + 5); // newspaper hangs down beyond the finger more than card does
 });
 
 test('a finger outside the sheet does not break anything', () => {

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import { devStore } from './stand/dev-store-plugin';
 
@@ -14,6 +15,7 @@ export default defineConfig({
     outDir: '../dist-stand',
     emptyOutDir: true,
     target: 'esnext',
-    rollupOptions: { input: ['stand/index.html', 'stand/check.html', 'stand/replay.html', 'stand/side.html'] },
+    // Absolute paths: relative ones are resolved against `root` by the dev server's dependency scan and are not found.
+    rollupOptions: { input: ['index', 'check', 'replay', 'side'].map(n => path.resolve(import.meta.dirname, `stand/${n}.html`)) },
   },
 });

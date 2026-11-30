@@ -3,7 +3,7 @@ import type { Section } from '../src/paper';
 
 export interface Box { x: number; y: number; width: number; height: number }
 
-const COLOURS: Record<string, string> = { above: '#2f5d8a', below: '#8a2b1d', edge: '#3d7a45' };
+const COLOURS: Record<string, string> = { above: '#2f5d8a', slipping: '#c77d1a', below: '#8a2b1d', edge: '#3d7a45' };
 
 /**
  * Draws a section into `box`: the spine in the middle, the page's surface at 80% of the height,

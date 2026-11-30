@@ -13,9 +13,10 @@ export interface Section {
   points: Float32Array;
   /**
    * The finger, drawn as a circle of `radius` standing on the page at `x`, and how it touches the sheet:
-   * `above` presses it down, `below` carries it from underneath, `edge` carries it by its free edge.
+   * `above` presses it down, `slipping` is letting it run out from underneath, `below` carries it from underneath,
+   * `edge` carries it by its free edge.
    */
-  finger: { x: number; radius: number; contact: 'above' | 'below' | 'edge' } | null;
+  finger: { x: number; radius: number; contact: 'above' | 'slipping' | 'below' | 'edge' } | null;
 }
 
 /**
