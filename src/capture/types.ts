@@ -21,6 +21,11 @@ export interface CapturerOptions {
   /** The canvas the page-flip renderer draws into. */
   canvas: HTMLCanvasElement;
   gl: WebGL2RenderingContext;
+  /**
+   * `auto` (default): HTML-in-Canvas where the browser has it and the page is inside the canvas, the foreignObject
+   * fallback otherwise. `foreign-object`: always the fallback.
+   */
+  backend?: 'auto' | 'foreign-object';
 }
 
 export interface PageCapture {

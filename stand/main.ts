@@ -10,7 +10,9 @@ import { mountUi, type Saved } from './ui';
 const bare = new URLSearchParams(location.search).has('bare');
 const host = document.getElementById('scene')!;
 const model: PaperModel = models.curl();
-const scene = await createScene({ host, model, values: defaults(model), perspective: 0.4 });
+// ?capture=fo forces the foreignObject fallback, to compare the two ways of capturing on one device.
+const capture = new URLSearchParams(location.search).get('capture') === 'fo' ? 'foreign-object' : 'auto';
+const scene = await createScene({ host, model, values: defaults(model), perspective: 0.4, capture });
 
 const stand = {
   scene,

@@ -35,6 +35,10 @@ export interface CaptureOptions {
   plainFirst?: boolean;
   /** Size and position the page from outside: absolutely positioned, width in percent of a wrapper. */
   outerLayout?: boolean;
+  /** Pretend the browser's HTML-in-Canvas snapshot comes out empty, as it does on some phones for a page that is not fully on screen. */
+  blankSnapshots?: boolean;
+  /** Ask the capturer for the fallback even where HTML-in-Canvas would do. */
+  forceFallback?: boolean;
   /** Slot mode only: do not attach the book (and its canvas) to the document. */
   detached?: boolean;
 }
@@ -108,8 +112,9 @@ const harness = {
     gl.deleteTexture = t => { if (t) live.delete(t); del(t); };
     if (opts.maxTexture) gl.getParameter = p => (p === gl.MAX_TEXTURE_SIZE ? opts.maxTexture : param(p));
     if (opts.flipY) gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    if (opts.blankSnapshots && 'texElementSubImage2D' in gl) (gl as unknown as { texElementSubImage2D: () => void }).texElementSubImage2D = () => {};
 
-    const capturer = createCapturer({ canvas, gl });
+    const capturer = createCapturer({ canvas, gl, backend: opts.forceFallback ? 'foreign-object' : 'auto' });
     if (opts.plainFirst) {
       const plain = document.createElement('div'); plain.textContent = 'A page set in a system font.';
       plain.style.cssText = 'width:600px;height:800px;font:16px sans-serif;background:#fff'; pageHost.prepend(plain);

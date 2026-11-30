@@ -68,7 +68,7 @@ interface Owner {
 
 export function createCapturer(options: CapturerOptions): Capturer {
   const { gl, canvas } = options;
-  const hic = supportsHtmlInCanvas(gl);
+  const supported = supportsHtmlInCanvas(gl), hic = supported && options.backend !== 'foreign-object';
   const pages = new Map<HTMLElement, Page>();
   /** Resolvers of html-in-canvas captures waiting for the next paint pass. */
   let waiting: (() => void)[] = [];
@@ -85,6 +85,29 @@ export function createCapturer(options: CapturerOptions): Capturer {
   function freeTexture(page: Page): void {
     if (page.texture) gl.deleteTexture(page.texture);
     page.texture = null; page.size = EMPTY;
+  }
+
+  /**
+   * True when a texture the browser has just painted a page into holds nothing at all. HTML-in-Canvas is young: some
+   * browsers (seen on Android phones) report success and paint nothing. One row across the middle is enough to tell,
+   * and cheap enough to read after every paint.
+   */
+  let probe: WebGLFramebuffer | null = null, row = new Uint8Array(0);
+  function cameOutEmpty(page: Page): boolean {
+    const { width, height } = page.size, before = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    probe ??= gl.createFramebuffer();
+    if (row.length < width * 4) row = new Uint8Array(width * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, probe);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, page.texture, 0);
+    let empty = false;
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+      gl.readPixels(0, height >> 1, width, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
+      empty = true;
+      for (let i = 3; i < width * 4; i += 4) if (row[i]) { empty = false; break; }
+    }
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, before);
+    return empty;
   }
 
   function configureTexture(): void {
@@ -117,6 +140,7 @@ export function createCapturer(options: CapturerOptions): Capturer {
   }
 
   /** Scale from CSS to texture pixels, reduced when the texture would exceed the GPU limit. */
+  let warnedEmpty = false;
   function textureScale(css: Size): number {
     const limit = textureLimit(), ratio = pixelRatio();
     const longest = Math.max(css.width, css.height) * ratio;
@@ -161,6 +185,12 @@ export function createCapturer(options: CapturerOptions): Capturer {
             page.size = { width, height };
           }
           uploadElement(gl, page.texture!, page.el);
+          if (cameOutEmpty(page)) {
+            // Nothing was painted: do not show an empty page, capture this one the other way from now on.
+            if (!warnedEmpty) { warnedEmpty = true; console.warn('le-pli: the browser painted an empty page into the canvas texture; using the foreignObject fallback for it'); }
+            freeTexture(page); page.backend = 'foreign-object'; demoted.push(page);
+            continue;
+          }
         } catch (e) { console.error('le-pli: html-in-canvas capture failed', e); freeTexture(page); }
         if (known) updated.push(page);
       }
@@ -220,13 +250,18 @@ export function createCapturer(options: CapturerOptions): Capturer {
         el.setAttribute('drawable', '');
         canvas.setAttribute('content', 'drawable');
         (canvas as HicCanvas).onpaint = paint;
-      } else watch(page);
+      } else {
+        // A page inside the canvas has no layout of its own unless the canvas lays its children out; the fallback needs one.
+        if (supported && isCanvasDescendant(el, canvas)) { el.setAttribute('drawable', ''); canvas.setAttribute('content', 'drawable'); }
+        watch(page);
+      }
       page.ready = page.capture();
       return page;
     },
     dispose() {
       for (const page of [...pages.values()]) owner.release(page);
       if (hic && (canvas as HicCanvas).onpaint === paint) (canvas as HicCanvas).onpaint = null;
+      if (probe) { gl.deleteFramebuffer(probe); probe = null; }
       const resolve = waiting; waiting = [];
       for (const done of resolve) done();
     },

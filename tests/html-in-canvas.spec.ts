@@ -28,6 +28,25 @@ test('element outside the canvas uses the fallback', async ({ page, browserName 
   expect(diffRatio(fromDataUrl(r.png!), ref)).toBeLessThanOrEqual(foLimit(browserName));
 });
 
+test('a snapshot that comes out empty is not trusted: the page is captured the other way', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'HTML-in-Canvas is Chromium only');
+  await openHarness(page);
+  const ref = await page.locator('#ref > .page').screenshot();
+  const r = await page.evaluate(() => window.harness.capture({ mode: 'canvas-child', blankSnapshots: true }));
+  expect(r.ready).toBe('resolved');
+  expect(r.backend).toBe('foreign-object');
+  expect(diffRatio(fromDataUrl(r.png!), ref)).toBeLessThanOrEqual(foLimit(browserName));
+});
+
+test('the fallback can be asked for, even for a page inside the canvas', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'HTML-in-Canvas is Chromium only');
+  await openHarness(page);
+  const ref = await page.locator('#ref > .page').screenshot();
+  const r = await page.evaluate(() => window.harness.capture({ mode: 'canvas-child', forceFallback: true }));
+  expect(r.backend).toBe('foreign-object');
+  expect(diffRatio(fromDataUrl(r.png!), ref)).toBeLessThanOrEqual(foLimit(browserName));
+});
+
 test('module sets the drawable attributes itself', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'HTML-in-Canvas is Chromium only');
   await openHarness(page);

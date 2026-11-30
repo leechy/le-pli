@@ -15,6 +15,8 @@ export interface SceneOptions {
   sheet?: Size;
   /** After a gesture that ended with the page lying back, touches do not grab the paper for this long, ms. Default 0. */
   pauseMs?: number;
+  /** How pages are captured: `auto` (default) or always the foreignObject fallback. */
+  capture?: 'auto' | 'foreign-object';
 }
 /** How a gesture ended. `unsettled`: the sheet had not come to rest 5 s after the last event (a replay then reports null). */
 export type Outcome = Settled | 'unsettled';
@@ -74,7 +76,8 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
   host.append(canvas);
   const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true });
   if (!gl) throw new Error('this browser has no WebGL2');
-  const hic = supportsHtmlInCanvas(gl);
+  const backend = options.capture ?? 'auto';
+  const hic = backend !== 'foreign-object' && supportsHtmlInCanvas(gl);
 
   // Each page sits in a wrapper: hiding the wrapper hides the page without touching the page's own styles,
   // which the fallback capture would copy into its clone.
@@ -112,7 +115,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
   }
   layout();
 
-  let capturer = createCapturer({ canvas, gl });
+  let capturer = createCapturer({ canvas, gl, backend });
   let captures: PageCapture[] = pages.map((el, index) => capturer.add(el, { index, sheet }));
   await Promise.all(captures.map(c => c.ready));
   let renderer = createSheetRenderer(gl);
@@ -146,7 +149,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
   function onLost(e: Event): void { e.preventDefault(); cancel(); active.clear(); }
   async function onRestored(): Promise<void> {
     renderer.dispose(); capturer.dispose();
-    capturer = createCapturer({ canvas, gl: gl! }); renderer = createSheetRenderer(gl!);
+    capturer = createCapturer({ canvas, gl: gl!, backend }); renderer = createSheetRenderer(gl!);
     captures = pages.map((el, index) => capturer.add(el, { index, sheet }));
     await Promise.all(captures.map(c => c.ready));
     if (disposed) return;

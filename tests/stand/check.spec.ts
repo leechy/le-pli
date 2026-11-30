@@ -17,6 +17,12 @@ test('check page captures a page and reports the result', async ({ page }) => {
     expect(report.results.size).toEqual({ width: 600 * dpr, height: 800 * dpr });
     expect(typeof report.results.readyMs).toBe('number');
     expect(typeof report.results.maxTextureSize).toBe('number');
+    // The texture really holds the page: nothing empty, light paper, more than one colour.
+    const pixels = report.results.pixels as { filled: number; brightness: number; colours: number };
+    expect(pixels.filled).toBe(1); expect(pixels.brightness).toBeGreaterThan(150); expect(pixels.colours).toBeGreaterThan(2);
+    // … and the renderer puts it on the canvas in each of its three ways of drawing a page.
+    const drawn = report.results.drawn as Record<string, { filled: number; brightness: number; colours: number; glError: number }>;
+    for (const way of ['under', 'flat', 'lifted']) { expect(drawn[way].glError, way).toBe(0); expect(drawn[way].brightness, way).toBeGreaterThan(150); expect(drawn[way].colours, way).toBeGreaterThan(2); }
     // Saved through the store, and both the live page and its texture are on screen.
     await expect(page.locator('[data-ui=status]')).toHaveText('saved');
     expect(JSON.parse(fs.readFileSync(file, 'utf8')).results.backend).toBe(report.results.backend);
