@@ -13,6 +13,8 @@ export interface SceneOptions {
   host: HTMLElement; model: PaperModel; values: Record<string, number>; perspective: number;
   /** Fixed sheet size (used to replay a recording at the size it was made). Default: 600×800, or less to fit the host. */
   sheet?: Size;
+  /** After a gesture that ended with the page lying back, touches do not grab the paper for this long, ms. Default 0. */
+  pauseMs?: number;
 }
 /** How a gesture ended. `unsettled`: the sheet had not come to rest 5 s after the last event (a replay then reports null). */
 export type Outcome = Settled | 'unsettled';
@@ -24,6 +26,12 @@ export interface GestureResult {
 export interface StandScene {
   /** Index of the page on top: 0, 1 or 2. */
   readonly current: number;
+  /** The model in use (read its mesh or section while it runs). */
+  readonly model: PaperModel;
+  /** See SceneOptions.pauseMs. */
+  pauseMs: number;
+  /** Called after every frame drawn, during a gesture and at rest. */
+  onframe: (() => void) | null;
   readonly sheet: Size;
   /** When false, touches do not start new gestures; a gesture in progress, play() and frameAt() still run. Default true. */
   enabled: boolean;
@@ -80,7 +88,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
 
   let sheet: Size = { width: 600, height: 800 };
   let device = { x: 0, y: 0, width: 0, height: 0 }; // the sheet in the canvas, device px
-  let current = 0, gesture: Gesture | null = null, frame = 0, disposed = false, onCanvas = hic;
+  let current = 0, gesture: Gesture | null = null, frame = 0, disposed = false, onCanvas = hic, restUntil = 0;
 
   function layout(): void {
     const dpr = devicePixelRatio, hostWidth = host.clientWidth;
@@ -91,7 +99,11 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
     // One canvas pixel per device pixel, also at fractional ratios: a canvas stretched by a fraction of a pixel
     // would blur and shift the flat sheet against the HTML page it replaces.
     canvas.style.width = `${canvas.width / dpr}px`; canvas.style.height = `${canvas.height / dpr}px`;
-    device = { x: Math.round((canvas.width - Math.round(sheet.width * dpr)) / 2), y: Math.round(MARGIN * dpr), width: Math.round(sheet.width * dpr), height: Math.round(sheet.height * dpr) };
+    // On a wide host the sheet moves right, to leave room for a turned page lying left of the spine;
+    // on one twice as wide as the sheet the spine sits in the middle, like an open book.
+    const sheetPx = Math.round(sheet.width * dpr), free = canvas.width - sheetPx;
+    const left = canvas.width >= 2 * sheetPx ? canvas.width / 2 : Math.max(free / 2, free - 16 * dpr);
+    device = { x: Math.round(left), y: Math.round(MARGIN * dpr), width: Math.round(sheet.width * dpr), height: Math.round(sheet.height * dpr) };
     for (const [i, p] of pages.entries()) {
       p.style.width = `${sheet.width}px`; p.style.height = `${sheet.height}px`;
       // Plain HTML pages lie exactly where the canvas draws the flat sheet.
@@ -108,6 +120,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
   function draw(): void {
     const top = captures[current], under = captures[(current + 1) % captures.length];
     if (!top.texture) return;
+    queueMicrotask(() => { if (!disposed) scene.onframe?.(); });
     renderer.draw({
       sheet: device, perspective, paper: PAPER,
       under: under.texture ? { texture: under.texture, rect: under.rect } : null,
@@ -147,6 +160,9 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
     get sheet() { return sheet; },
     enabled: true,
     ongesture: null,
+    onframe: null,
+    pauseMs: options.pauseMs ?? 0,
+    get model() { return model; },
     setModel(m, v) { cancel(); model = m; values = v; rest(); },
     setPerspective(v) { perspective = v; if (!gesture) draw(); },
     liveEvents() { return gesture?.live ? gesture.events : null; },
@@ -203,6 +219,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
     const result: GestureResult = { events: g.events, durationMs: stepTime(g.steps), settled, sheet: { ...sheet }, steps: g.steps, checksum: checksum(model.mesh.positions) };
     gesture = null;
     if (settled === 'flipped') current = (current + 1) % captures.length;
+    if (settled === 'returned') restUntil = performance.now() + scene.pauseMs; // "I let go": no new grab for a moment
     rest();
     if (g.done) g.done(result); else scene.ongesture?.(result);
   }
@@ -215,7 +232,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
       if (gl!.isContextLost()) return;
       if (gesture && !gesture.live) return; // a replay is running
       if (!gesture) {
-        if (!scene.enabled) return;
+        if (!scene.enabled || performance.now() < restUntil) return;
         if (x < 0 || y < 0 || x > r.width || y > r.height) return; // only a touch on the page grabs the paper
         model.reset(sheet, values);
         gesture = { events: [], start: e.timeStamp, steps: 0, live: true, lastEventAt: 0 };

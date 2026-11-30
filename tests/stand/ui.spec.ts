@@ -59,7 +59,7 @@ test('sliders are generated from the model params, and their values go into the 
   await ui(page, 'mode-rate').click();
   await gesture(page); await answer(page);
   const s = await save(page);
-  expect(read('reviews', s.reviewId).model).toEqual({ name: 'curl', values: { radius: 150, stiffness: 120, damping: 18, flipSpeed: 1.2 } });
+  expect(read('reviews', s.reviewId).model).toEqual({ name: 'curl', values: { radius: 150, stiffness: 120, damping: 18, flipSpeed: 1.2, pauseMs: 1000 } });
 });
 
 test('Rate hides the sliders and names the preset', async ({ page }) => {
@@ -228,4 +228,39 @@ test('touching the page neither scrolls nor selects text', async ({ page, browse
   await touch('touchEnd', 0, 0);
   await expect(ui(page, 'outcome')).toHaveText(/^gesture: /);
   expect(await page.evaluate(() => [scrollY, getSelection()!.toString()])).toEqual([0, '']);
+});
+
+test('the rod model: paper presets, its own sliders and the side view', async ({ page }) => {
+  await open(page, 'play');
+  await expect(ui(page, 'side-view')).toBeHidden();
+  await ui(page, 'model').selectOption('rod');
+  await expect(page.locator('[data-param=thickness]')).toHaveValue('1');
+  await ui(page, 'presets').selectOption('paper: card');
+  await expect(page.locator('[data-param=thickness]')).toHaveValue('1.8');
+  await expect(ui(page, 'preset-current')).toHaveText('paper: card');
+  await ui(page, 'side').check();
+  await expect(ui(page, 'side-view')).toBeVisible();
+  // While the finger pushes the page, the side view shows the sheet off the page's surface.
+  const r = await page.evaluate(() => window.stand.sheetRect());
+  await page.mouse.move(r.x + 380, r.y + 400); await page.mouse.down();
+  for (let i = 1; i <= 12; i++) { await page.waitForTimeout(8); await page.mouse.move(r.x + 380 - i * 3, r.y + 400); }
+  await page.waitForTimeout(150);
+  const height = await page.evaluate(() => { let top = 0; const p = window.stand.scene.model.section!.points; for (let i = 1; i < p.length; i += 2) top = Math.max(top, p[i]); return top; });
+  expect(height).toBeGreaterThan(10);
+  const inked = await page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>('[data-ui=side-view]')!, d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 80 && d[i + 1] < 80 && d[i + 2] < 80) dark++; return dark; });
+  expect(inked).toBeGreaterThan(200); // the sheet's line is drawn
+  await page.mouse.up();
+  // The curl model has no cross-section: the view hides itself.
+  await ui(page, 'model').selectOption('curl');
+  await expect(ui(page, 'side-view')).toBeHidden();
+});
+
+test('the pause after letting go is a setting of the stand and is saved with the review', async ({ page }) => {
+  await open(page, 'play');
+  await ui(page, 'pause').fill('300');
+  expect(await page.evaluate(() => window.stand.scene.pauseMs)).toBe(300);
+  await ui(page, 'mode-rate').click();
+  await gesture(page); await answer(page);
+  const s = await save(page);
+  expect(read('reviews', s.reviewId).model.values.pauseMs).toBe(300);
 });

@@ -97,8 +97,9 @@ test('once the sheet has given way it springs out and comes to rest on the finge
   const t = run('push-slip-flip', {}, (ms, m) => {
     const f = m.section!.finger;
     if (f?.contact !== 'below') return;
-    if (since < 0) { since = ms; expect(380 - f.x).toBeGreaterThanOrEqual(40); expect(380 - f.x).toBeLessThan(45); } // let go after the hold distance
-    if (!checked && ms - since > 250) {
+    const hold = defaults(m).hold;
+    if (since < 0) { since = ms; expect(380 - f.x).toBeGreaterThanOrEqual(hold); expect(380 - f.x).toBeLessThan(hold + 5); } // let go after the hold distance
+    if (!checked && ms - since > defaults(m).rise + 150) {
       checked = true;
       const p = m.section!.points, finger = defaults(m).finger;
       expect(heightAt(m, f.x)).toBeGreaterThan(finger * 0.6); // the sheet lies over the finger …

@@ -20,7 +20,9 @@ const stand = {
   saved: [] as Saved[],
   sheetRect: () => scene.sheetRect(),
   /** The same events through a fresh model, without the screen: what a replay must reproduce. */
-  rerun(events: PointerEventRecord[], overrides: Record<string, number> = {}) { const m = models.curl(); return run(m, scene.sheet, { ...defaults(m), ...overrides }, events); },
+  rerun(events: PointerEventRecord[], overrides: Record<string, number> = {}, name = 'curl') { const m = models[name](); return run(m, scene.sheet, { ...defaults(m), ...overrides }, events); },
+  /** Bare mode: another model with its default values. */
+  useModel(name: string) { const m = models[name](); scene.setModel(m, defaults(m)); },
   /** Bare mode: the curl model with some values changed. */
   useValues(overrides: Record<string, number>) { const m = models.curl(); scene.setModel(m, { ...defaults(m), ...overrides }); },
   toRecording, toReview, validateRecording, validateReview, store,

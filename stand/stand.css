@@ -44,3 +44,5 @@ main:has(#controls:empty){grid-template-columns:minmax(0,1fr)} /* bare mode: the
 [data-ui=rating] button.on{background:#2f5d8a;border-color:#2f5d8a;color:#fff}
 [data-ui=rating] button:disabled{opacity:.45}
 [data-ui=rating] button.on:disabled{opacity:.8}
+#bar .check{display:flex;align-items:center;gap:4px;margin-left:8px}
+#bar [data-ui=side-view]{display:block;width:min(100% - 24px,840px);margin:10px 12px 0;border-radius:6px}

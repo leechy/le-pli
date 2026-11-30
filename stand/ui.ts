@@ -1,10 +1,11 @@
 // The stand's controls. Two modes:
 //   Play — nothing is recorded or asked; the sliders are there to experiment with.
 //   Rate — every gesture ends in a rating window over the page; until it is saved or cancelled no new gesture can start.
-import { defaults, models, type PaperModel } from '../src/paper';
+import { PAPERS, defaults, models, type PaperModel } from '../src/paper';
 import { toRecording, toReview } from './recorder';
 import type { Recording } from './recording';
 import type { GestureResult, Outcome, StandScene } from './scene';
+import { drawSection } from './side-view';
 import type { Store } from './store';
 
 export interface Saved { recordingId: string; reviewId: string }
@@ -12,6 +13,7 @@ export interface Ui { /** Every successful save of this session, oldest first. *
 
 interface Preset { model: string; values: Record<string, number>; perspective: number }
 const PRESETS_KEY = 'le-pli-stand-presets';
+const PAPER_PREFIX = 'paper: '; // built-in presets of the rod model
 
 const h = (html: string): HTMLElement => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as HTMLElement; };
 
@@ -31,13 +33,18 @@ export function mountUi(root: HTMLElement, bar: HTMLElement, sceneHost: HTMLElem
   bar.append(h(`
     <div class="row modes">
       <button data-ui=mode-play>Play</button><button data-ui=mode-rate>Rate</button>
+      <label class=check><input type=checkbox data-ui=side> side view</label>
       <span class=preset>preset: <b data-ui=preset-current></b></span>
     </div>`));
+  // The model's cross-section, for models that have one: what the sheet does, seen from the page's bottom edge.
+  const sideCanvas = h('<canvas data-ui=side-view width=840 height=300 hidden></canvas>') as HTMLCanvasElement;
+  bar.append(sideCanvas);
   root.append(h(`
     <aside data-ui=panel>
       <label>Model <select data-ui=model>${Object.keys(models).map(n => `<option>${n}</option>`).join('')}</select></label>
       <div data-ui=params></div>
       <label>Perspective <output data-out=perspective></output><input type=range data-ui=perspective min=0 max=1 step=0.05></label>
+      <label>Pause after letting go, ms <output data-out=pause></output><input type=range data-ui=pause min=0 max=3000 step=100></label>
       <div class=row><select data-ui=presets><option value="">preset…</option></select>
         <input data-ui=preset-name placeholder="name" size=8><button data-ui=preset-save>save preset</button></div>
     </aside>`));
@@ -68,9 +75,14 @@ export function mountUi(root: HTMLElement, bar: HTMLElement, sceneHost: HTMLElem
   const same = (p: Preset): boolean => p.model === model.name && p.perspective === perspective
     && Object.keys(values).length === Object.keys(p.values).length && Object.keys(values).every(k => p.values[k] === values[k]);
   /** Name of the saved preset the current settings match, so that ratings can be told apart later. */
-  function presetName(): string { for (const [name, p] of Object.entries(loadPresets())) if (same(p)) return name; return 'custom'; }
+  function presetName(): string {
+    for (const [name, p] of Object.entries(loadPresets())) if (same(p)) return name;
+    if (model.name === 'rod') for (const [name, v] of Object.entries(PAPERS)) if (Object.keys(v).every(k => values[k] === v[k])) return PAPER_PREFIX + name;
+    return 'custom';
+  }
   function listPresets(): void {
-    presets.replaceChildren(h('<option value="">preset…</option>'), ...Object.keys(loadPresets()).map(n => { const o = document.createElement('option'); o.textContent = n; return o; }));
+    const papers = model.name === 'rod' ? Object.keys(PAPERS).map(n => PAPER_PREFIX + n) : [];
+    presets.replaceChildren(h('<option value="">preset…</option>'), ...[...papers, ...Object.keys(loadPresets())].map(n => { const o = document.createElement('option'); o.textContent = n; return o; }));
   }
   $('preset-save').addEventListener('click', () => {
     const name = $<HTMLInputElement>('preset-name').value.trim();
@@ -78,7 +90,12 @@ export function mountUi(root: HTMLElement, bar: HTMLElement, sceneHost: HTMLElem
     try { localStorage.setItem(PRESETS_KEY, JSON.stringify({ ...loadPresets(), [name]: { model: model.name, values, perspective } })); } catch { /* storage unavailable */ }
     listPresets(); presets.value = name; paint();
   });
-  presets.addEventListener('change', () => { const p = loadPresets()[presets.value]; if (p && models[p.model]) apply(models[p.model](), p.values, p.perspective); });
+  presets.addEventListener('change', () => {
+    const name = presets.value;
+    if (name.startsWith(PAPER_PREFIX)) { const v = (PAPERS as Record<string, Record<string, number>>)[name.slice(PAPER_PREFIX.length)]; if (v) apply(models.rod(), v, perspective); return; }
+    const p = loadPresets()[name];
+    if (p && models[p.model]) apply(models[p.model](), p.values, p.perspective);
+  });
 
   // ---- model and parameters ----
   function buildParams(): void {
@@ -94,7 +111,7 @@ export function mountUi(root: HTMLElement, bar: HTMLElement, sceneHost: HTMLElem
     model = next; values = { ...defaults(next), ...v }; perspective = persp;
     $<HTMLSelectElement>('model').value = model.name;
     $<HTMLInputElement>('perspective').value = String(perspective); root.querySelector('[data-out=perspective]')!.textContent = String(perspective);
-    buildParams();
+    buildParams(); listPresets();
     if (!pending) { scene.setModel(model, values); scene.setPerspective(perspective); }
     paint();
   }
@@ -104,7 +121,24 @@ export function mountUi(root: HTMLElement, bar: HTMLElement, sceneHost: HTMLElem
     if (!pending) scene.setPerspective(perspective);
     paint();
   });
-  const made = (): { model: string; values: Record<string, number>; perspective: number } => ({ model: model.name, values: { ...values }, perspective });
+  // The pause is a setting of the stand, not of the model, but it shapes what the person felt: it is saved with the values.
+  let pauseMs = 1000;
+  const pause = $<HTMLInputElement>('pause');
+  const showPause = (): void => { pause.value = String(pauseMs); root.querySelector('[data-out=pause]')!.textContent = String(pauseMs); scene.pauseMs = pauseMs; };
+  pause.addEventListener('input', () => { pauseMs = Number(pause.value); showPause(); });
+  showPause();
+  const made = (): { model: string; values: Record<string, number>; perspective: number } => ({ model: model.name, values: { ...values, pauseMs }, perspective });
+
+  // ---- side view ----
+  const side = $<HTMLInputElement>('side');
+  function drawSide(): void {
+    const section = scene.model.section;
+    sideCanvas.hidden = !side.checked || !section;
+    if (sideCanvas.hidden || !section) return;
+    drawSection(sideCanvas.getContext('2d')!, section, scene.sheet.width, { x: 0, y: 0, width: sideCanvas.width, height: sideCanvas.height });
+  }
+  side.addEventListener('change', drawSide);
+  scene.onframe = drawSide;
 
   // ---- modes ----
   function setMode(next: 'play' | 'rate'): void {
@@ -125,6 +159,7 @@ export function mountUi(root: HTMLElement, bar: HTMLElement, sceneHost: HTMLElem
     // Whether a turn was expected belongs to the gesture; for a replay it was answered when the gesture was saved.
     for (const b of [$<HTMLButtonElement>('expected-yes'), $<HTMLButtonElement>('expected-no')]) b.disabled = saving || replay;
     for (let n = 1; n <= 5; n++) { const b = $<HTMLButtonElement>(`natural-${n}`); b.classList.toggle('on', natural === n); b.disabled = saving; }
+    drawSide();
     // Both answers are required; a replay carries its expectation (possibly "not answered") from the recording.
     saveButton.disabled = saving || natural === null || (!replay && expected === null);
     $<HTMLButtonElement>('cancel').disabled = saving;

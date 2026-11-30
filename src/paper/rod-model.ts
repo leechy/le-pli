@@ -27,17 +27,16 @@ const REST_STEPS = 8;       // … for this many steps in a row
 const DISTANCE_PASSES = 6;  // inextensibility passes per substep, alternating outwards and inwards
 const PAGE_FRICTION = 0.35; // paper sliding on the page below
 const SMOOTHING = 0.25;     // how much of a point's velocity follows its neighbours each substep: kills ripples
-const RISE_TIME = 0.14;     // s: how long the sheet takes to come up onto the finger
 const SPINE_ZONE = 90;      // px: near the spine the support leans in, so that a page pushed to the spine goes over
 
 type Contact = 'above' | 'below' | 'edge';
 
 /** Parameter values for a few kinds of paper. */
 export const PAPERS: Record<'newspaper' | 'book' | 'magazine' | 'card', Record<string, number>> = {
-  newspaper: { thickness: 0.55, weight: 0.7, hold: 40, finger: 56, air: 4, edge: 24 },
-  book: { thickness: 1, weight: 1, hold: 40, finger: 56, air: 3, edge: 24 },
-  magazine: { thickness: 0.75, weight: 1.4, hold: 40, finger: 56, air: 3, edge: 24 },
-  card: { thickness: 1.8, weight: 2, hold: 40, finger: 56, air: 2, edge: 24 },
+  newspaper: { thickness: 0.55, weight: 0.7, hold: 70, rise: 220, finger: 56, air: 4, edge: 24 },
+  book: { thickness: 1, weight: 1, hold: 70, rise: 220, finger: 56, air: 3, edge: 24 },
+  magazine: { thickness: 0.75, weight: 1.4, hold: 70, rise: 220, finger: 56, air: 3, edge: 24 },
+  card: { thickness: 1.8, weight: 2, hold: 70, rise: 220, finger: 56, air: 2, edge: 24 },
 };
 
 class RodModel implements PaperModel {
@@ -46,6 +45,7 @@ class RodModel implements PaperModel {
     { key: 'thickness', label: 'Thickness (stiffness)', min: 0.4, max: 2.5, step: 0.05, value: PAPERS.book.thickness },
     { key: 'weight', label: 'Weight', min: 0.3, max: 3, step: 0.05, value: PAPERS.book.weight },
     { key: 'hold', label: 'Finger holds for, px', min: 5, max: 200, step: 5, value: PAPERS.book.hold },
+    { key: 'rise', label: 'Sheet comes out in, ms', min: 40, max: 800, step: 10, value: PAPERS.book.rise },
     { key: 'finger', label: 'Finger height, px', min: 20, max: 120, step: 2, value: PAPERS.book.finger },
     { key: 'air', label: 'Air drag', min: 0.5, max: 10, step: 0.5, value: PAPERS.book.air },
     { key: 'edge', label: 'Edge zone, px', min: 0, max: 80, step: 2, value: PAPERS.book.edge },
@@ -182,7 +182,7 @@ class RodModel implements PaperModel {
     // leans in, so that a page pushed all the way to the spine passes the vertical and goes over.
     if (this.contact === 'below' || this.contact === 'edge') {
       this.rise += h;
-      const height = v.finger * Math.min(1, this.rise / RISE_TIME);
+      const height = v.finger * Math.min(1, this.rise / (this.v.rise / 1000));
       const reach = Math.min(1, Math.max(0, fx / width));
       const sx = fx - SPINE_ZONE * (1 - reach) * (1 - reach), len = Math.hypot(sx, height);
       if (len > 1e-6 && height > 0) {
@@ -248,7 +248,7 @@ class RodModel implements PaperModel {
     }
     for (let c = 0; c < cols; c++) { pts[c * 2] = this.x[c]; pts[c * 2 + 1] = this.z[c]; }
     // Drawn height of the finger: its pad while it presses the sheet, its full height once it carries it.
-    const lifted = this.contact === 'above' ? 0 : Math.min(1, this.rise / RISE_TIME);
+    const lifted = this.contact === 'above' ? 0 : Math.min(1, this.rise / (this.v.rise / 1000));
     this.section.finger = this.contact && this.holder >= 0
       ? { x: this.fingerX, radius: this.contact === 'above' ? 12 : Math.max(4, (this.v.finger / 2) * lifted), contact: this.contact }
       : null;

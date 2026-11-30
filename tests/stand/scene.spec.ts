@@ -106,8 +106,8 @@ test('resize during a gesture cancels it', async ({ page }) => {
   const r = await open(page);
   await drag(page, r, [580, 700], [300, 650], 10, false);
   await page.setViewportSize({ width: 900, height: 1900 });
-  // Wait until the scene has really been laid out for the new width: the sheet moves 50 px to the left.
-  await expect.poll(async () => (await page.evaluate(() => window.stand.sheetRect())).x).toBe(r.x - 50);
+  // Wait until the scene has really been laid out for the new width: the sheet (kept near the right edge) moves 100 px left.
+  await expect.poll(async () => (await page.evaluate(() => window.stand.sheetRect())).x).toBe(r.x - 100);
   await page.mouse.up();
   await page.waitForTimeout(600);
   expect(await gestures(page)).toBe(0);
@@ -194,4 +194,34 @@ test('a disabled scene ignores new touches but finishes the gesture in progress'
   await page.evaluate(() => { window.stand.scene.enabled = true; });
   await drag(page, r, [580, 700], [60, 640]);
   await expect.poll(() => gestures(page)).toBe(2);
+});
+
+test('after a gesture that returned, touches do not grab the paper during the pause', async ({ page }) => {
+  const r = await open(page);
+  await page.evaluate(() => { window.stand.scene.pauseMs = 1000; });
+  await drag(page, r, [580, 700], [540, 700], 5);
+  await expect.poll(() => gestures(page)).toBe(1);
+  expect((await lastGesture(page)).settled).toBe('returned');
+  await drag(page, r, [580, 700], [60, 640], 15); // straight away: ignored
+  await page.waitForTimeout(300);
+  expect(await gestures(page)).toBe(1);
+  await page.waitForTimeout(900); // the pause is over
+  await drag(page, r, [580, 700], [60, 640]);
+  await expect.poll(() => gestures(page)).toBe(2);
+});
+
+test('the rod model runs on the scene: a push from the middle turns the page, a short one lies back', async ({ page }) => {
+  const r = await open(page);
+  await page.evaluate(() => window.stand.useModel('rod'));
+  await drag(page, r, [380, 400], [20, 400], 60);
+  await page.waitForTimeout(250); await page.mouse.move(r.x + 20, r.y + 400);
+  await expect.poll(() => gestures(page), { timeout: 15000 }).toBe(1);
+  const live = await lastGesture(page);
+  expect(live.settled).toBe('flipped');
+  const again = await page.evaluate(e => window.stand.rerun(e, {}, 'rod'), live.events);
+  expect([again.settled, again.checksum]).toEqual([live.settled, live.checksum]); // live and replay agree for this model too
+  await page.evaluate(() => { window.stand.scene.reset(); });
+  await drag(page, r, [380, 400], [350, 400], 8);
+  await expect.poll(() => gestures(page), { timeout: 15000 }).toBe(2);
+  expect((await lastGesture(page)).settled).toBe('returned');
 });
