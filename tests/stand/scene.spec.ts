@@ -181,3 +181,17 @@ test('the scene survives a lost WebGL context', async ({ page }) => {
   expect((await lastGesture(page)).settled).toBe('flipped');
   expect(errors).toEqual([]);
 });
+
+test('a disabled scene ignores new touches but finishes the gesture in progress', async ({ page }) => {
+  const r = await open(page);
+  await drag(page, r, [580, 700], [300, 650], 10, false);
+  await page.evaluate(() => { window.stand.scene.enabled = false; });
+  await page.mouse.up();
+  await expect.poll(() => gestures(page)).toBe(1); // the gesture under the finger is finished and reported
+  await drag(page, r, [580, 700], [60, 640]);
+  await page.waitForTimeout(800);
+  expect(await gestures(page)).toBe(1); // a new touch is ignored
+  await page.evaluate(() => { window.stand.scene.enabled = true; });
+  await drag(page, r, [580, 700], [60, 640]);
+  await expect.poll(() => gestures(page)).toBe(2);
+});

@@ -35,6 +35,6 @@ if (bare) {
   makePage(ref, 'Глава третья. Бумага');
   await document.fonts.ready;
 } else {
-  stand.saved = mountUi(document.getElementById('controls')!, scene, store, { model, perspective: 0.4 }).saved;
+  stand.saved = mountUi(document.getElementById('controls')!, document.getElementById('bar')!, host, scene, store, { model, perspective: 0.4 }).saved;
 }
 document.title = 'ready';

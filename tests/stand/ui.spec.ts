@@ -6,94 +6,195 @@ const STAND = 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 1200, height: 1500 } });
 
 interface Rect { x: number; y: number; width: number; height: number }
-async function open(page: Page): Promise<Rect> {
+async function open(page: Page, mode: 'play' | 'rate' = 'rate'): Promise<Rect> {
   await page.goto(`${STAND}/index.html`);
   await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
+  if (mode === 'rate') await ui(page, 'mode-rate').click();
   return page.evaluate(() => window.stand.sheetRect());
 }
+/** A real mouse drag at a human pace. Does not wait for anything afterwards. */
 async function drag(page: Page, from: [number, number], to: [number, number], steps = 30) {
   const r = await page.evaluate(() => window.stand.sheetRect());
   await page.mouse.move(r.x + from[0], r.y + from[1]); await page.mouse.down();
   for (let i = 1; i <= steps; i++) { await page.waitForTimeout(8); await page.mouse.move(r.x + from[0] + ((to[0] - from[0]) * i) / steps, r.y + from[1] + ((to[1] - from[1]) * i) / steps); }
   await page.waitForTimeout(8); await page.mouse.up();
-  await expect(ui(page, 'status')).toHaveText(/^gesture: (flipped|returned)$/);
+}
+/** A drag in Rate mode: waits for the rating window. */
+async function gesture(page: Page, from: [number, number] = [580, 700], to: [number, number] = [60, 640], steps = 30) {
+  await drag(page, from, to, steps);
+  await expect(ui(page, 'rating')).toBeVisible();
+  await expect(ui(page, 'outcome')).toHaveText(/^gesture: (flipped|returned|unsettled)$/);
 }
 const ui = (page: Page, name: string) => page.locator(`[data-ui=${name}]`);
 const file = (set: string, id: string) => path.resolve('stand/data', set, `${id}.json`);
 const read = (set: string, id: string) => JSON.parse(fs.readFileSync(file(set, id), 'utf8'));
 const saved = (page: Page) => page.evaluate(() => window.stand.saved);
 const cleanup: string[] = [];
+/** Registers every file this session saved for removal, also when the test fails later. */
+async function track(page: Page) { for (const s of await saved(page)) cleanup.push(file('recordings', s.recordingId), file('reviews', s.reviewId)); }
 async function save(page: Page) {
   await ui(page, 'save').click();
-  await expect(ui(page, 'status')).toHaveText('saved');
+  await expect(ui(page, 'rating')).toBeHidden();
+  await track(page);
   const all = await saved(page);
-  for (const s of all) { cleanup.push(file('recordings', s.recordingId), file('reviews', s.reviewId)); }
   return all[all.length - 1];
 }
-test.afterEach(() => { for (const f of cleanup.splice(0)) fs.rmSync(f, { force: true }); });
+const answer = async (page: Page, expected: 'yes' | 'no' = 'yes', natural = 4) => { await ui(page, `expected-${expected}`).click(); await ui(page, `natural-${natural}`).click(); };
+test.afterEach(async ({ page }) => { await track(page).catch(() => {}); for (const f of cleanup.splice(0)) fs.rmSync(f, { force: true }); });
+
+test('Play is the default: gestures are not rated and nothing is saved', async ({ page }) => {
+  await open(page, 'play');
+  await expect(ui(page, 'mode-play')).toHaveClass(/on/);
+  await expect(ui(page, 'panel')).toBeVisible();
+  await drag(page, [580, 700], [60, 640]);
+  await expect.poll(() => page.evaluate(() => window.stand.scene.current), { timeout: 10000 }).toBe(1); // the page turned
+  await expect(ui(page, 'rating')).toBeHidden();
+  expect(await saved(page)).toEqual([]);
+});
 
 test('sliders are generated from the model params, and their values go into the review', async ({ page }) => {
-  await open(page);
+  await open(page, 'play');
   for (const [key, value] of [['radius', '40'], ['stiffness', '120'], ['damping', '18'], ['flipSpeed', '1.2']]) await expect(page.locator(`[data-param=${key}]`)).toHaveValue(value);
   await page.locator('[data-param=radius]').fill('150');
-  await drag(page, [580, 700], [60, 640]);
+  await ui(page, 'mode-rate').click();
+  await gesture(page); await answer(page);
   const s = await save(page);
   expect(read('reviews', s.reviewId).model).toEqual({ name: 'curl', values: { radius: 150, stiffness: 120, damping: 18, flipSpeed: 1.2 } });
 });
 
-test('gesture, answers, save: one recording and one review on disk', async ({ page }) => {
+test('Rate hides the sliders and names the preset', async ({ page }) => {
+  await open(page, 'play');
+  await page.locator('[data-param=radius]').fill('77');
+  await ui(page, 'preset-name').fill('soft'); await ui(page, 'preset-save').click();
+  await ui(page, 'mode-rate').click();
+  await expect(ui(page, 'mode-rate')).toHaveClass(/on/);
+  await expect(ui(page, 'panel')).toBeHidden();
+  await expect(ui(page, 'preset-current')).toHaveText('soft');
+  await ui(page, 'mode-play').click();
+  await page.locator('[data-param=radius]').fill('78'); // no longer the saved preset
+  await ui(page, 'mode-rate').click();
+  await expect(ui(page, 'preset-current')).toHaveText('custom');
+});
+
+test('Rate: a gesture opens the rating window and blocks the page', async ({ page }) => {
   await open(page);
+  await gesture(page);
+  await expect(ui(page, 'outcome')).toHaveText('gesture: flipped');
+  // Another drag on the page while the window is open does nothing.
+  await drag(page, [580, 700], [60, 640], 10);
+  await page.waitForTimeout(500);
+  await expect(ui(page, 'rating')).toBeVisible();
+  await expect(ui(page, 'outcome')).toHaveText('gesture: flipped');
+  expect(await page.evaluate(() => window.stand.scene.liveEvents())).toBeNull();
+});
+
+test('Save needs both answers', async ({ page }) => {
+  await open(page);
+  await gesture(page);
   await expect(ui(page, 'save')).toBeDisabled();
-  await drag(page, [580, 700], [60, 640]);
-  await ui(page, 'expected-yes').click(); await ui(page, 'natural-4').click(); await ui(page, 'note').fill('edge grab feels fine');
+  await ui(page, 'expected-yes').click();
+  await expect(ui(page, 'save')).toBeDisabled();
+  await ui(page, 'natural-3').click();
+  await expect(ui(page, 'save')).toBeEnabled();
+});
+
+test('Save writes one recording and one review, closes the window and resets to the first page', async ({ page }) => {
+  await open(page);
+  await gesture(page);
+  await answer(page, 'yes', 4); await ui(page, 'note').fill('edge grab feels fine');
   const s = await save(page);
   const rec = read('recordings', s.recordingId), review = read('reviews', s.reviewId);
   expect(rec.expectedFlip).toBe(true);
   expect(rec.events.length).toBeGreaterThan(10);
   expect(review).toMatchObject({ recordingId: rec.id, outcome: 'flipped', natural: 4, note: 'edge grab feels fine' });
+  expect(await page.evaluate(() => window.stand.scene.current)).toBe(0);
   await expect(page.locator(`[data-ui=recordings] [data-id="${rec.id}"]`)).toBeVisible();
-  await expect(ui(page, 'save')).toBeDisabled(); // nothing pending any more
+  await gesture(page, [580, 700], [540, 700], 6); // the page takes gestures again
+  await expect(ui(page, 'outcome')).toHaveText('gesture: returned');
+  await expect(ui(page, 'note')).toHaveValue(''); // a fresh window
 });
 
-test('answers are optional', async ({ page }) => {
+test('Cancel writes nothing and frees the page', async ({ page }) => {
   await open(page);
-  await drag(page, [580, 700], [540, 700], 6);
+  const writes: string[] = [];
+  page.on('request', r => { if (r.method() === 'POST') writes.push(r.url()); });
+  await gesture(page); await answer(page);
+  await ui(page, 'cancel').click();
+  await expect(ui(page, 'rating')).toBeHidden();
+  expect(await saved(page)).toEqual([]);
+  expect(writes).toEqual([]); // nothing was sent to the store
+  expect(await page.evaluate(() => window.stand.scene.current)).toBe(0);
+  await gesture(page, [580, 700], [540, 700], 6);
+});
+
+test('a failed save keeps the window with the error and a retry', async ({ page }) => {
+  await open(page);
+  let failed = false;
+  await page.route('**/__stand/recordings', async route => { if (route.request().method() === 'POST' && !failed) { failed = true; await route.abort(); } else await route.continue(); });
+  await gesture(page);
+  await answer(page, 'no', 5); await ui(page, 'note').fill('keep me');
+  await ui(page, 'save').click();
+  await expect(ui(page, 'error')).toHaveText(/^not saved: /);
+  await expect(ui(page, 'rating')).toBeVisible();
+  await expect(ui(page, 'save')).toHaveText('retry');
+  await expect(ui(page, 'note')).toHaveValue('keep me');
+  const s = await save(page); // second attempt
+  expect(read('reviews', s.reviewId)).toMatchObject({ natural: 5, note: 'keep me' });
+  expect(read('recordings', s.recordingId).expectedFlip).toBe(false);
+  expect((await saved(page)).length).toBe(1);
+});
+
+test('switching mode while the window is open keeps the gesture', async ({ page }) => {
+  await open(page);
+  await gesture(page); await answer(page, 'yes', 2);
+  await ui(page, 'mode-play').click({ force: true });
+  await expect(ui(page, 'rating')).toBeVisible();
+  await expect(ui(page, 'mode-rate')).toHaveClass(/on/);
   const s = await save(page);
-  expect(read('recordings', s.recordingId).expectedFlip).toBeNull();
-  expect(read('reviews', s.reviewId)).toMatchObject({ outcome: 'returned', natural: null, note: '' });
+  expect(read('reviews', s.reviewId).natural).toBe(2);
 });
 
-test('replay re-runs a saved gesture on the current values and saves a second review', async ({ page }) => {
+test('the window survives a resize', async ({ page }) => {
   await open(page);
-  await drag(page, [580, 700], [60, 640]);
-  await ui(page, 'expected-yes').click();
+  await gesture(page); await answer(page, 'yes', 3); await ui(page, 'note').fill('resized');
+  await page.setViewportSize({ width: 1000, height: 1400 });
+  await page.waitForTimeout(400);
+  await expect(ui(page, 'rating')).toBeVisible();
+  await expect(ui(page, 'note')).toHaveValue('resized');
+  const s = await save(page);
+  expect(read('reviews', s.reviewId)).toMatchObject({ natural: 3, note: 'resized', outcome: 'flipped' });
+});
+
+test('replay in Rate ends in the same window with the expectation locked', async ({ page }) => {
+  await open(page);
+  await gesture(page); await answer(page, 'yes', 4);
   const first = await save(page);
-  await page.locator('[data-param=radius]').fill('120');
   await page.locator(`[data-ui=recordings] [data-id="${first.recordingId}"] [data-ui=replay]`).click();
-  await expect(ui(page, 'status')).toHaveText(/^replay: (flipped|returned)$/, { timeout: 20000 }); // a replay runs in real time
+  await expect(ui(page, 'outcome')).toHaveText(/^replay: (flipped|returned|unsettled)$/, { timeout: 20000 }); // a replay runs in real time
+  await expect(ui(page, 'expected-yes')).toBeDisabled();
+  await expect(ui(page, 'expected-yes')).toHaveClass(/on/);
+  await expect(ui(page, 'save')).toBeDisabled();
   await ui(page, 'natural-2').click();
   const second = await save(page);
   expect(second.recordingId).toBe(first.recordingId);
   expect(second.reviewId).not.toBe(first.reviewId);
-  expect(read('reviews', second.reviewId)).toMatchObject({ recordingId: first.recordingId, natural: 2, model: { name: 'curl', values: { radius: 120 } } });
+  expect(read('reviews', second.reviewId)).toMatchObject({ recordingId: first.recordingId, natural: 2 });
 });
 
-test('a failed save is reported and can be retried without losing the gesture', async ({ page }) => {
+test('what was rated is what gets saved, even if the values change while saving', async ({ page }) => {
   await open(page);
-  let failed = false;
-  await page.route('**/__stand/recordings', async route => { if (route.request().method() === 'POST' && !failed) { failed = true; await route.abort(); } else await route.continue(); });
-  await drag(page, [580, 700], [60, 640]);
-  await ui(page, 'natural-5').click();
+  await page.route('**/__stand/recordings', async route => { if (route.request().method() === 'POST') await new Promise(r => setTimeout(r, 800)); await route.continue(); });
+  await gesture(page); await answer(page, 'yes', 4); await ui(page, 'note').fill('first');
   await ui(page, 'save').click();
-  await expect(ui(page, 'status')).toHaveText(/^not saved: /);
-  await expect(ui(page, 'save')).toBeEnabled();
-  const s = await save(page); // second attempt
-  expect(read('reviews', s.reviewId).natural).toBe(5);
-  expect((await saved(page)).length).toBe(1);
+  await page.evaluate(() => { const i = document.querySelector<HTMLInputElement>('[data-param=radius]')!; i.value = '150'; i.dispatchEvent(new Event('input', { bubbles: true })); }); // while the request is on its way
+  await expect(ui(page, 'rating')).toBeHidden();
+  await track(page);
+  const s = (await saved(page))[0];
+  expect(read('reviews', s.reviewId)).toMatchObject({ natural: 4, note: 'first', model: { values: { radius: 40 } } });
 });
 
 test('presets are remembered', async ({ page }) => {
-  await open(page);
+  await open(page, 'play');
   await page.locator('[data-param=radius]').fill('77');
   await ui(page, 'preset-name').fill('soft'); await ui(page, 'preset-save').click();
   await page.reload();
@@ -105,11 +206,16 @@ test('presets are remembered', async ({ page }) => {
 
 test('narrow screen: the page fills the width and nothing scrolls sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const r = await open(page);
+  const r = await open(page, 'play');
   expect(r.width).toBeGreaterThanOrEqual(360);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const panel = await ui(page, 'model').boundingBox();
   expect(panel!.y).toBeGreaterThan(r.y + r.height); // the panel is under the scene
+  // The rating window fits the narrow screen too.
+  await ui(page, 'mode-rate').click();
+  await gesture(page, [r.width - 20, r.height - 80], [30, r.height - 120]);
+  const box = (await ui(page, 'rating').boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(390);
 });
 
 test('touching the page neither scrolls nor selects text', async ({ page, browserName }) => {
@@ -120,52 +226,6 @@ test('touching the page neither scrolls nor selects text', async ({ page, browse
   await touch('touchStart', 300, 300);
   for (let i = 1; i <= 12; i++) { await page.waitForTimeout(8); await touch('touchMove', 300 - i * 5, 300 - i * 18); }
   await touch('touchEnd', 0, 0);
-  await expect(ui(page, 'status')).toHaveText(/^gesture: /);
+  await expect(ui(page, 'outcome')).toHaveText(/^gesture: /);
   expect(await page.evaluate(() => [scrollY, getSelection()!.toString()])).toEqual([0, '']);
-});
-
-// ---- found by the whole-branch review ----
-test('what was rated is what gets saved, even if a slider moves while saving', async ({ page }) => {
-  await open(page);
-  await page.route('**/__stand/recordings', async route => { if (route.request().method() === 'POST') await new Promise(r => setTimeout(r, 800)); await route.continue(); });
-  await drag(page, [580, 700], [60, 640]);
-  await ui(page, 'natural-4').click(); await ui(page, 'note').fill('first');
-  await ui(page, 'save').click();
-  await page.locator('[data-param=radius]').fill('150'); // while the recording is on its way
-  await expect(ui(page, 'status')).toHaveText('saved');
-  const s = (await saved(page))[0];
-  cleanup.push(file('recordings', s.recordingId), file('reviews', s.reviewId));
-  expect(read('reviews', s.reviewId)).toMatchObject({ natural: 4, note: 'first', model: { values: { radius: 40 } } });
-});
-
-test('a gesture that failed to save is not replaced by the next touch', async ({ page }) => {
-  await open(page);
-  let fail = true;
-  await page.route('**/__stand/recordings', async route => { if (route.request().method() === 'POST' && fail) await route.abort(); else await route.continue(); });
-  await drag(page, [580, 700], [60, 640]);
-  await ui(page, 'natural-5').click(); await ui(page, 'note').fill('keep me');
-  await ui(page, 'save').click();
-  await expect(ui(page, 'status')).toHaveText(/^not saved: /);
-  // Another gesture and a slider move: the unsaved one must still be there.
-  const r = await page.evaluate(() => window.stand.sheetRect());
-  await page.mouse.move(r.x + 580, r.y + 700); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up();
-  await page.waitForTimeout(700);
-  await page.locator('[data-param=radius]').fill('90');
-  await expect(ui(page, 'status')).toHaveText(/^not saved: /);
-  await expect(ui(page, 'note')).toHaveValue('keep me');
-  fail = false;
-  const s = await save(page);
-  expect(read('reviews', s.reviewId)).toMatchObject({ natural: 5, note: 'keep me', outcome: 'flipped', model: { values: { radius: 40 } } });
-  expect((await saved(page)).length).toBe(1);
-});
-
-test('an unsaved gesture can be discarded', async ({ page }) => {
-  await open(page);
-  await page.route('**/__stand/recordings', route => (route.request().method() === 'POST' ? route.abort() : route.continue()));
-  await drag(page, [580, 700], [60, 640]);
-  await ui(page, 'save').click();
-  await expect(ui(page, 'status')).toHaveText(/^not saved: /);
-  await ui(page, 'discard').click();
-  await expect(ui(page, 'save')).toBeDisabled();
-  await drag(page, [580, 700], [540, 700], 6); // the stand takes gestures again
 });

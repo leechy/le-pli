@@ -1,4 +1,6 @@
-// The stand's controls: model and its sliders, rating of the last gesture, saved gestures and their replay.
+// The stand's controls. Two modes:
+//   Play — nothing is recorded or asked; the sliders are there to experiment with.
+//   Rate — every gesture ends in a rating window over the page; until it is saved or cancelled no new gesture can start.
 import { defaults, models, type PaperModel } from '../src/paper';
 import { toRecording, toReview } from './recorder';
 import type { Recording } from './recording';
@@ -13,64 +15,60 @@ const PRESETS_KEY = 'le-pli-stand-presets';
 
 const h = (html: string): HTMLElement => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as HTMLElement; };
 
-export function mountUi(root: HTMLElement, scene: StandScene, store: Store, initial: { model: PaperModel; perspective: number }): Ui {
+export function mountUi(root: HTMLElement, bar: HTMLElement, sceneHost: HTMLElement, scene: StandScene, store: Store, initial: { model: PaperModel; perspective: number }): Ui {
   let model = initial.model, values = defaults(model), perspective = initial.perspective;
-  /** The gesture waiting to be rated: a fresh one, or a replay of a saved recording. */
+  let mode: 'play' | 'rate' = 'play';
+  /** The gesture in the rating window: a fresh one, or a replay of a saved recording. */
   let pending: {
     outcome: Outcome; gesture: GestureResult; recording: Recording | null;
     /** The model, values and perspective the outcome was produced with — not whatever the sliders say later. */
     made: { model: string; values: Record<string, number>; perspective: number };
-    /** A save failed: this gesture stays until it is saved or discarded. */
-    failed?: boolean;
   } | null = null;
-  let expected: boolean | null = null, natural: number | null = null;
+  let expected: boolean | null = null, natural: number | null = null, saving = false;
   const saved: Saved[] = [];
 
+  // The mode switch sits above the page, also on a narrow screen where everything else goes under it.
+  bar.append(h(`
+    <div class="row modes">
+      <button data-ui=mode-play>Play</button><button data-ui=mode-rate>Rate</button>
+      <span class=preset>preset: <b data-ui=preset-current></b></span>
+    </div>`));
   root.append(h(`
-    <aside class=panel>
+    <aside data-ui=panel>
       <label>Model <select data-ui=model>${Object.keys(models).map(n => `<option>${n}</option>`).join('')}</select></label>
       <div data-ui=params></div>
       <label>Perspective <output data-out=perspective></output><input type=range data-ui=perspective min=0 max=1 step=0.05></label>
       <div class=row><select data-ui=presets><option value="">preset…</option></select>
         <input data-ui=preset-name placeholder="name" size=8><button data-ui=preset-save>save preset</button></div>
     </aside>`));
-  root.append(h(`
-    <section class=rating>
-      <p data-ui=status>make a gesture on the page</p>
-      <div class=row>Expected the page to turn?
-        <button data-ui=expected-yes>yes</button><button data-ui=expected-no>no</button></div>
-      <div class=row>Natural? ${[1, 2, 3, 4, 5].map(n => `<button data-ui=natural-${n}>${n}</button>`).join('')}</div>
-      <div class=row><input data-ui=note placeholder="note" maxlength=2000><button data-ui=save disabled>save</button><button data-ui=discard hidden>discard</button></div>
-    </section>`));
   root.append(h(`<section class=saved><h2>Saved gestures</h2><ul data-ui=recordings></ul></section>`));
+  // The rating window lies over the page, inside the scene's host.
+  const rating = h(`
+    <form data-ui=rating hidden>
+      <p data-ui=outcome></p>
+      <div class=row>Expected the page to turn?
+        <button type=button data-ui=expected-yes>yes</button><button type=button data-ui=expected-no>no</button></div>
+      <div class=row>Natural? ${[1, 2, 3, 4, 5].map(n => `<button type=button data-ui=natural-${n}>${n}</button>`).join('')}</div>
+      <input data-ui=note placeholder="note (optional)" maxlength=2000>
+      <p data-ui=error hidden></p>
+      <div class="row end"><button type=button data-ui=cancel>Cancel</button><button type=button data-ui=save disabled>Save</button></div>
+    </form>`);
+  sceneHost.append(rating);
+  // Touches on the window must not reach the page under it.
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const) rating.addEventListener(type, e => e.stopPropagation());
+  rating.addEventListener('submit', e => e.preventDefault());
 
-  const $ = <T extends HTMLElement = HTMLElement>(name: string): T => root.querySelector<T>(`[data-ui=${name}]`)!;
-  const status = $('status'), saveButton = $<HTMLButtonElement>('save'), note = $<HTMLInputElement>('note');
+  const all = [bar, root, rating];
+  const $ = <T extends HTMLElement = HTMLElement>(name: string): T => { for (const r of all) { const el = r.matches(`[data-ui=${name}]`) ? r : r.querySelector<T>(`[data-ui=${name}]`); if (el) return el as T; } throw new Error(`no [data-ui=${name}]`); };
+  const saveButton = $<HTMLButtonElement>('save'), note = $<HTMLInputElement>('note'), error = $('error');
   const params = $('params'), list = $('recordings'), presets = $<HTMLSelectElement>('presets');
-
-  // ---- model and parameters ----
-  function buildParams(): void {
-    params.replaceChildren(...model.params.map(p => {
-      const row = h(`<label>${p.label} <output></output><input type=range data-param="${p.key}" min=${p.min} max=${p.max} step=${p.step}></label>`);
-      const input = row.querySelector('input')!, out = row.querySelector('output')!;
-      input.value = String(values[p.key]); out.textContent = input.value;
-      input.addEventListener('input', () => { values[p.key] = Number(input.value); out.textContent = input.value; scene.setModel(model, values); dropPending(); });
-      return row;
-    }));
-  }
-  function apply(next: PaperModel, v: Record<string, number>, persp: number): void {
-    model = next; values = { ...defaults(next), ...v }; perspective = persp;
-    $<HTMLSelectElement>('model').value = model.name;
-    $<HTMLInputElement>('perspective').value = String(perspective); root.querySelector('[data-out=perspective]')!.textContent = String(perspective);
-    buildParams(); scene.setModel(model, values); scene.setPerspective(perspective); dropPending();
-  }
-  $<HTMLSelectElement>('model').addEventListener('change', e => apply(models[(e.target as HTMLSelectElement).value](), {}, perspective));
-  $<HTMLInputElement>('perspective').addEventListener('input', e => {
-    perspective = Number((e.target as HTMLInputElement).value); root.querySelector('[data-out=perspective]')!.textContent = String(perspective); scene.setPerspective(perspective);
-  });
 
   // ---- presets (kept in this browser) ----
   const loadPresets = (): Record<string, Preset> => { try { return JSON.parse(localStorage.getItem(PRESETS_KEY) ?? '{}') as Record<string, Preset>; } catch { return {}; } };
+  const same = (p: Preset): boolean => p.model === model.name && p.perspective === perspective
+    && Object.keys(values).length === Object.keys(p.values).length && Object.keys(values).every(k => p.values[k] === values[k]);
+  /** Name of the saved preset the current settings match, so that ratings can be told apart later. */
+  function presetName(): string { for (const [name, p] of Object.entries(loadPresets())) if (same(p)) return name; return 'custom'; }
   function listPresets(): void {
     presets.replaceChildren(h('<option value="">preset…</option>'), ...Object.keys(loadPresets()).map(n => { const o = document.createElement('option'); o.textContent = n; return o; }));
   }
@@ -78,80 +76,118 @@ export function mountUi(root: HTMLElement, scene: StandScene, store: Store, init
     const name = $<HTMLInputElement>('preset-name').value.trim();
     if (!name) return;
     try { localStorage.setItem(PRESETS_KEY, JSON.stringify({ ...loadPresets(), [name]: { model: model.name, values, perspective } })); } catch { /* storage unavailable */ }
-    listPresets(); presets.value = name;
+    listPresets(); presets.value = name; paint();
   });
   presets.addEventListener('change', () => { const p = loadPresets()[presets.value]; if (p && models[p.model]) apply(models[p.model](), p.values, p.perspective); });
 
-  // ---- rating ----
-  function paint(): void {
-    $('expected-yes').classList.toggle('on', expected === true); $('expected-no').classList.toggle('on', expected === false);
-    for (let n = 1; n <= 5; n++) $(`natural-${n}`).classList.toggle('on', natural === n);
-    saveButton.disabled = !pending || saving;
-    $('discard').hidden = !pending?.failed;
-    // Whether a turn was expected belongs to the gesture; for a replay it was answered when the gesture was saved.
-    for (const b of [$<HTMLButtonElement>('expected-yes'), $<HTMLButtonElement>('expected-no')]) b.disabled = !pending || !!pending.recording;
-    for (let n = 1; n <= 5; n++) $<HTMLButtonElement>(`natural-${n}`).disabled = !pending;
+  // ---- model and parameters ----
+  function buildParams(): void {
+    params.replaceChildren(...model.params.map(p => {
+      const row = h(`<label>${p.label} <output></output><input type=range data-param="${p.key}" min=${p.min} max=${p.max} step=${p.step}></label>`);
+      const input = row.querySelector('input')!, out = row.querySelector('output')!;
+      input.value = String(values[p.key]); out.textContent = input.value;
+      input.addEventListener('input', () => { values[p.key] = Number(input.value); out.textContent = input.value; if (!pending) scene.setModel(model, values); paint(); });
+      return row;
+    }));
   }
-  function setPending(next: typeof pending, label: string): void {
-    pending = next; natural = null; note.value = ''; expected = next?.recording ? next.recording.expectedFlip : null;
-    saveButton.textContent = 'save'; status.textContent = label; paint();
+  function apply(next: PaperModel, v: Record<string, number>, persp: number): void {
+    model = next; values = { ...defaults(next), ...v }; perspective = persp;
+    $<HTMLSelectElement>('model').value = model.name;
+    $<HTMLInputElement>('perspective').value = String(perspective); root.querySelector('[data-out=perspective]')!.textContent = String(perspective);
+    buildParams();
+    if (!pending) { scene.setModel(model, values); scene.setPerspective(perspective); }
+    paint();
   }
-  /** Changing the model or its values makes an unsaved outcome stale — unless it is waiting for a retry. */
-  function dropPending(): void { if (pending && !pending.failed && !saving) setPending(null, 'make a gesture on the page'); }
+  $<HTMLSelectElement>('model').addEventListener('change', e => apply(models[(e.target as HTMLSelectElement).value](), {}, perspective));
+  $<HTMLInputElement>('perspective').addEventListener('input', e => {
+    perspective = Number((e.target as HTMLInputElement).value); root.querySelector('[data-out=perspective]')!.textContent = String(perspective);
+    if (!pending) scene.setPerspective(perspective);
+    paint();
+  });
   const made = (): { model: string; values: Record<string, number>; perspective: number } => ({ model: model.name, values: { ...values }, perspective });
-  let saving = false;
-  $('discard').addEventListener('click', () => { if (pending?.failed) setPending(null, 'discarded'); });
-  $('expected-yes').addEventListener('click', () => { expected = expected === true ? null : true; paint(); });
-  $('expected-no').addEventListener('click', () => { expected = expected === false ? null : false; paint(); });
-  for (let n = 1; n <= 5; n++) $(`natural-${n}`).addEventListener('click', () => { natural = natural === n ? null : n; paint(); });
+
+  // ---- modes ----
+  function setMode(next: 'play' | 'rate'): void {
+    if (pending || saving) return; // the window must be answered first
+    mode = next; paint();
+  }
+  $('mode-play').addEventListener('click', () => setMode('play'));
+  $('mode-rate').addEventListener('click', () => setMode('rate'));
+
+  function paint(): void {
+    $('mode-play').classList.toggle('on', mode === 'play'); $('mode-rate').classList.toggle('on', mode === 'rate');
+    $('panel').hidden = mode === 'rate';
+    $('preset-current').textContent = presetName();
+    rating.hidden = !pending;
+    scene.enabled = !pending && !saving; // no new gesture while one is waiting for its rating
+    const replay = !!pending?.recording && !pending.gesture.live;
+    $('expected-yes').classList.toggle('on', expected === true); $('expected-no').classList.toggle('on', expected === false);
+    // Whether a turn was expected belongs to the gesture; for a replay it was answered when the gesture was saved.
+    for (const b of [$<HTMLButtonElement>('expected-yes'), $<HTMLButtonElement>('expected-no')]) b.disabled = saving || replay;
+    for (let n = 1; n <= 5; n++) { const b = $<HTMLButtonElement>(`natural-${n}`); b.classList.toggle('on', natural === n); b.disabled = saving; }
+    // Both answers are required; a replay carries its expectation (possibly "not answered") from the recording.
+    saveButton.disabled = saving || natural === null || (!replay && expected === null);
+    $<HTMLButtonElement>('cancel').disabled = saving;
+  }
+  function openRating(next: NonNullable<typeof pending>, label: string): void {
+    pending = next; natural = null; note.value = ''; expected = next.recording ? next.recording.expectedFlip : null;
+    $('outcome').textContent = label; error.hidden = true; saveButton.textContent = 'Save';
+    paint();
+  }
+  function closeRating(): void {
+    pending = null; paint();
+    // Every gesture is rated under the same conditions: the first page, and whatever the controls say now.
+    scene.setModel(model, values); scene.setPerspective(perspective); scene.reset();
+  }
+  $('expected-yes').addEventListener('click', () => { expected = true; paint(); });
+  $('expected-no').addEventListener('click', () => { expected = false; paint(); });
+  for (let n = 1; n <= 5; n++) $(`natural-${n}`).addEventListener('click', () => { natural = n; paint(); });
+  $('cancel').addEventListener('click', () => { if (!saving) closeRating(); });
 
   saveButton.addEventListener('click', async () => {
     const p = pending;
     if (!p || saving) return;
-    // Everything that goes into the documents is fixed here, before the first await: the person may touch the
-    // sliders or the page while the request is on its way.
+    // Everything that goes into the documents is fixed here, before the first await.
     const answers = { expected, natural, note: note.value };
-    saving = true; saveButton.disabled = true; status.textContent = 'saving…';
+    saving = true; error.hidden = true; paint();
     try {
       // The recording is saved once; if only the review fails, a retry does not create a second recording.
       if (!p.recording) { const rec = toRecording(p.gesture, answers.expected); await store.saveRecording(rec); p.recording = rec; }
       const review = toReview(p.recording, p.outcome, p.made.model, p.made.values, p.made.perspective, answers.natural, answers.note);
       await store.saveReview(review);
       saved.push({ recordingId: p.recording.id, reviewId: review.id });
-      saving = false;
-      if (pending === p) { setPending(null, 'saved'); if (!scene.liveEvents()) scene.reset(); } else status.textContent = 'saved';
+      saving = false; closeRating();
       void refresh();
     } catch (e) {
-      saving = false; p.failed = true; pending = p;
-      status.textContent = `not saved: ${(e as Error).message}`; saveButton.textContent = 'retry'; paint();
+      saving = false;
+      error.textContent = `not saved: ${(e as Error).message}`; error.hidden = false; saveButton.textContent = 'retry';
+      paint();
     }
   });
 
-  scene.ongesture = g => {
-    // An unsaved gesture is never replaced silently: it stays until it is saved or discarded.
-    if (pending?.failed || saving) return;
-    setPending({ outcome: g.settled, gesture: g, recording: null, made: made() }, `gesture: ${g.settled}`);
-  };
+  scene.ongesture = g => { if (mode === 'rate' && !pending) openRating({ outcome: g.settled, gesture: { ...g, live: true }, recording: null, made: made() }, `gesture: ${g.settled}`); };
 
   // ---- saved gestures ----
   async function refresh(): Promise<void> {
-    let all: Recording[];
-    try { all = await store.listRecordings(); } catch (e) { list.replaceChildren(h(`<li>could not load: ${(e as Error).message}</li>`)); return; }
-    list.replaceChildren(...all.slice(0, 50).map(rec => {
+    let recordings: Recording[];
+    try { recordings = await store.listRecordings(); } catch (e) { const li = document.createElement('li'); li.textContent = `could not load: ${(e as Error).message}`; list.replaceChildren(li); return; }
+    list.replaceChildren(...recordings.slice(0, 50).map(rec => {
       const intent = rec.expectedFlip === null ? '—' : rec.expectedFlip ? 'turn' : 'no turn';
-      const li = h(`<li data-id="${rec.id}"><button data-ui=replay>replay</button> <span></span></li>`);
+      const li = h('<li><button data-ui=replay>replay</button> <span></span></li>'); li.dataset.id = rec.id;
       li.querySelector('span')!.textContent = `${rec.createdAt.slice(0, 16).replace('T', ' ')} · ${rec.sheet.width}×${rec.sheet.height} · ${(rec.durationMs / 1000).toFixed(1)} s · expected: ${intent}`;
-      li.querySelector('button')!.addEventListener('click', async () => {
-        if (pending?.failed || saving) return; // first save or discard the gesture that is waiting
+      const button = li.querySelector('button')!, label = li.querySelector('span')!;
+      button.addEventListener('click', async () => {
+        if (pending || saving) return; // first answer the window that is open
         if (rec.sheet.width !== scene.sheet.width || rec.sheet.height !== scene.sheet.height) {
-          setPending(null, `recorded on a ${rec.sheet.width}×${rec.sheet.height} sheet; this screen shows ${scene.sheet.width}×${scene.sheet.height}`); return;
+          label.textContent += ` — recorded on another sheet size; this screen shows ${scene.sheet.width}×${scene.sheet.height}`; return;
         }
-        setPending(null, 'replaying…');
-        scene.reset();
+        const was = made();
+        scene.reset(); scene.enabled = false;
         try {
           const result = await scene.play(rec.events);
-          setPending({ outcome: result.settled, gesture: result, recording: rec, made: made() }, `replay: ${result.settled}`);
-        } catch (e) { setPending(null, (e as Error).message); }
+          if (mode === 'rate') openRating({ outcome: result.settled, gesture: { ...result, live: false }, recording: rec, made: was }, `replay: ${result.settled}`);
+          else { scene.reset(); paint(); }
+        } catch { paint(); } // cancelled by a resize or another action
       });
       return li;
     }));

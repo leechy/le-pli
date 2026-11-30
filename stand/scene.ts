@@ -16,11 +16,17 @@ export interface SceneOptions {
 }
 /** How a gesture ended. `unsettled`: the sheet had not come to rest 5 s after the last event (a replay then reports null). */
 export type Outcome = Settled | 'unsettled';
-export interface GestureResult { events: PointerEventRecord[]; durationMs: number; settled: Outcome; sheet: Size; steps: number; checksum: string }
+export interface GestureResult {
+  events: PointerEventRecord[]; durationMs: number; settled: Outcome; sheet: Size; steps: number; checksum: string;
+  /** Set by the stand's UI: made under the finger (true) or replayed from a recording (false). */
+  live?: boolean;
+}
 export interface StandScene {
   /** Index of the page on top: 0, 1 or 2. */
   readonly current: number;
   readonly sheet: Size;
+  /** When false, touches do not start new gestures; a gesture in progress, play() and frameAt() still run. Default true. */
+  enabled: boolean;
   setModel(model: PaperModel, values: Record<string, number>): void;
   setPerspective(value: number): void;
   /** After the sheet settled; not called for a cancelled gesture. */
@@ -139,6 +145,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
   const scene: StandScene = {
     get current() { return current; },
     get sheet() { return sheet; },
+    enabled: true,
     ongesture: null,
     setModel(m, v) { cancel(); model = m; values = v; rest(); },
     setPerspective(v) { perspective = v; if (!gesture) draw(); },
@@ -208,6 +215,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
       if (gl!.isContextLost()) return;
       if (gesture && !gesture.live) return; // a replay is running
       if (!gesture) {
+        if (!scene.enabled) return;
         if (x < 0 || y < 0 || x > r.width || y > r.height) return; // only a touch on the page grabs the paper
         model.reset(sheet, values);
         gesture = { events: [], start: e.timeStamp, steps: 0, live: true, lastEventAt: 0 };
