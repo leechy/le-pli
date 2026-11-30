@@ -134,13 +134,10 @@ test('the finger keeps the sheet down until the hump has come over it; then the 
       slippedAt = ms;
       expect(380 - f.x).toBeGreaterThan(120);          // not after a nudge: the finger has pushed the page a long way
       expect(humpBefore).toBeGreaterThan(80);          // … into a tall hump
-      expect(f.radius).toBeLessThan(defaults(m).finger / 2); // still on top while the sheet runs out from under it
+      expect(f.radius).toBe(defaults(m).finger / 2);   // underneath, the finger is full size at once
     }
     if (!checked && f.contact === 'below') { // the sheet is out
       checked = true;
-      expect(f.radius).toBe(defaults(m).finger / 2);   // underneath, the finger is full size at once
-      const p = m.section!.points;
-      expect(Math.abs(p[p.length - 2] - f.x)).toBeLessThan(40); // it let go of the very edge
     }
     if (f.contact === 'below' && ms > 1650) expect(heightAt(m, f.x) + 1).toBeGreaterThan(0); // (and never sinks through the finger's page)
   });
@@ -149,14 +146,37 @@ test('the finger keeps the sheet down until the hump has come over it; then the 
   sound(t);
 });
 
-test('the sheet leaves the finger at an angle: the finger holds it down, it does not iron it flat', () => {
-  let slope = 0;
-  run('push-slip-flip', {}, (ms, m) => {
-    const f = m.section!.finger!; if (Math.abs(ms - 420) > 5 || f?.contact !== 'above') return; // ~100 px of travel
-    const p = m.section!.points; let k = 0; while (k + 2 < p.length && p[k + 2] < f.x - 1) k += 2; // last point before the finger
-    slope = (Math.atan2(p[k - 1] - p[k + 1], p[k] - p[k - 2]) * 180) / Math.PI; // how steeply it comes down to the finger
+test('the finger rises as it travels toward the spine, and takes the sheet up with it', () => {
+  const heights: number[] = [];
+  run('push-slip-flip', { slip: 150 }, (ms, m) => {
+    const f = m.section!.finger; if (!f || f.contact !== 'above') return;
+    for (const at of [8, 250, 500]) if (Math.abs(ms - at) < 5) { heights.push(f.z); expect(Math.abs(heightAt(m, f.x) - f.z), `sheet at the finger, ${at} ms`).toBeLessThan(4); }
   });
-  expect(slope).toBeGreaterThan(35);
+  expect(heights.length).toBe(3);
+  expect(heights[0]).toBeLessThan(1);                 // it starts on the page
+  expect(heights[1]).toBeGreaterThan(3);              // rises slowly at first …
+  expect(heights[2]).toBeGreaterThan(heights[1] * 3); // … then faster: a curve, not a ramp
+});
+
+test('with no lift the finger stays on the page', () => {
+  let highest = 0;
+  run('push-slip-flip', { lift: 0 }, (_ms, m) => { const f = m.section!.finger; if (f?.contact === 'above') highest = Math.max(highest, f.z); });
+  expect(highest).toBe(0);
+});
+
+test('the sheet runs through the finger without a crease', () => {
+  // The turn of the sheet at the finger is no sharper than the paper bends anywhere else.
+  let worst = 0;
+  run('push-slip-flip', {}, (ms, m) => {
+    const f = m.section!.finger; if (f?.contact !== 'above' || ms < 100) return;
+    const p = m.section!.points;
+    for (let i = 2; i + 2 < p.length; i += 2) {
+      if (Math.hypot(p[i] - f.x, p[i + 1] - f.z) > 20) continue;
+      const ax = p[i] - p[i - 2], az = p[i + 1] - p[i - 1], bx = p[i + 2] - p[i], bz = p[i + 3] - p[i + 1];
+      worst = Math.max(worst, Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)));
+    }
+  });
+  expect(worst).toBeLessThan(0.4); // rad per joint; a crease over a fingertip was above 1
 });
 
 test('the sheet slides out from under the finger as it is pushed; when its edge gets there, it comes off', () => {
@@ -164,7 +184,7 @@ test('the sheet slides out from under the finger as it is pushed; when its edge 
   const t = run('push-from-edge', {}, (ms, m) => {
     const f = m.section!.finger, p = m.section!.points, edge = p[p.length - 2]; if (!f) return;
     if (f.contact === 'above') { if (tailAtStart < 0) tailAtStart = edge - f.x; if (Math.abs(ms - 600) < 5) tailLater = edge - f.x; }
-    else if (f.contact === 'below' && edgeAtSlip < 0) { edgeAtSlip = edge; fingerAtSlip = f.x; }
+    else if (edgeAtSlip < 0) { edgeAtSlip = edge; fingerAtSlip = f.x; }
   });
   expect(tailAtStart).toBeGreaterThan(55);                 // grabbed 60 px from the edge
   expect(tailLater).toBeLessThan(tailAtStart - 15);        // less of the sheet is left beyond the finger

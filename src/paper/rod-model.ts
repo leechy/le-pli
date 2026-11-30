@@ -6,14 +6,13 @@
 //
 // The finger has no height on a screen, and it cannot be lifted without ending the gesture. What a hand does to a
 // real page is therefore played out by the model in two acts:
-//   above    — the finger holds the sheet down on the page under its tip; it does not iron it flat. Pushed toward the
-//              spine, the part between spine and finger has nowhere to go and springs up into an arch that leaves the
-//              finger at an angle. The arch cannot lean over the spine (the rest of the book is there), so it leans
-//              over the finger. All the while the sheet slides out from under the finger, a little for every bit of
-//              travel: less and less of it is left beyond the finger.
-//   slipping — once the arch has come far enough over the finger, or is bent as tightly as the paper will go, the
-//              rest of the sheet runs out from under the finger all at once. When its edge gets there, the sheet is
-//              free: it springs up and comes to lie on the finger.
+//   above    — the finger has the sheet by one point, and the sheet sticks to it. A hand turning a page does not
+//              drag its finger along the paper: it rises as it goes, slowly at first and then faster, and takes the
+//              sheet up with it. So does the model's finger. The sheet runs through that point in one smooth curve;
+//              what is between spine and finger has too little room and bows up, what is beyond hangs down to the
+//              page. All the while the sheet slides out from under the finger, a little for every bit of travel.
+//   slipping — once the arch has come far enough over the finger, or is bent as tightly as the paper will go, or its
+//              edge has slid out, the sheet comes off the finger: it springs free, and the finger comes up under it.
 //   below    — from here on the finger is a support under the sheet, at its full height at once: moved on toward
 //              the spine it lifts the page ever steeper and tips it over; taken back, it lets the page down again.
 //   edge  — a touch that begins at the free edge goes under the sheet at once: it carries the page by its edge.
@@ -41,10 +40,10 @@ type Contact = 'above' | 'slipping' | 'below' | 'edge';
 
 /** Parameter values for a few kinds of paper. */
 export const PAPERS: Record<'newspaper' | 'book' | 'magazine' | 'card', Record<string, number>> = {
-  newspaper: { thickness: 0.55, weight: 0.7, slip: 80, slide: 25, rise: 160, finger: 56, air: 4, edge: 24 },
-  book: { thickness: 1, weight: 1, slip: 80, slide: 25, rise: 160, finger: 56, air: 3, edge: 24 },
-  magazine: { thickness: 0.75, weight: 1.4, slip: 80, slide: 25, rise: 160, finger: 56, air: 3, edge: 24 },
-  card: { thickness: 1.8, weight: 2, slip: 80, slide: 25, rise: 160, finger: 56, air: 2, edge: 24 },
+  newspaper: { thickness: 0.55, weight: 0.7, slip: 80, slide: 25, lift: 65, rise: 160, finger: 56, air: 4, edge: 24 },
+  book: { thickness: 1, weight: 1, slip: 80, slide: 25, lift: 65, rise: 160, finger: 56, air: 3, edge: 24 },
+  magazine: { thickness: 0.75, weight: 1.4, slip: 80, slide: 25, lift: 65, rise: 160, finger: 56, air: 3, edge: 24 },
+  card: { thickness: 1.8, weight: 2, slip: 80, slide: 25, lift: 65, rise: 160, finger: 56, air: 2, edge: 24 },
 };
 
 class RodModel implements PaperModel {
@@ -54,7 +53,8 @@ class RodModel implements PaperModel {
     { key: 'weight', label: 'Weight', min: 0.3, max: 3, step: 0.05, value: PAPERS.book.weight },
     { key: 'slip', label: 'Slips off when the hump is over the finger by, °', min: 40, max: 150, step: 5, value: PAPERS.book.slip },
     { key: 'slide', label: 'Slides out from under the finger, % of its travel', min: 0, max: 60, step: 1, value: PAPERS.book.slide },
-    { key: 'rise', label: 'Runs out from under the finger in, ms', min: 40, max: 800, step: 10, value: PAPERS.book.rise },
+    { key: 'lift', label: 'Finger rises as it goes, % of page width over a full sweep', min: 0, max: 120, step: 5, value: PAPERS.book.lift },
+    { key: 'rise', label: 'Finger comes up under the sheet in, ms', min: 40, max: 800, step: 10, value: PAPERS.book.rise },
     { key: 'finger', label: 'Finger height, px', min: 20, max: 120, step: 2, value: PAPERS.book.finger },
     { key: 'air', label: 'Air drag', min: 0.5, max: 10, step: 0.5, value: PAPERS.book.air },
     { key: 'edge', label: 'Edge zone, px', min: 0, max: 80, step: 2, value: PAPERS.book.edge },
@@ -83,7 +83,8 @@ class RodModel implements PaperModel {
   private held = 0;         // arc length (from the spine) of the point of the sheet under the finger
   private rise = 0;         // seconds since the finger went under the sheet
   private last = 0;         // where the finger was a substep ago
-  private running = 0;      // px/s: how fast the sheet runs out from under the finger while it slips
+  private grab = 0;         // the farthest from the spine the finger has been: its rise is counted from there
+  private fingerZ = 0;      // how high the finger is now
   private quiet = 0;
 
   reset(sheet: Size, values: Record<string, number>): void {
@@ -105,7 +106,7 @@ class RodModel implements PaperModel {
       if (pointers.length === 0) { this.settled ??= 'returned'; return; } // a sheet at rest stays as it settled
       this.lay(1); this.settled = null; this.moving = true; this.quiet = 0;
       const p = pointers[0];
-      this.holder = p.id; this.fingerX = this.fingerWas = this.last = p.x; this.rise = 0;
+      this.holder = p.id; this.fingerX = this.fingerWas = this.last = this.grab = p.x; this.rise = 0; this.fingerZ = 0;
       // A touch beside the sheet takes hold of nothing.
       // … and so does one right at the spine: there is no page to push between the two.
       if (p.x <= this.seg * 2 || p.x > width) this.contact = null;
@@ -145,6 +146,11 @@ class RodModel implements PaperModel {
     const drag = Math.max(0, 1 - v.air * h);
     const sharpest = seg / (MIN_RADIUS * Math.sqrt(v.thickness)); // the most one joint may bend
 
+    // The finger rises with the square of the way it has come toward the spine.
+    if (fx > this.grab) this.grab = fx;
+    const come = Math.max(0, this.grab - Math.max(0, fx)) / width, fz = this.holder >= 0 ? (v.lift / 100) * width * come * come : 0;
+    this.fingerZ = fz;
+
     // ---- the finger on top ----
     if (this.contact === 'above') {
       // A sheet cannot be pulled away from its spine: a finger moving outwards just slides along it.
@@ -152,19 +158,27 @@ class RodModel implements PaperModel {
       // Pushed toward the spine, the arch pulls the sheet out from under the finger bit by bit.
       else if (fx < this.last) this.held = Math.min(width, this.held + ((this.last - fx) * v.slide) / 100);
       if (fx >= width) { this.contact = null; this.holder = -1; } // slid off the free edge
-    } else if (this.contact === 'slipping') this.held = Math.min(width, Math.max(this.held, fx) + this.running * h);
-    if ((this.contact === 'above' || this.contact === 'slipping') && this.held >= width - seg / 2) { this.contact = 'below'; this.rise = 0; } // the edge is out
+      else if (this.held >= width - seg / 2) { this.contact = 'slipping'; this.rise = 0; } // the edge is out
+    }
     this.last = fx;
-    const onTop = this.contact === 'above' || this.contact === 'slipping';
-    // On top, the pad presses the sheet flat: every point from the finger outwards lies on the page and rides along.
+    const onTop = this.contact === 'above';
+    // `first`: the first point of the sheet beyond the finger. Everything before it is between spine and finger.
     const first = onTop ? Math.min(N, Math.max(1, Math.ceil((this.held - 1e-9) / seg))) : N + 1;
-    for (let i = 1; i <= N; i++) w[i] = i >= first ? 0 : 1;
+    for (let i = 1; i <= N; i++) w[i] = 1;
+    // The sheet sticks to the finger at one point of its length, wherever between two points of the chain that is.
+    const stick = (): void => {
+      const at = Math.min(this.held, width - 1e-6) / seg, i = Math.floor(at), t = at - i;
+      const dx = fx - ((1 - t) * x[i] + t * x[i + 1]), dz = fz - ((1 - t) * z[i] + t * z[i + 1]);
+      if (i === 0) { if (t > 0.05) { x[1] += dx / t; z[1] += dz / t; } return; }
+      const k = 1 / ((1 - t) * (1 - t) + t * t);
+      x[i] += dx * (1 - t) * k; z[i] += dz * (1 - t) * k; x[i + 1] += dx * t * k; z[i + 1] += dz * t * k;
+    };
 
     for (let i = 1; i <= N; i++) {
       px[i] = x[i]; pz[i] = z[i];
       if (w[i]) { vz[i] -= gravity * h; x[i] += vx[i] * h; z[i] += vz[i] * h; }
     }
-    if (onTop) for (let i = first; i <= N; i++) { x[i] = fx + (i * seg - this.held); z[i] = 0; }
+    if (onTop) stick();
 
     // A perfectly flat strip squeezed from its ends does not know which way to buckle; real paper is never that flat
     // and the page below is in the way, so it goes up. Give the squeezed part the faintest upward bow.
@@ -176,7 +190,7 @@ class RodModel implements PaperModel {
     bend.fill(0);
     for (let i = 1; i < N; i++) {
       const w0 = i === 1 ? 0 : w[i - 1], w1 = w[i], w2 = w[i + 1];
-      if (!w1) continue; // under the finger the sheet is held, not clamped: it is free to leave at any angle
+      if (!w0 && !w1 && !w2) continue;
       const ax = x[i] - x[i - 1], az = z[i] - z[i - 1], bx = x[i + 1] - x[i], bz = z[i + 1] - z[i];
       const aa = ax * ax + az * az, bb = bx * bx + bz * bz;
       if (aa < 1e-12 || bb < 1e-12) continue;
@@ -194,10 +208,12 @@ class RodModel implements PaperModel {
     // The sheet rests on the finger: nothing of it may lie below the straight line from the spine to the top of the
     // finger. The part beyond the finger is carried by the sheet's own stiffness. Close to the spine the support
     // leans in, so that a page pushed all the way to the spine passes the vertical and goes over.
-    const under = this.contact === 'below' || this.contact === 'edge';
+    const under = this.contact === 'slipping' || this.contact === 'below' || this.contact === 'edge';
     if (under) {
       this.rise += h;
-      const height = v.finger * Math.min(1, this.rise / SUPPORT_RISE);
+      const up = this.contact === 'edge' ? SUPPORT_RISE : v.rise / 1000;
+      if (this.contact === 'slipping' && this.rise >= up) this.contact = 'below'; // the finger is up under the sheet
+      const height = Math.max(v.finger, fz) * Math.min(1, this.rise / up);
       const reach = Math.min(1, Math.max(0, fx / width));
       const sx = fx - SPINE_ZONE * (1 - reach) * (1 - reach), len = Math.hypot(sx, height);
       if (len > 1e-6 && height > 0) {
@@ -224,12 +240,14 @@ class RodModel implements PaperModel {
 
     // Paper does not stretch. Outwards from the spine, then back, so that both ends are honoured.
     for (let pass = 0; pass < DISTANCE_PASSES; pass++) for (let k = 0; k < N; k++) {
+      if (onTop && k === 0) stick();
       const i = pass % 2 === 0 ? k : N - 1 - k, wa = i === 0 ? 0 : w[i], wb = w[i + 1];
       if (!wa && !wb) continue;
       const dx = x[i + 1] - x[i], dz = z[i + 1] - z[i], d = Math.hypot(dx, dz) || 1e-9, e = (d - seg) / d / (wa + wb);
       if (wa) { x[i] += dx * e * wa; z[i] += dz * e * wa; }
       if (wb) { x[i + 1] -= dx * e * wb; z[i + 1] -= dz * e * wb; }
     }
+    if (onTop) stick();
     // The page underneath, on both sides of the spine.
     for (let i = 1; i <= N; i++) if (w[i] && z[i] < 0) z[i] = 0;
     // With the far end free, one exact pass outwards from the spine leaves no stretch at all. (With the finger holding
@@ -295,10 +313,10 @@ class RodModel implements PaperModel {
         // (not right at the finger: there the sheet is creased over its tip on purpose)
         if (i < first - 2 && ax * bx + az * bz < tightCos * Math.sqrt((ax * ax + az * az) * (bx * bx + bz * bz))) tight = true;
       }
-      const bent = z[top] > 1 ? (Math.atan2(z[top], x[first] - x[top]) * 180) / Math.PI : 0;
+      const bent = z[top] - fz > 1 ? (Math.atan2(z[top] - fz, fx - x[top]) * 180) / Math.PI : 0;
       // A finger that has reached the spine has no hump left to bend: the sheet comes off there in any case.
       // Nor will paper bend tighter than it can: squeezed that far, it springs off the finger instead.
-      if (bent >= v.slip || tight || fx <= seg * 2) { this.contact = 'slipping'; this.running = Math.max(seg, width - this.held) / (v.rise / 1000); } // the finger lets go: see below
+      if (bent >= v.slip || tight || fx <= seg * 2) { this.contact = 'slipping'; this.rise = 0; } // the finger lets go: see below
     }
     // Internal damping: neighbouring points drag each other along, so a ripple dies while a sweep of the whole sheet does not.
     let lx = 0, lz = 0;
@@ -323,7 +341,8 @@ class RodModel implements PaperModel {
     }
     for (let c = 0; c < cols; c++) { pts[c * 2] = this.x[c]; pts[c * 2 + 1] = this.z[c]; }
     // The finger as drawn: its pad while it presses the sheet, its full height as soon as it is underneath.
-    this.section.finger = this.contact && this.holder >= 0 ? { x: this.fingerX, radius: this.contact === 'above' || this.contact === 'slipping' ? 12 : this.v.finger / 2, contact: this.contact } : null;
+    const onTop = this.contact === 'above', size = this.v.finger;
+    this.section.finger = this.contact && this.holder >= 0 ? { x: this.fingerX, z: onTop ? this.fingerZ : Math.max(size, this.fingerZ), radius: onTop ? 12 : size / 2, contact: this.contact } : null;
   }
 }
 
