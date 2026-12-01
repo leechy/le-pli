@@ -1,0 +1,27 @@
+{
+ "version": 1,
+ "id": "mx5593uv-5awlsx",
+ "recordingId": "mx5593dv-00umfy",
+ "createdAt": "2026-12-01T20:23:01.063Z",
+ "model": {
+  "name": "rod",
+  "values": {
+   "thickness": 0.3,
+   "weight": 0.3,
+   "slip": 80,
+   "slide": 25,
+   "lift": 65,
+   "edgeLift": 45,
+   "gutter": 0,
+   "rise": 160,
+   "finger": 56,
+   "air": 3,
+   "edge": 48,
+   "pauseMs": 0
+  }
+ },
+ "perspective": 0.4,
+ "outcome": "returned",
+ "natural": 4,
+ "note": "here's the arc"
+}

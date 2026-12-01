@@ -251,6 +251,77 @@ test('the paper behaves the same on a small sheet as on a large one', () => {
   expect(small.settled).toBe(big.settled);
 });
 
+test('taken anywhere in the edge zone, at once or after a pause, the sheet hangs under the finger: it does not stand in an arch', () => {
+  for (const from of [598, 590, 575]) for (const [pause, ms] of [[0, 1200], [400, 1500], [800, 2500]]) {
+    const n = Math.round(ms / 8), label = `from ${from}, pause ${pause} ms, ${ms} ms`;
+    // A real finger does not rest still: while it waits it trembles by a pixel or two.
+    const tremble = Array.from({ length: Math.floor(pause / 16) }, (_, i) => ({ t: (i + 1) * 16 - 1, id: 1, type: 'move' as const, x: from + [-1.5, 0.5, -1, 1][i % 4], y: 400 }));
+    const events = [{ t: 0, id: 1, type: 'down' as const, x: from, y: 400 }, ...tremble, ...Array.from({ length: n }, (_, i) => ({ t: pause + (i + 1) * 8, id: 1, type: 'move' as const, x: from + ((250 - from) * (i + 1)) / n, y: 400 })), { t: pause + ms + 300, id: 1, type: 'up' as const, x: 250, y: 400 }];
+    let arch = 0, lying = false, contact = '';
+    trace(events, {}, (t, m) => {
+      const f = m.section!.finger; if (!f) return; contact = f.contact;
+      if (t > pause + ms * 0.3) { arch = Math.max(arch, maxZ(m, 0, f.x - 60) - (f.z - f.radius)); if (heightAt(m, 60) < 15) lying = true; }
+    });
+    expect(contact, label).toBe('edge');
+    expect(arch, `${label}: sheet above the finger`).toBeLessThan(20);
+    expect(lying, `${label}: lies near the spine`).toBe(true);
+  }
+});
+
+test('a finger that brings the sheet to the spine and stays there does not twist it', () => {
+  for (const [from, to] of [[380, 15], [300, 25], [500, 60], [450, 35], [250, 10]]) {
+    const events = [{ t: 0, id: 1, type: 'down' as const, x: from, y: 400 }, ...Array.from({ length: 125 }, (_, i) => ({ t: (i + 1) * 8, id: 1, type: 'move' as const, x: from + ((to - from) * (i + 1)) / 125, y: 400 })), { t: 4000, id: 1, type: 'up' as const, x: to, y: 400 }];
+    let crossed = 0;
+    const t = trace(events, {}, (ms, m) => {
+      const p = m.section!.points;
+      if (ms > 1000 && ms < 3900) crossed += crossings(p);
+    });
+    expect(crossed, `${from} to ${to}: crossings while held`).toBe(0);
+    expect(t.crossings, `${from} to ${to}`).toBe(0); sound(t);
+    expect(t.settled, `${from} to ${to}: settles once the finger is off`).not.toBeNull();
+  }
+});
+
+test('held by its edge, even stiff heavy paper stays on the page near the spine: the binding holds it down', () => {
+  // The values and the gesture of a recording made on a phone (stand/data/recordings/mx55a893-jfdk5n): a short pull
+  // of the edge, a quarter of the page, and a pause.
+  const stiff = { thickness: 0.62, weight: 0.51, rise: 350, finger: 104, air: 6, edge: 100 };
+  for (const values of [stiff, PAPERS.card, PAPERS.book]) {
+    const events = [{ t: 0, id: 1, type: 'down' as const, x: 577, y: 400 }, ...Array.from({ length: 60 }, (_, i) => ({ t: (i + 1) * 8, id: 1, type: 'move' as const, x: 577 - (130 * (i + 1)) / 60, y: 400 })), { t: 1500, id: 1, type: 'up' as const, x: 447, y: 400 }];
+    let nearSpine = 0, arch = 0, contact = '';
+    const t = trace(events, values, (ms, m) => {
+      const f = m.section!.finger; if (!f) return; contact = f.contact;
+      if (ms > 700) { nearSpine = Math.max(nearSpine, heightAt(m, 80)); arch = Math.max(arch, maxZ(m, 0, f.x - 80) - (f.z - f.radius)); }
+    });
+    const label = `thickness ${values.thickness}`;
+    expect(contact, label).toBe('edge');
+    expect(nearSpine, `${label}: height of the sheet 80 from the spine`).toBeLessThan(25);
+    expect(arch, `${label}: sheet above the finger`).toBeLessThan(20);
+    sound(t); expect(t.settled, label).toBe('returned');
+  }
+});
+
+test('with the binding and the turn of the hand both switched off, stiff paper held by its edge lifts off the page as a whole', () => {
+  let nearSpine = 0;
+  trace([{ t: 0, id: 1, type: 'down', x: 577, y: 400 }, ...Array.from({ length: 60 }, (_, i) => ({ t: (i + 1) * 8, id: 1, type: 'move' as const, x: 577 - (130 * (i + 1)) / 60, y: 400 })), { t: 1500, id: 1, type: 'up', x: 447, y: 400 }],
+    { thickness: 0.62, weight: 0.51, binding: 0, grip: 0 }, (ms, m) => { if (m.section!.finger && ms > 700) nearSpine = Math.max(nearSpine, heightAt(m, 80)); });
+  expect(nearSpine).toBeGreaterThan(40);
+});
+
+test('the hand turns a held edge over as it goes: half way across, the edge looks back at the spine', () => {
+  for (const values of [PAPERS.book, PAPERS.card]) {
+    let early = 0, late = 0;
+    run('edge-flip', values, (_ms, m) => {
+      const f = m.section!.finger; if (!f) return;
+      const p = m.section!.points, n = p.length, turn = (Math.atan2(p[n - 1] - p[n - 3], p[n - 2] - p[n - 4]) * 180) / Math.PI;
+      if (Math.abs(f.x - 540) < 4) early = turn; if (Math.abs(f.x - 280) < 4) late = turn;
+    });
+    expect(early, `thickness ${values.thickness}: edge after 50 px`).toBeGreaterThan(20);  // tilted up already
+    expect(early).toBeLessThan(110);
+    expect(Math.abs(late), `thickness ${values.thickness}: edge half way`).toBeGreaterThan(140); // looking back
+  }
+});
+
 test('with no lift the finger stays on the page', () => {
   let highest = 0;
   run('push-slip-flip', { lift: 0 }, (_ms, m) => { const f = m.section!.finger; if (f?.contact === 'above') highest = Math.max(highest, f.z - f.radius); });

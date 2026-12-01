@@ -1,0 +1,27 @@
+{
+ "version": 1,
+ "id": "mx55ato6-qvrf2b",
+ "recordingId": "mx55atjc-st6f28",
+ "createdAt": "2026-12-01T20:24:21.174Z",
+ "model": {
+  "name": "rod",
+  "values": {
+   "thickness": 0.62,
+   "weight": 0.51,
+   "slip": 80,
+   "slide": 25,
+   "lift": 65,
+   "edgeLift": 45,
+   "gutter": 0,
+   "rise": 350,
+   "finger": 104,
+   "air": 6,
+   "edge": 100,
+   "pauseMs": 0
+  }
+ },
+ "perspective": 0.4,
+ "outcome": "returned",
+ "natural": 3,
+ "note": "Arc"
+}
