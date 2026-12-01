@@ -1,0 +1,222 @@
+{
+ "tap/newspaper": {
+  "steps": 22,
+  "settled": "returned",
+  "trail": "60950df9"
+ },
+ "tap/book": {
+  "steps": 22,
+  "settled": "returned",
+  "trail": "60950df9"
+ },
+ "tap/magazine": {
+  "steps": 22,
+  "settled": "returned",
+  "trail": "60950df9"
+ },
+ "tap/card": {
+  "steps": 22,
+  "settled": "returned",
+  "trail": "60950df9"
+ },
+ "away/newspaper": {
+  "steps": 55,
+  "settled": "returned",
+  "trail": "4de1ca4b"
+ },
+ "away/book": {
+  "steps": 55,
+  "settled": "returned",
+  "trail": "63385cf3"
+ },
+ "away/magazine": {
+  "steps": 55,
+  "settled": "returned",
+  "trail": "2632373d"
+ },
+ "away/card": {
+  "steps": 55,
+  "settled": "returned",
+  "trail": "5c4f678d"
+ },
+ "along/newspaper": {
+  "steps": 55,
+  "settled": "returned",
+  "trail": "6f4b31bc"
+ },
+ "along/book": {
+  "steps": 55,
+  "settled": "returned",
+  "trail": "6f4b31bc"
+ },
+ "along/magazine": {
+  "steps": 55,
+  "settled": "returned",
+  "trail": "6f4b31bc"
+ },
+ "along/card": {
+  "steps": 55,
+  "settled": "returned",
+  "trail": "6f4b31bc"
+ },
+ "push-return/newspaper": {
+  "steps": 128,
+  "settled": "returned",
+  "trail": "34c30416"
+ },
+ "push-return/book": {
+  "steps": 113,
+  "settled": "returned",
+  "trail": "ecc8112c"
+ },
+ "push-return/magazine": {
+  "steps": 113,
+  "settled": "returned",
+  "trail": "0b6e8be0"
+ },
+ "push-return/card": {
+  "steps": 96,
+  "settled": "returned",
+  "trail": "4c9bfe3d"
+ },
+ "push-slip-flip/newspaper": {
+  "steps": 291,
+  "settled": "flipped",
+  "trail": "4dda8651"
+ },
+ "push-slip-flip/book": {
+  "steps": 324,
+  "settled": "flipped",
+  "trail": "20e911c1"
+ },
+ "push-slip-flip/magazine": {
+  "steps": 293,
+  "settled": "flipped",
+  "trail": "b5a05058"
+ },
+ "push-slip-flip/card": {
+  "steps": 217,
+  "settled": "flipped",
+  "trail": "b60296f5"
+ },
+ "push-slip-back/newspaper": {
+  "steps": 277,
+  "settled": "returned",
+  "trail": "c3792cae"
+ },
+ "push-slip-back/book": {
+  "steps": 277,
+  "settled": "returned",
+  "trail": "09584ada"
+ },
+ "push-slip-back/magazine": {
+  "steps": 277,
+  "settled": "returned",
+  "trail": "8b065e34"
+ },
+ "push-slip-back/card": {
+  "steps": 277,
+  "settled": "returned",
+  "trail": "4925dc34"
+ },
+ "push-from-edge/newspaper": {
+  "steps": 287,
+  "settled": "flipped",
+  "trail": "64c62d6d"
+ },
+ "push-from-edge/book": {
+  "steps": 286,
+  "settled": "flipped",
+  "trail": "26496913"
+ },
+ "push-from-edge/magazine": {
+  "steps": 286,
+  "settled": "flipped",
+  "trail": "410c4baa"
+ },
+ "push-from-edge/card": {
+  "steps": 286,
+  "settled": "flipped",
+  "trail": "0fd20d35"
+ },
+ "push-hold-spine/newspaper": {
+  "steps": 427,
+  "settled": "flipped",
+  "trail": "413b7a8b"
+ },
+ "push-hold-spine/book": {
+  "steps": 427,
+  "settled": "flipped",
+  "trail": "abe713e6"
+ },
+ "push-hold-spine/magazine": {
+  "steps": 427,
+  "settled": "flipped",
+  "trail": "6090dd11"
+ },
+ "push-hold-spine/card": {
+  "steps": 427,
+  "settled": "flipped",
+  "trail": "b81623f7"
+ },
+ "edge-flip/newspaper": {
+  "steps": 241,
+  "settled": "flipped",
+  "trail": "526704d8"
+ },
+ "edge-flip/book": {
+  "steps": 312,
+  "settled": "flipped",
+  "trail": "09814715"
+ },
+ "edge-flip/magazine": {
+  "steps": 320,
+  "settled": "flipped",
+  "trail": "3d0f21e4"
+ },
+ "edge-flip/card": {
+  "steps": 252,
+  "settled": "flipped",
+  "trail": "63a9ee8f"
+ },
+ "edge-return/newspaper": {
+  "steps": 151,
+  "settled": "returned",
+  "trail": "3e9c40a0"
+ },
+ "edge-return/book": {
+  "steps": 147,
+  "settled": "returned",
+  "trail": "6b5ee184"
+ },
+ "edge-return/magazine": {
+  "steps": 140,
+  "settled": "returned",
+  "trail": "471570eb"
+ },
+ "edge-return/card": {
+  "steps": 143,
+  "settled": "returned",
+  "trail": "00b80576"
+ },
+ "teleport/newspaper": {
+  "steps": 125,
+  "settled": "flipped",
+  "trail": "2b6ec157"
+ },
+ "teleport/book": {
+  "steps": 120,
+  "settled": "flipped",
+  "trail": "fc960c17"
+ },
+ "teleport/magazine": {
+  "steps": 120,
+  "settled": "flipped",
+  "trail": "9c7bcb9a"
+ },
+ "teleport/card": {
+  "steps": 45,
+  "settled": "flipped",
+  "trail": "7dab21ed"
+ }
+}
