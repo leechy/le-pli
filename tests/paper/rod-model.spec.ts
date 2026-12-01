@@ -150,7 +150,7 @@ test('the finger rises as it travels toward the spine, and takes the sheet up wi
   const heights: number[] = [];
   run('push-slip-flip', { slip: 150 }, (ms, m) => {
     const f = m.section!.finger; if (!f || f.contact !== 'above') return;
-    for (const at of [8, 250, 500]) if (Math.abs(ms - at) < 5) { heights.push(f.z); expect(Math.abs(heightAt(m, f.x) - f.z), `sheet at the finger, ${at} ms`).toBeLessThan(4); }
+    for (const at of [8, 250, 500]) if (Math.abs(ms - at) < 5) { heights.push(f.z - f.radius); expect(Math.abs(heightAt(m, f.x) - (f.z - f.radius)), `sheet at the finger, ${at} ms`).toBeLessThan(4); }
   });
   expect(heights.length).toBe(3);
   expect(heights[0]).toBeLessThan(1);                 // it starts on the page
@@ -158,9 +158,37 @@ test('the finger rises as it travels toward the spine, and takes the sheet up wi
   expect(heights[2]).toBeGreaterThan(heights[1] * 3); // … then faster: a curve, not a ramp
 });
 
+test('there is one finger: the same size and the same path whether it is on the sheet or under it', () => {
+  // The same gesture with a sheet that never comes off the finger and with one that comes off early:
+  // the finger itself must be in the same place at the same moment.
+  const path = (values: Record<string, number>) => { const out = new Map<number, [number, number, number]>(); run('push-slip-flip', values, (ms, m) => { const f = m.section!.finger; if (f) out.set(Math.round(ms), [f.x, f.z, f.radius]); }); return out; };
+  const onTop = path({ slip: 150, slide: 0 }), under = path({ slip: 40 });
+  let compared = 0;
+  for (const [ms, [x, z, radius]] of onTop) { const other = under.get(ms); if (!other) continue; compared++; expect(other[0]).toBeCloseTo(x, 6); expect(other[1], `height at ${ms} ms`).toBeCloseTo(z, 6); expect(other[2]).toBe(radius); }
+  expect(compared).toBeGreaterThan(100);
+  expect([...under.values()][0][2]).toBe(defaults(models.rod()).finger / 2);
+});
+
+test('under the sheet, the finger carries it on its top', () => {
+  let checked = 0;
+  run('push-slip-back', { gutter: 1 }, (ms, m) => { const f = m.section!.finger; if (f?.contact === 'below' && ms > 1500 && ms < 1900) { checked++; expect(heightAt(m, f.x)).toBeGreaterThan(f.z + f.radius - 6); } });
+  expect(checked).toBeGreaterThan(10);
+});
+
+test('the gutter stop keeps the arch on its own side of the spine; switched off, the arch may hang over it', () => {
+  const leftmost = (gutter: number) => { let x = 0; run('push-slip-flip', { gutter }, (_ms, m) => { if (m.section!.finger?.contact !== 'above') return; const p = m.section!.points; for (let i = 0; i < p.length; i += 2) x = Math.min(x, p[i]); }); return x; };
+  expect(leftmost(1)).toBeGreaterThan(-1);
+  expect(leftmost(0)).toBeLessThan(-10);
+});
+
+test('going back with the gutter stop off lets the page lie down again too', () => {
+  const t = run('push-slip-back');
+  expect(t.settled).toBe('returned'); expect(isFlat(t.model, 1)).toBe(true); sound(t);
+});
+
 test('with no lift the finger stays on the page', () => {
   let highest = 0;
-  run('push-slip-flip', { lift: 0 }, (_ms, m) => { const f = m.section!.finger; if (f?.contact === 'above') highest = Math.max(highest, f.z); });
+  run('push-slip-flip', { lift: 0 }, (_ms, m) => { const f = m.section!.finger; if (f?.contact === 'above') highest = Math.max(highest, f.z - f.radius); });
   expect(highest).toBe(0);
 });
 
@@ -171,7 +199,7 @@ test('the sheet runs through the finger without a crease', () => {
     const f = m.section!.finger; if (f?.contact !== 'above' || ms < 100) return;
     const p = m.section!.points;
     for (let i = 2; i + 2 < p.length; i += 2) {
-      if (Math.hypot(p[i] - f.x, p[i + 1] - f.z) > 20) continue;
+      if (Math.hypot(p[i] - f.x, p[i + 1] - (f.z - f.radius)) > 20) continue;
       const ax = p[i] - p[i - 2], az = p[i + 1] - p[i - 1], bx = p[i + 2] - p[i], bz = p[i + 3] - p[i + 1];
       worst = Math.max(worst, Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)));
     }
@@ -208,7 +236,7 @@ test('the sheet never passes through itself and never curls into a loop', () => 
     const t = run(name, values);
     expect(t.crossings, `${name}/${paper} crossings`).toBe(0);
     expect(t.turnMin, `${name}/${paper} curls under`).toBeGreaterThan(-180);
-    expect(t.turnMax, `${name}/${paper} curls over`).toBeLessThan(270);
+    expect(t.turnMax, `${name}/${paper} curls over`).toBeLessThan(300); // with the gutter stop off the arch may hang over the spine
   }
 });
 
@@ -226,7 +254,7 @@ test('after that, pushing on to the spine turns the page', () => {
 });
 
 test('after that, going back lets the page lie down again', () => {
-  const t = run('push-slip-back');
+  const t = run('push-slip-back', { gutter: 1 });
   expect(t.contacts).toContain('below');
   expect(t.settled).toBe('returned');
   expect(isFlat(t.model, 1)).toBe(true);
@@ -253,7 +281,7 @@ test('invariants hold in every scenario and for every paper, and the sheet alway
 test('stiff card and limp newspaper behave differently under the same gesture', () => {
   // Card will not bend as far as newspaper: it springs off the finger sooner, while the finger is still farther out.
   const slipAt = (values: Record<string, number>) => { let x = -1; run('push-slip-flip', values, (_ms, m) => { const f = m.section!.finger; if (x < 0 && f && f.contact !== 'above') x = f.x; }); return x; };
-  expect(slipAt(PAPERS.card)).toBeGreaterThan(slipAt(PAPERS.newspaper) + 20);
+  expect(slipAt({ ...PAPERS.card, gutter: 1 })).toBeGreaterThan(slipAt({ ...PAPERS.newspaper, gutter: 1 }) + 20);
 });
 
 test('a finger outside the sheet does not break anything', () => {

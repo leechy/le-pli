@@ -12,11 +12,11 @@ export interface Section {
   /** x, z pairs from the spine to the free edge, in sheet units; x < 0 is left of the spine. */
   points: Float32Array;
   /**
-   * The finger, drawn as a circle of `radius` standing on the page at `x`, and how it touches the sheet:
+   * The finger, a circle of `radius` around (`x`, `z`), and how it touches the sheet:
    * `above` presses it down, `slipping` is letting it run out from underneath, `below` carries it from underneath,
    * `edge` carries it by its free edge.
    */
-  finger: { x: number; /** Height above the page of the point where finger and sheet meet. */ z: number; radius: number; contact: 'above' | 'slipping' | 'below' | 'edge' } | null;
+  finger: { x: number; /** Height of the finger's centre above the page. */ z: number; radius: number; contact: 'above' | 'slipping' | 'below' | 'edge' } | null;
 }
 
 /**

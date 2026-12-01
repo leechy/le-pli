@@ -24,9 +24,7 @@ export function drawSection(ctx: CanvasRenderingContext2D, section: Section, she
   if (f) {
     const colour = COLOURS[f.contact];
     ctx.fillStyle = colour + '33'; ctx.strokeStyle = colour; ctx.lineWidth = 1.5;
-    // On top of the sheet the finger stands on the point where they meet; underneath, it carries the sheet on its top.
-    const centre = f.contact === 'above' ? f.z + f.radius : f.z - f.radius;
-    ctx.beginPath(); ctx.arc(X(f.x), Y(centre), f.radius * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(X(f.x), Y(f.z), f.radius * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = colour; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(f.contact, Math.min(Math.max(X(f.x), box.x + 30), box.x + box.width - 30), oy + 16);
   }

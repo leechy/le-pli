@@ -40,10 +40,10 @@ type Contact = 'above' | 'slipping' | 'below' | 'edge';
 
 /** Parameter values for a few kinds of paper. */
 export const PAPERS: Record<'newspaper' | 'book' | 'magazine' | 'card', Record<string, number>> = {
-  newspaper: { thickness: 0.55, weight: 0.7, slip: 80, slide: 25, lift: 65, rise: 160, finger: 56, air: 4, edge: 24 },
-  book: { thickness: 1, weight: 1, slip: 80, slide: 25, lift: 65, rise: 160, finger: 56, air: 3, edge: 24 },
-  magazine: { thickness: 0.75, weight: 1.4, slip: 80, slide: 25, lift: 65, rise: 160, finger: 56, air: 3, edge: 24 },
-  card: { thickness: 1.8, weight: 2, slip: 80, slide: 25, lift: 65, rise: 160, finger: 56, air: 2, edge: 24 },
+  newspaper: { thickness: 0.55, weight: 0.7, slip: 80, slide: 25, lift: 65, gutter: 0, rise: 160, finger: 56, air: 4, edge: 24 },
+  book: { thickness: 1, weight: 1, slip: 80, slide: 25, lift: 65, gutter: 0, rise: 160, finger: 56, air: 3, edge: 24 },
+  magazine: { thickness: 0.75, weight: 1.4, slip: 80, slide: 25, lift: 65, gutter: 0, rise: 160, finger: 56, air: 3, edge: 24 },
+  card: { thickness: 1.8, weight: 2, slip: 80, slide: 25, lift: 65, gutter: 0, rise: 160, finger: 56, air: 2, edge: 24 },
 };
 
 class RodModel implements PaperModel {
@@ -54,6 +54,7 @@ class RodModel implements PaperModel {
     { key: 'slip', label: 'Slips off when the hump is over the finger by, °', min: 40, max: 150, step: 5, value: PAPERS.book.slip },
     { key: 'slide', label: 'Slides out from under the finger, % of its travel', min: 0, max: 60, step: 1, value: PAPERS.book.slide },
     { key: 'lift', label: 'Finger rises as it goes, % of page width over a full sweep', min: 0, max: 120, step: 5, value: PAPERS.book.lift },
+    { key: 'gutter', label: 'Gutter stop: the page cannot lean past upright on its own (1 on, 0 off)', min: 0, max: 1, step: 1, value: PAPERS.book.gutter },
     { key: 'rise', label: 'Finger comes up under the sheet in, ms', min: 40, max: 800, step: 10, value: PAPERS.book.rise },
     { key: 'finger', label: 'Finger height, px', min: 20, max: 120, step: 2, value: PAPERS.book.finger },
     { key: 'air', label: 'Air drag', min: 0.5, max: 10, step: 0.5, value: PAPERS.book.air },
@@ -213,7 +214,8 @@ class RodModel implements PaperModel {
       this.rise += h;
       const up = this.contact === 'edge' ? SUPPORT_RISE : v.rise / 1000;
       if (this.contact === 'slipping' && this.rise >= up) this.contact = 'below'; // the finger is up under the sheet
-      const height = Math.max(v.finger, fz) * Math.min(1, this.rise / up);
+      // The same finger on the same path: it was on the sheet, now the sheet is on it, a finger's height further up.
+      const height = fz + v.finger * Math.min(1, this.rise / up);
       const reach = Math.min(1, Math.max(0, fx / width));
       const sx = fx - SPINE_ZONE * (1 - reach) * (1 - reach), len = Math.hypot(sx, height);
       if (len > 1e-6 && height > 0) {
@@ -228,7 +230,7 @@ class RodModel implements PaperModel {
     // While the finger presses the sheet down, the hump cannot lean over the spine: the other half of the book is there.
     // So it has to go the other way — up, and over the finger.
     // A book does not open perfectly flat either: the page leaves the gutter leaning toward its own side.
-    if (onTop) for (let i = 1; i < first; i++) if (x[i] < z[i] * GUTTER_LEAN) x[i] = z[i] * GUTTER_LEAN;
+    if (onTop && v.gutter) for (let i = 1; i < first; i++) if (x[i] < z[i] * GUTTER_LEAN) x[i] = z[i] * GUTTER_LEAN;
     // Nor does a page go over on its own while the finger under it is still out on the page: however hard it springs
     // up, it stands against the gutter and comes back down. Only a finger at the spine takes it across.
     // A finger that comes to the spine under the page takes it across: the nearer, the further over it leans the page.
@@ -236,7 +238,7 @@ class RodModel implements PaperModel {
       const lean = Math.tan(((60 - 90 * (1 - Math.max(0, fx) / SPINE_ZONE)) * Math.PI) / 180); // 60° short of upright … 30° past it
       for (let i = 1; i <= N; i++) if (x[i] > z[i] * lean) x[i] = z[i] * lean;
     }
-    if (under && fx > SPINE_ZONE) for (let i = 1; i <= N; i++) if (x[i] < z[i] * GUTTER_LEAN && px[i] >= pz[i] * GUTTER_LEAN - 1) x[i] = z[i] * GUTTER_LEAN;
+    if (under && v.gutter && fx > SPINE_ZONE) for (let i = 1; i <= N; i++) if (x[i] < z[i] * GUTTER_LEAN && px[i] >= pz[i] * GUTTER_LEAN - 1) x[i] = z[i] * GUTTER_LEAN;
 
     // Paper does not stretch. Outwards from the spine, then back, so that both ends are honoured.
     for (let pass = 0; pass < DISTANCE_PASSES; pass++) for (let k = 0; k < N; k++) {
@@ -341,8 +343,9 @@ class RodModel implements PaperModel {
     }
     for (let c = 0; c < cols; c++) { pts[c * 2] = this.x[c]; pts[c * 2 + 1] = this.z[c]; }
     // The finger as drawn: its pad while it presses the sheet, its full height as soon as it is underneath.
-    const onTop = this.contact === 'above', size = this.v.finger;
-    this.section.finger = this.contact && this.holder >= 0 ? { x: this.fingerX, z: onTop ? this.fingerZ : Math.max(size, this.fingerZ), radius: onTop ? 12 : size / 2, contact: this.contact } : null;
+    // One finger, one size, one path: a circle standing on the height the finger has risen to.
+    const radius = this.v.finger / 2;
+    this.section.finger = this.contact && this.holder >= 0 ? { x: this.fingerX, z: this.fingerZ + radius, radius, contact: this.contact } : null;
   }
 }
 
