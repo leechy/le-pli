@@ -234,9 +234,9 @@ test('the rod model: paper presets, its own sliders and the side view', async ({
   await open(page, 'play');
   await expect(ui(page, 'side-view')).toBeHidden();
   await ui(page, 'model').selectOption('rod');
-  await expect(page.locator('[data-param=thickness]')).toHaveValue('1');
+  await expect(page.locator('[data-param=thickness]')).toHaveValue('0.3');
   await ui(page, 'presets').selectOption('paper: card');
-  await expect(page.locator('[data-param=thickness]')).toHaveValue('1.8');
+  await expect(page.locator('[data-param=thickness]')).toHaveValue('0.6');
   await expect(ui(page, 'preset-current')).toHaveText('paper: card');
   await ui(page, 'side').check();
   await expect(ui(page, 'side-view')).toBeVisible();
