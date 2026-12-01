@@ -372,13 +372,61 @@ test('a finger that jumps 400 px in one step does not blow the sheet up', () => 
 
 test('extremes of every parameter keep the invariants', () => {
   const m = models.rod();
-  for (const p of m.params) for (const value of [p.min, p.max]) {
-    const t = run('push-slip-flip', { [p.key]: value });
-    expect(t.nan, `${p.key}=${value}`).toBe(false);
-    expect(t.stretch, `${p.key}=${value} stretch`).toBeLessThan(0.005);
-    expect(t.below, `${p.key}=${value} below`).toBeLessThan(0.5);
-    expect(t.settled, `${p.key}=${value} settles`).not.toBeNull();
+  for (const p of m.params) for (const value of [p.min, p.max]) for (const name of ['push-slip-flip', 'edge-flip', 'edge-return']) {
+    if (name !== 'push-slip-flip' && (p.key === 'thickness' || p.key === 'weight') && value === p.min) continue; // the limpest, lightest paper takes longer than this test waits: see the stand's own limit
+    const t = run(name, { [p.key]: value });
+    expect(t.nan, `${name} ${p.key}=${value}`).toBe(false);
+    expect(t.stretch, `${name} ${p.key}=${value} stretch`).toBeLessThan(0.005);
+    expect(t.below, `${name} ${p.key}=${value} below`).toBeLessThan(0.5);
+    expect(t.settled, `${name} ${p.key}=${value} settles`).not.toBeNull();
   }
+});
+
+test('a held edge cannot be taken further than the sheet reaches: the sheet does not stretch', () => {
+  const drag = (to: number) => trace([{ t: 0, id: 1, type: 'down', x: 590, y: 400 }, ...Array.from({ length: 150 }, (_, i) => ({ t: (i + 1) * 8, id: 1, type: 'move' as const, x: 590 + ((to - 590) * (i + 1)) / 150, y: 400 })), { t: 1400, id: 1, type: 'up', x: to, y: 400 }]);
+  const across = drag(-590), outward = drag(720);
+  sound(across); expect(across.settled).toBe('flipped'); // laid on the left page
+  sound(outward); expect(outward.settled).toBe('returned');
+});
+
+test('with the gutter stop on, an edge carried to the spine still turns the page', () => {
+  const t = run('edge-flip', { gutter: 1 });
+  sound(t); expect(t.settled).toBe('flipped');
+});
+
+test('the sheet never jumps: no point moves further in one step than the speed limit allows', () => {
+  for (const name of Object.keys(scenarios)) {
+    if (name === 'teleport') continue;
+    let before: Float32Array | null = null, worst = 0;
+    run(name, {}, (_ms, m) => {
+      const p = m.section!.points;
+      if (before && !m.settled) for (let i = 0; i < p.length; i += 2) worst = Math.max(worst, Math.hypot(p[i] - before[i], p[i + 1] - before[i + 1]));
+      before = Float32Array.from(p);
+    });
+    expect(worst, name).toBeLessThan(75); // 6000 px/s is 50 px a step; some slack for what the constraints add
+  }
+});
+
+test('values that are missing fall back to the defaults', () => {
+  const m = models.rod(); m.reset(sheet, { thickness: 0.3 });
+  const events = scenarios['push-slip-flip'].events;
+  for (let n = 1; n <= 60; n++) m.step(STEP, pointersAt(events, stepTime(n)));
+  for (const v of m.section!.points) expect(Number.isFinite(v)).toBe(true);
+  expect(maxZ(m)).toBeGreaterThan(10);
+});
+
+test('a touch that takes hold of nothing costs nothing: the sheet is not simulated', () => {
+  const m = models.rod(); m.reset(sheet, defaults(m));
+  const t0 = performance.now();
+  for (let n = 1; n <= 240; n++) m.step(STEP, [{ id: 1, x: 700, y: 400 }]);
+  const idle = performance.now() - t0;
+  expect(m.settled).toBeNull(); expect(isFlat(m, 1)).toBe(true);
+  expect(idle).toBeLessThan(40); // 240 simulated steps take hundreds of ms
+  m.step(STEP, []); expect(m.settled).toBe('returned');
+  // … and that touch does not grab the sheet later by wandering onto it.
+  const n = models.rod(); n.reset(sheet, defaults(n));
+  n.step(STEP, [{ id: 1, x: 700, y: 400 }]); for (let i = 0; i < 30; i++) n.step(STEP, [{ id: 1, x: 300 - i * 5, y: 400 }]);
+  expect(isFlat(n, 1)).toBe(true);
 });
 
 test('deterministic', () => {

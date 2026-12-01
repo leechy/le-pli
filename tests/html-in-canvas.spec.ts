@@ -38,6 +38,22 @@ test('a snapshot that comes out empty is not trusted: the page is captured the o
   expect(diffRatio(fromDataUrl(r.png!), ref)).toBeLessThanOrEqual(foLimit(browserName));
 });
 
+test('a page with nothing across its middle is not mistaken for an empty snapshot', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'HTML-in-Canvas is Chromium only');
+  await openHarness(page);
+  const r = await page.evaluate(() => window.harness.capture({ mode: 'canvas-child', sparse: true }));
+  expect(r.backend).toBe('html-in-canvas');
+});
+
+test('a page whose snapshot goes empty while another page is being captured is still captured again', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'HTML-in-Canvas is Chromium only');
+  await openHarness(page);
+  await page.evaluate(() => window.harness.capture({ mode: 'canvas-child', plainFirst: true, plainGoesBlank: true }));
+  await page.waitForTimeout(800);
+  const plain = await page.evaluate(() => ({ backend: window.harness.plain!.backend, hasTexture: !!window.harness.plain!.texture }));
+  expect(plain).toEqual({ backend: 'foreign-object', hasTexture: true });
+});
+
 test('the fallback can be asked for, even for a page inside the canvas', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'HTML-in-Canvas is Chromium only');
   await openHarness(page);

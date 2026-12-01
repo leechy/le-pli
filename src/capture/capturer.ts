@@ -89,24 +89,31 @@ export function createCapturer(options: CapturerOptions): Capturer {
 
   /**
    * True when a texture the browser has just painted a page into holds nothing at all. HTML-in-Canvas is young: some
-   * browsers (seen on Android phones) report success and paint nothing. One row across the middle is enough to tell,
-   * and cheap enough to read after every paint.
+   * browsers (seen on Android phones) report success and paint nothing. One row across the middle answers for nearly
+   * every page and is cheap enough to read after every paint; only when that row is empty is the whole texture read,
+   * so that a page which simply has nothing across its middle is not taken for an empty one.
    */
-  let probe: WebGLFramebuffer | null = null, row = new Uint8Array(0);
+  let probe: WebGLFramebuffer | null = null, pixels = new Uint8Array(0);
   function cameOutEmpty(page: Page): boolean {
-    const { width, height } = page.size, before = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    const { width, height } = page.size;
+    // Reading pixels goes through the read framebuffer and, if one is bound, a pixel pack buffer: both are the host's.
+    const read = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    const pack = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null;
     probe ??= gl.createFramebuffer();
-    if (row.length < width * 4) row = new Uint8Array(width * 4);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, probe);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, page.texture, 0);
-    let empty = false;
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
-      gl.readPixels(0, height >> 1, width, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
-      empty = true;
-      for (let i = 3; i < width * 4; i += 4) if (row[i]) { empty = false; break; }
-    }
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, before);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, probe);
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, page.texture, 0);
+    const blank = (y: number, rows: number): boolean => {
+      const size = width * rows * 4;
+      if (pixels.length < size) pixels = new Uint8Array(size);
+      gl.readPixels(0, y, width, rows, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      for (let i = 3; i < size; i += 4) if (pixels[i]) return false;
+      return true;
+    };
+    const empty = gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE && blank(height >> 1, 1) && blank(0, height);
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
     return empty;
   }
 
@@ -139,8 +146,10 @@ export function createCapturer(options: CapturerOptions): Capturer {
     page.size = { width: image.width, height: image.height };
   }
 
-  /** Scale from CSS to texture pixels, reduced when the texture would exceed the GPU limit. */
   let warnedEmpty = false;
+  /** Pages that are inside capture() right now, waiting for a paint pass. */
+  const capturing = new Set<Page>();
+  /** Scale from CSS to texture pixels, reduced when the texture would exceed the GPU limit. */
   function textureScale(css: Size): number {
     const limit = textureLimit(), ratio = pixelRatio();
     const longest = Math.max(css.width, css.height) * ratio;
@@ -196,8 +205,8 @@ export function createCapturer(options: CapturerOptions): Capturer {
       }
     });
     const resolve = waiting; waiting = [];
-    // A demoted page that nobody is waiting on must be recaptured by the fallback; one inside capture() continues there itself.
-    for (const page of demoted) { watch(page); if (!resolve.length) void page.refresh(); }
+    // A demoted page must be recaptured by the fallback; one that is inside capture() itself continues there on its own.
+    for (const page of demoted) { watch(page); if (!capturing.has(page)) void page.refresh(); }
     for (const done of resolve) done();
     for (const page of updated) page.onupdate?.();
     capturer.onaftercapture?.();
@@ -222,7 +231,8 @@ export function createCapturer(options: CapturerOptions): Capturer {
         // Nothing is painted for a canvas or page outside the document: resolve without a texture rather than hang.
         if (!canvas.isConnected || !page.el.isConnected) return;
         await page.el.ownerDocument.fonts.ready;
-        await new Promise<void>(done => { waiting.push(done); (canvas as HicCanvas).requestPaint(); });
+        capturing.add(page);
+        try { await new Promise<void>(done => { waiting.push(done); (canvas as HicCanvas).requestPaint(); }); } finally { capturing.delete(page); }
         if (page.backend === 'html-in-canvas' || page.released) return;
         // The paint pass moved this page to the fallback (too large): finish the capture there.
       }

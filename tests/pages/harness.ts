@@ -37,6 +37,10 @@ export interface CaptureOptions {
   outerLayout?: boolean;
   /** Pretend the browser's HTML-in-Canvas snapshot comes out empty, as it does on some phones for a page that is not fully on screen. */
   blankSnapshots?: boolean;
+  /** With `plainFirst`: the plain page's snapshots come out empty from its second one on. */
+  plainGoesBlank?: boolean;
+  /** The page has no background and nothing across its middle: only a block at the top. */
+  sparse?: boolean;
   /** Ask the capturer for the fallback even where HTML-in-Canvas would do. */
   forceFallback?: boolean;
   /** Slot mode only: do not attach the book (and its canvas) to the document. */
@@ -56,6 +60,7 @@ let live = new Set<WebGLTexture>();
 const harness = {
   capturer: null as Capturer | null,
   page: null as PageCapture | null,
+  plain: null as PageCapture | null,
   el: null as HTMLElement | null,
   gl: null as WebGL2RenderingContext | null,
   updates: 0,
@@ -100,6 +105,7 @@ const harness = {
     canvas.width = SHEET.width * devicePixelRatio; canvas.height = SHEET.height * devicePixelRatio;
     if (opts.elSize) { el.style.width = opts.elSize.width + 'px'; el.style.height = opts.elSize.height + 'px'; }
     if (opts.hidden) el.style.display = 'none';
+    if (opts.sparse) { el.style.background = 'transparent'; el.innerHTML = '<div style="height:120px;background:#246"></div>'; }
     // Let the scene's images finish loading first, so that their load events are not counted as updates.
     await Promise.all([...el.querySelectorAll('img')].map(i => i.complete ? undefined : new Promise(r => { i.onload = i.onerror = r; })));
     await new Promise(r => setTimeout(r, 50));
@@ -118,7 +124,15 @@ const harness = {
     if (opts.plainFirst) {
       const plain = document.createElement('div'); plain.textContent = 'A page set in a system font.';
       plain.style.cssText = 'width:600px;height:800px;font:16px sans-serif;background:#fff'; pageHost.prepend(plain);
-      await capturer.add(plain, { index: 1, sheet: SHEET }).ready;
+      harness.plain = capturer.add(plain, { index: 1, sheet: SHEET });
+      await harness.plain.ready;
+      if (opts.plainGoesBlank && 'texElementSubImage2D' in gl) {
+        const real = (gl as unknown as { texElementSubImage2D: (...a: unknown[]) => void }).texElementSubImage2D.bind(gl);
+        (gl as unknown as { texElementSubImage2D: (...a: unknown[]) => void }).texElementSubImage2D = (...a) => {
+          if (a[4] !== plain) return real(...a);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 600 * devicePixelRatio, 800 * devicePixelRatio, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); // nothing painted
+        };
+      }
     }
     if (opts.lateFont) {
       const style = document.createElement('style');
