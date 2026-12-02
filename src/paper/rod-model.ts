@@ -17,6 +17,7 @@
 //   edge  — a touch that begins at the free edge takes hold of the edge itself. The edge goes wherever the finger goes,
 //           up the same path; the sheet between spine and finger hangs, sags and curls over as paper does.
 import type { Size } from '../capture/types';
+import { buildFan, createFan, fanPoint } from './cone';
 import { flatGrid, type PaperModel, type ParamSpec, type Pointer, type Section, type Settled } from './model';
 
 const WIDTH = 600;          // the model's own page width: every length below is in these units, whatever the real sheet's size
@@ -39,16 +40,19 @@ const EDGE_TURN = 0.5;       // of the page width: how far the finger has come w
 const EDGE_DROP = 0.3;       // of that height: how much lower it is again by the time it reaches the spine
 const TIP = 4000;            // px/s² at the free edge of an upright page: the binding never lets a page balance on its spine
 const SWEEP_RATE = 5;        // rad/s: how fast a page sent across the spine is swept round it
+const DIRECTION = 12;        // how far the finger has to go before its direction means anything
+const TILT_TIME = 0.1;       // s: how quickly the fold's tilt follows the finger's direction
+const APEX_ROOM = 40;        // how far beyond the page's top or bottom edge the cone's apex stays, at the least
 const SPINE_ZONE = 90;      // px: near the spine the support leans in, so that a page pushed to the spine goes over
 
 type Contact = 'above' | 'slipping' | 'below' | 'edge';
 
 /** Parameter values for a few kinds of paper. */
 export const PAPERS: Record<'newspaper' | 'book' | 'magazine' | 'card', Record<string, number>> = {
-  newspaper: { thickness: 0.22, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, rise: 160, finger: 56, air: 3, edge: 48 },
-  book: { thickness: 0.3, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, rise: 160, finger: 56, air: 3, edge: 48 },
-  magazine: { thickness: 0.26, weight: 0.4, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, rise: 160, finger: 56, air: 3, edge: 48 },
-  card: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, rise: 160, finger: 56, air: 2, edge: 48 },
+  newspaper: { thickness: 0.22, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, rise: 160, finger: 56, air: 3, edge: 48 },
+  book: { thickness: 0.3, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, rise: 160, finger: 56, air: 3, edge: 48 },
+  magazine: { thickness: 0.26, weight: 0.4, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, rise: 160, finger: 56, air: 3, edge: 48 },
+  card: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, rise: 160, finger: 56, air: 2, edge: 48 },
 };
 
 class RodModel implements PaperModel {
@@ -62,6 +66,8 @@ class RodModel implements PaperModel {
     { key: 'edgeLift', label: 'Holding the edge: the finger rises to, % of page width', min: 0, max: 90, step: 5, value: PAPERS.book.edgeLift },
     { key: 'binding', label: 'Holding the edge: the binding keeps the page flat at the spine (0 off)', min: 0, max: 3, step: 0.1, value: PAPERS.book.binding },
     { key: 'grip', label: 'Holding the edge: the hand turns the edge over as it goes (0 off)', min: 0, max: 3, step: 0.1, value: PAPERS.book.grip },
+    { key: 'follow', label: 'The fold tilts with the direction of the finger (0 off)', min: 0, max: 2, step: 0.1, value: PAPERS.book.follow },
+    { key: 'cone', label: 'Cone by hand: + apex below the page, - above (0 none)', min: -4, max: 4, step: 0.1, value: PAPERS.book.cone },
     { key: 'gutter', label: 'Gutter stop: under a finger the page cannot lean past upright (1 on, 0 off)', min: 0, max: 1, step: 1, value: PAPERS.book.gutter },
     { key: 'rise', label: 'Finger comes up under the sheet in, ms', min: 40, max: 800, step: 10, value: PAPERS.book.rise },
     { key: 'finger', label: 'Finger height (in page units: the page is 600 wide)', min: 20, max: 120, step: 2, value: PAPERS.book.finger },
@@ -95,6 +101,11 @@ class RodModel implements PaperModel {
   private grab = 0;         // the farthest from the spine the finger has been: its rise is counted from there
   private fingerZ = 0;      // how high the finger is now
   private quiet = 0;
+  // The cone (see cone.ts). Where the sheet was taken; the curvature the finger's direction asks for, smoothed; the
+  // curvature in force (1 / (apex − base line), negative: apex above; 0: no cone); and the fan itself.
+  private takenX = 0; private takenY = 0; private tilt = 0; private curvature = 0;
+  private readonly fan = createFan(N);
+  private readonly spot = new Float64Array(3);
   private over = false;     // let go of at the spine, from underneath: the page is on its way across
   private swept = 0;        // rad: how far round the spine the hand's follow-through has come
   private ignored = -1;     // a pointer that has hold of nothing: the sheet stays at rest while it is down
@@ -106,6 +117,7 @@ class RodModel implements PaperModel {
     // A value that is not given is the default: a missing one would turn the whole sheet into NaN.
     this.v = { ...Object.fromEntries(this.params.map(p => [p.key, p.value])), ...values }; this.seg = WIDTH / N;
     this.moving = false; this.holder = -1; this.contact = null; this.settled = null; this.quiet = 0; this.ignored = -1; this.side = 1;
+    this.takenX = WIDTH / 2; this.takenY = sheet.height / this.k / 2; this.tilt = 0; this.curvature = 0;
     this.lay(1);
   }
 
@@ -118,7 +130,7 @@ class RodModel implements PaperModel {
 
   step(dt: number, touches: readonly Pointer[]): void {
     const { width } = this.sheet, k = this.k;
-    const pointers = k === 1 ? touches : touches.map(t => ({ id: t.id, x: t.x / k, y: t.y }));
+    const pointers = k === 1 ? touches : touches.map(t => ({ id: t.id, x: t.x / k, y: t.y / k }));
     if (!this.moving) {
       if (pointers.length === 0) { this.ignored = -1; this.settled ??= this.side < 0 ? 'flipped' : 'returned'; return; } // a sheet at rest stays as it settled
       const p = pointers[0];
@@ -128,13 +140,22 @@ class RodModel implements PaperModel {
       if (p.x <= this.seg * 2 || p.x > width) { this.ignored = p.id; this.settled = null; return; }
       this.lay(1); this.side = 1; this.settled = null; this.moving = true; this.quiet = 0; this.over = false;
       this.holder = p.id; this.fingerX = this.fingerWas = this.last = this.grab = p.x; this.rise = 0; this.fingerZ = 0;
+      this.takenX = p.x; this.takenY = p.y; this.tilt = 0;
       // (A touch beside the sheet, or right at the spine where there is no page to push, was turned away above.)
       // The edge zone is the one length that is the finger's, not the page's: it is in real pixels.
       if (p.x >= width - this.v.edge / k) { this.contact = 'edge'; this.held = p.x; }
       else { this.contact = 'above'; this.held = p.x; }
     }
     const finger = this.holder >= 0 ? pointers.find(q => q.id === this.holder) : undefined;
-    if (finger) { this.fingerWas = this.fingerX; this.fingerX = finger.x; }
+    if (finger) {
+      this.fingerWas = this.fingerX; this.fingerX = finger.x; // only the way toward the spine pushes the page …
+      // … the way up or down tilts the fold. The sheet turns about the cone's apex, so the ruling under the finger
+      // is square to the way the finger goes: that says where on the spine line the apex is. It follows the
+      // finger's direction smoothly, so that an unsteady hand makes the fold wander, not jerk.
+      const dx = finger.x - this.takenX, dy = finger.y - this.takenY;
+      const wanted = dx < 0 && dx * dx + dy * dy > DIRECTION * DIRECTION ? (this.v.follow * dy) / (this.takenX * Math.min(dx, -1)) : 0;
+      this.tilt += (wanted - this.tilt) * (1 - Math.exp(-dt / TILT_TIME));
+    }
     else if (this.holder >= 0) {
       // Let go: from here the sheet moves on its own. A finger that had brought it to the spine from underneath has
       // sent it across.
@@ -142,6 +163,12 @@ class RodModel implements PaperModel {
       this.holder = -1; this.contact = null;
     }
 
+    {
+      // The apex stays outside the page, a little beyond its top or its bottom edge. (Let go of, the sheet keeps the
+      // cone it had until it lies still.)
+      const high = this.real.height / k;
+      this.curvature = Math.max(-1 / (this.takenY + APEX_ROOM), Math.min(1 / (high - this.takenY + APEX_ROOM), this.v.cone / 1000 + this.tilt));
+    }
     const h = dt / SUBSTEPS;
     for (let s = 1; s <= SUBSTEPS; s++) {
       // The finger travels through the step, it does not jump at its start.
@@ -411,9 +438,20 @@ class RodModel implements PaperModel {
       flatGrid(positions, cols, ROWS, this.real);
       if (flat < 0) for (let i = 0; i < positions.length; i += 3) positions[i] = positions[i] === 0 ? 0 : -positions[i];
     } else {
-      for (let r = 0; r < ROWS; r++) for (let c = 0; c < cols; c++) {
+      if (this.curvature === 0) for (let r = 0; r < ROWS; r++) for (let c = 0; c < cols; c++) {
         const i = (r * cols + c) * 3;
         positions[i] = this.x[c] * k; positions[i + 1] = (r * this.real.height) / (ROWS - 1); positions[i + 2] = this.z[c] * k;
+      } else {
+        // The chain is the sheet's section along the line where it was taken; the sheet is the cone through it.
+        const { fan, spot, seg } = this, high = this.real.height / k;
+        buildFan(fan, this.x, this.z, seg, this.curvature, this.takenY);
+        for (let r = 0; r < ROWS; r++) for (let c = 0; c < cols; c++) {
+          const i = (r * cols + c) * 3;
+          fanPoint(fan, seg, c * seg, (r * high) / (ROWS - 1), spot, 0);
+          // The fan is made of the chain's angles, not of its points: far from the base line a wedge that lies on the
+          // page in the chain may come out tilted down. Paper does not go through the page: it lies on it.
+          positions[i] = spot[0] * k; positions[i + 1] = spot[1] * k; positions[i + 2] = spot[2] < 0 ? 0 : spot[2] * k;
+        }
       }
     }
     for (let c = 0; c < cols; c++) { pts[c * 2] = this.x[c] * k; pts[c * 2 + 1] = this.z[c] * k; }
