@@ -59,10 +59,10 @@ type Contact = 'above' | 'slipping' | 'below' | 'edge';
 
 /** Parameter values for a few kinds of paper. */
 export const PAPERS: Record<'newspaper' | 'book' | 'magazine' | 'card', Record<string, number>> = {
-  newspaper: { thickness: 0.22, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 27, rise: 160, finger: 56, air: 3, edge: 48 },
-  book: { thickness: 0.3, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 27, rise: 160, finger: 56, air: 3, edge: 48 },
-  magazine: { thickness: 0.26, weight: 0.4, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 27, rise: 160, finger: 56, air: 3, edge: 48 },
-  card: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 27, rise: 160, finger: 56, air: 2, edge: 48 },
+  newspaper: { thickness: 0.22, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, rise: 160, finger: 56, air: 3, edge: 48 },
+  book: { thickness: 0.3, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, rise: 160, finger: 56, air: 3, edge: 48 },
+  magazine: { thickness: 0.26, weight: 0.4, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, rise: 160, finger: 56, air: 3, edge: 48 },
+  card: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, rise: 160, finger: 56, air: 2, edge: 48 },
 };
 
 class RodModel implements PaperModel {

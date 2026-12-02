@@ -190,7 +190,7 @@ test('a hand that drags down, not quite straight, does not raise a cone', () => 
 
 test('a pulled corner taken on to the spine goes over without thrashing', () => {
   let before: Float32Array | null = null, worst = 0;
-  const t = play(strokes([[590, 20, 0], [20, 500, 1000], [20, 500, 500]]), {}, (_ms, m) => {
+  const t = play(strokes([[590, 20, 0], [20, 500, 1000], [20, 500, 500]]), PULL, (_ms, m) => {
     const p = m.section!.points; // the chain itself: the fan only magnifies it
     if (before && !m.settled) for (let i = 0; i < p.length; i += 2) worst = Math.max(worst, Math.hypot(p[i] - before[i], p[i + 1] - before[i + 1]));
     before = Float32Array.from(p);
@@ -229,11 +229,13 @@ test('a touch that was already down does not take the sheet when a waiting one l
   const events: TimedEvent[] = [{ t: 0, id: 1, type: 'down', x: 590, y: 400 }, { t: 100, id: 2, type: 'down', x: 300, y: 400 }, { t: 300, id: 1, type: 'up', x: 590, y: 400 },
     ...Array.from({ length: 40 }, (_, i) => ({ t: 310 + i * 10, id: 2, type: 'move' as const, x: 300 - i * 4, y: 400 })), { t: 800, id: 2, type: 'up', x: 140, y: 400 }];
   let flat = true;
-  const t = play(events, {}, (_ms, m) => { if (!isFlat(m, 1)) flat = false; });
+  const t = play(events, PULL, (_ms, m) => { if (!isFlat(m, 1)) flat = false; });
   expect(flat).toBe(true); expect(t.contacts).toEqual([]); expect(t.settled).toBe('returned');
 });
 
 // ---- the edge: held or pulled ----
+// By default the edge is always held (peel 90: the customer preferred it); the pull is switched on by a lower angle.
+const PULL = { peel: 27 };
 
 /** One straight stroke from a point, at an angle to the horizontal (degrees, positive: downward), toward the spine. */
 function stroke(from: [number, number], degrees: number, length: number, ms: number, hold = 300): TimedEvent[] {
@@ -242,25 +244,29 @@ function stroke(from: [number, number], degrees: number, length: number, ms: num
 }
 
 test('taken by the edge and pulled diagonally, the sheet slips off and the finger ends up under it', () => {
-  expect(run('corner-pull').contacts).toEqual(['above', 'slipping', 'below']);
-  expect(play(stroke([585, 400], 40, 330, 1200, 600)).contacts).toEqual(['above', 'slipping', 'below']);
-  expect(play(stroke([585, 760], -40, 330, 1200, 600)).contacts).toEqual(['above', 'slipping', 'below']); // upward as well
+  expect(run('corner-pull', PULL).contacts).toEqual(['above', 'slipping', 'below']);
+  expect(play(stroke([585, 400], 40, 330, 1200, 600), PULL).contacts).toEqual(['above', 'slipping', 'below']);
+  expect(play(stroke([585, 760], -40, 330, 1200, 600), PULL).contacts).toEqual(['above', 'slipping', 'below']); // upward as well
 });
 
 test('taken by the edge and pulled toward the spine, it is held', () => {
-  expect(run('edge-flip').contacts).toEqual(['edge']);
-  expect(play(stroke([585, 400], 10, 290, 1000)).contacts).toEqual(['edge']);
-  expect(play(stroke([585, 400], -20, 290, 1000)).contacts).toEqual(['edge']);
+  expect(run('edge-flip', PULL).contacts).toEqual(['edge']);
+  expect(play(stroke([585, 400], 10, 290, 1000), PULL).contacts).toEqual(['edge']);
+  expect(play(stroke([585, 400], -20, 290, 1000), PULL).contacts).toEqual(['edge']);
 });
 
-test('with peel at 90 the edge is always held', () => {
-  expect(run('corner-pull', { peel: 90 }).contacts).toEqual(['edge']);
-  expect(play(stroke([585, 400], 70, 300, 1000), { peel: 90 }).contacts).toEqual(['edge']);
+test('by default (peel 90) the edge is always held, at once', () => {
+  expect(defaults(models.rod()).peel).toBe(90);
+  expect(run('corner-pull').contacts).toEqual(['edge']);
+  expect(play(stroke([585, 400], 70, 300, 1000)).contacts).toEqual(['edge']);
+  // … without waiting for a direction: the very first step has the edge.
+  const m = models.rod(); m.reset({ width: 600, height: 800 }, defaults(m)); m.step(STEP, [{ id: 1, x: 585, y: 400 }]);
+  expect(m.section!.finger?.contact).toBe('edge');
 });
 
 test('until the finger has gone 12 units the sheet is exactly flat and nothing holds it', () => {
   let checked = 0;
-  play(stroke([585, 400], 40, 330, 1200), {}, (ms, m) => {
+  play(stroke([585, 400], 40, 330, 1200), PULL, (ms, m) => {
     const gone = (330 * Math.min(ms, 1200)) / 1200;
     if (gone < 11) { checked++; expect(isFlat(m, 1), `${Math.round(ms)} ms`).toBe(true); expect(m.section!.finger).toBeNull(); expect(m.settled).toBeNull(); }
   });
@@ -270,17 +276,17 @@ test('until the finger has gone 12 units the sheet is exactly flat and nothing h
 test('the decision is made once', () => {
   // Diagonally for 60 units, then straight toward the spine: it was a pull, and stays one.
   const first = stroke([585, 400], 40, 60, 300, 0).slice(0, -1), then = stroke([first[first.length - 1].x, first[first.length - 1].y], 0, 250, 900).slice(1).map(e => ({ ...e, t: e.t + 300 }));
-  const contacts = play([...first, ...then]).contacts;
+  const contacts = play([...first, ...then], PULL).contacts;
   expect(contacts[0]).toBe('above'); expect(contacts).not.toContain('edge');
   // Straight for 60, then diagonally: it was a hold, and stays one.
   const a = stroke([585, 400], 0, 60, 300, 0).slice(0, -1), b = stroke([a[a.length - 1].x, a[a.length - 1].y], 50, 250, 900).slice(1).map(e => ({ ...e, t: e.t + 300 }));
-  expect(play([...a, ...b]).contacts).toEqual(['edge']);
+  expect(play([...a, ...b], PULL).contacts).toEqual(['edge']);
 });
 
 test('a touch at the edge that goes nowhere lifts nothing', () => {
   const events: TimedEvent[] = [{ t: 0, id: 1, type: 'down', x: 585, y: 400 }, ...Array.from({ length: 40 }, (_, i) => ({ t: (i + 1) * 10, id: 1, type: 'move' as const, x: 585 + [-3, 1, -2, 2][i % 4], y: 400 + [2, -3, 1, -1][i % 4] })), { t: 410, id: 1, type: 'up', x: 585, y: 400 }];
   let flat = true;
-  const t = play(events, {}, (_ms, m) => { if (!isFlat(m, 1)) flat = false; });
+  const t = play(events, PULL, (_ms, m) => { if (!isFlat(m, 1)) flat = false; });
   expect(flat).toBe(true);
   expect(t.settled).toBe('returned');
   expect(t.contacts).toEqual([]);
@@ -289,7 +295,7 @@ test('a touch at the edge that goes nowhere lifts nothing', () => {
 test('the sheet does not jump when the decision is made', () => {
   for (const events of [scenarios['corner-pull'].events, scenarios['edge-flip'].events, stroke([560, 400], 30, 300, 400)]) {
     let before: Float32Array | null = null, worst = 0;
-    play(events, {}, (_ms, m) => { const p = m.mesh.positions; if (before && !m.settled) for (let i = 0; i < p.length; i += 3) worst = Math.max(worst, Math.hypot(p[i] - before[i], p[i + 1] - before[i + 1], p[i + 2] - before[i + 2])); before = Float32Array.from(p); });
+    play(events, PULL, (_ms, m) => { const p = m.mesh.positions; if (before && !m.settled) for (let i = 0; i < p.length; i += 3) worst = Math.max(worst, Math.hypot(p[i] - before[i], p[i + 1] - before[i + 1], p[i + 2] - before[i + 2])); before = Float32Array.from(p); });
     expect(worst).toBeLessThan(75);
   }
 });
