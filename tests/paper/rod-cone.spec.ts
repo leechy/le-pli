@@ -101,16 +101,21 @@ test('nothing is under the page, and the mesh is never longer than the sheet nor
 });
 
 test('a trembling finger tilts the fold smoothly: nothing jumps', () => {
-  const events = scenarios['push-slip-flip'].events.map((e, i) => ({ ...e, y: e.y + [-2, 1, -1, 2][i % 4] }));
-  let before: Float32Array | null = null, worst = 0, tilted = 0;
-  play(events, {}, (_ms, m) => {
-    const p = m.mesh.positions;
-    if (before && !m.settled) for (let i = 0; i < p.length; i += 3) worst = Math.max(worst, Math.hypot(p[i] - before[i], p[i + 1] - before[i + 1], p[i + 2] - before[i + 2]));
-    tilted = Math.max(tilted, Math.abs(vertex(m, COLS - 1, 0)[2] - vertex(m, COLS - 1, ROWS - 1)[2]));
-    before = Float32Array.from(p);
-  });
-  expect(worst).toBeLessThan(75);
-  expect(tilted).toBeGreaterThan(0); // the tremble does reach the fold …
+  const worst = (amount: number): { moved: number; tilted: number } => {
+    const events = scenarios['push-slip-flip'].events.map((e, i) => ({ ...e, y: e.y + amount * [-2, 1, -1, 2][i % 4] }));
+    let before: Float32Array | null = null, moved = 0, tilted = 0;
+    play(events, {}, (_ms, m) => {
+      const p = m.mesh.positions;
+      if (before && !m.settled) for (let i = 0; i < p.length; i += 3) moved = Math.max(moved, Math.hypot(p[i] - before[i], p[i + 1] - before[i + 1], p[i + 2] - before[i + 2]));
+      tilted = Math.max(tilted, Math.abs(vertex(m, COLS - 1, 0)[2] - vertex(m, COLS - 1, ROWS - 1)[2]));
+      before = Float32Array.from(p);
+    });
+    return { moved, tilted };
+  };
+  const steady = worst(0), shaky = worst(1);
+  expect(steady.tilted).toBe(0);
+  expect(shaky.tilted).toBeGreaterThan(0);                 // the tremble does reach the fold …
+  expect(shaky.moved).toBeLessThan(steady.moved + 5);      // … and adds next to nothing to how fast the sheet moves
 });
 
 test('the same on a small sheet', () => {
@@ -136,6 +141,96 @@ test('a recording from before the cone still plays', () => {
 
 test('the sheet settles exactly flat after a diagonal gesture', () => {
   for (const name of DIAGONAL) { const t = run(name); expect(t.settled, name).not.toBeNull(); expect(isFlat(t.model, t.settled === 'flipped' ? -1 : 1), name).toBe(true); }
+});
+
+// ---- found in review ----
+
+/** Straight strokes between points, 8 ms apart; the last point is where the finger lifts. */
+function strokes(points: [x: number, y: number, ms: number][]): TimedEvent[] {
+  const out: TimedEvent[] = [{ t: 0, id: 1, type: 'down', x: points[0][0], y: points[0][1] }];
+  let t = 0, [x, y] = points[0];
+  for (const [tx, ty, ms] of points.slice(1)) { const n = Math.max(1, Math.round(ms / 8)); for (let i = 1; i <= n; i++) out.push({ t: t + (ms * i) / n, id: 1, type: 'move', x: x + ((tx - x) * i) / n, y: y + ((ty - y) * i) / n }); x = tx; y = ty; t += ms; }
+  out.push({ t, id: 1, type: 'up', x, y });
+  return out;
+}
+/** The worst a gesture does to the mesh: off the spine, non-finite, edges against flat, the most a vertex moves in a step. */
+function health(events: readonly TimedEvent[], values: Record<string, number> = {}, sheet: Size = { width: 600, height: 800 }) {
+  const across = sheet.width / (COLS - 1), along = sheet.height / (ROWS - 1);
+  let spine = 0, finite = true, longest = 1, moved = 0, before: Float32Array | null = null, lowY = 0, highY = sheet.height;
+  const t = play(events, values, (_ms, m) => {
+    const p = m.mesh.positions;
+    for (let r = 0; r < ROWS; r++) { const [x, y, z] = vertex(m, 0, r); spine = Math.max(spine, Math.abs(x), Math.abs(z), Math.abs(y - (r * sheet.height) / (ROWS - 1))); }
+    for (let i = 0; i < p.length; i += 3) { if (!Number.isFinite(p[i] + p[i + 1] + p[i + 2])) finite = false; lowY = Math.min(lowY, p[i + 1]); highY = Math.max(highY, p[i + 1]); }
+    for (let r = 0; r < ROWS; r += 3) for (let c = 0; c + 1 < COLS; c++) { const i = (r * COLS + c) * 3; longest = Math.max(longest, Math.hypot(p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]) / across); }
+    for (let c = 0; c < COLS; c += 3) for (let r = 0; r + 1 < ROWS; r++) { const i = (r * COLS + c) * 3, j = i + COLS * 3; longest = Math.max(longest, Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1], p[j + 2] - p[i + 2]) / along); }
+    if (before && !m.settled) for (let i = 0; i < p.length; i += 3) moved = Math.max(moved, Math.hypot(p[i] - before[i], p[i + 1] - before[i + 1], p[i + 2] - before[i + 2]));
+    before = Float32Array.from(p);
+  }, sheet);
+  return { spine, finite, longest, moved, lowY, highY, settled: t.settled, contacts: t.contacts };
+}
+
+test('a finger that comes back and stays put does not send the cone to infinity', () => {
+  // Back to the height it started at, back past where it started, back to within a few units: each makes the tilt die away.
+  for (const back of [[390, 470], [300, 400], [376, 404]] as [number, number][]) {
+    const h = health(strokes([[380, 400, 0], [300, 460, 400], [back[0], back[1], 400], [back[0], back[1], 6000]]));
+    const label = `back to ${back}`;
+    expect(h.finite, label).toBe(true);
+    expect(h.spine, `${label}: spine`).toBeLessThan(1e-3);
+    expect(h.longest, `${label}: longest edge`).toBeLessThan(1.01);
+    expect(h.settled, label).not.toBeNull();
+  }
+});
+
+test('a hand that drags down, not quite straight, does not raise a cone', () => {
+  // straight-down with the finger wandering a unit or two sideways: the fold may tilt, but there is nothing to tilt.
+  const wander = (amount: number) => scenarios['straight-down'].events.map((e, i) => ({ ...e, x: e.x + amount * [-1, 0.5, -0.5, 1][i % 4] }));
+  const highest = (events: TimedEvent[], follow: number): number => { let top = 0; play(events, { follow }, (_ms, m) => { const p = m.mesh.positions; for (let i = 2; i < p.length; i += 3) top = Math.max(top, p[i]); }); return top; };
+  for (const amount of [1, 2]) expect(highest(wander(amount), 1), `wandering ${amount}`).toBeLessThan(highest(wander(amount), 0) + 10);
+});
+
+test('a pulled corner taken on to the spine goes over without thrashing', () => {
+  let before: Float32Array | null = null, worst = 0;
+  const t = play(strokes([[590, 20, 0], [20, 500, 1000], [20, 500, 500]]), {}, (_ms, m) => {
+    const p = m.section!.points; // the chain itself: the fan only magnifies it
+    if (before && !m.settled) for (let i = 0; i < p.length; i += 2) worst = Math.max(worst, Math.hypot(p[i] - before[i], p[i + 1] - before[i + 1]));
+    before = Float32Array.from(p);
+  });
+  expect(t.contacts).toEqual(['above', 'slipping', 'below']);
+  expect(worst).toBeLessThan(75);
+  expect(t.settled).toBe('flipped');
+});
+
+test('a touch above or below the page does not break the cone', () => {
+  for (const y of [-60, -41, 841, 900]) {
+    const h = health(strokes([[380, y, 0], [200, y + 60, 600], [200, y + 60, 300]]));
+    expect(h.finite, `y ${y}`).toBe(true);
+    expect(h.spine, `y ${y}: spine`).toBeLessThan(1e-3);
+    expect(h.lowY, `y ${y}`).toBeGreaterThan(-200); expect(h.highY, `y ${y}`).toBeLessThan(1000);
+    // … and with the cone off it is the same as a touch on the page.
+    const off = { cone: 0, follow: 0, peel: 90 }, kept: number[] = [], on: number[] = [];
+    play(strokes([[380, y, 0], [200, y, 600], [200, y, 300]]), off, (_ms, m, step) => { if (step % 20 === 0) kept.push(...m.mesh.positions); });
+    play(strokes([[380, 400, 0], [200, 400, 600], [200, 400, 300]]), off, (_ms, m, step) => { if (step % 20 === 0) on.push(...m.mesh.positions); });
+    expect(checksum(Float32Array.from(kept)), `y ${y}, cone off`).toBe(checksum(Float32Array.from(on)));
+  }
+});
+
+test('the apex is never within the height of the page', () => {
+  const gestures = [scenarios['corner-peel'].events, scenarios['middle-shift'].events, scenarios['flick-wavy'].events, mirror(scenarios['corner-pull'].events), strokes([[380, 5, 0], [200, 300, 500]]), strokes([[380, 795, 0], [200, 500, 500]])];
+  for (const [i, events] of gestures.entries()) for (const cone of [-4, 0, 4]) for (const follow of [1, 2]) play(events, { cone, follow }, (_ms, m) => {
+    const inner = m as unknown as { curvature: number; takenY: number };
+    if (inner.curvature === 0) return;
+    const apex = inner.takenY + 1 / inner.curvature;
+    expect(apex <= -40 + 1e-6 || apex >= 800 + 40 - 1e-6, `gesture ${i}, cone ${cone}, follow ${follow}: apex at ${apex}`).toBe(true);
+  });
+});
+
+test('a touch that was already down does not take the sheet when a waiting one lifts', () => {
+  // A waits at the edge and lifts without moving; B has been down in the middle of the page since before.
+  const events: TimedEvent[] = [{ t: 0, id: 1, type: 'down', x: 590, y: 400 }, { t: 100, id: 2, type: 'down', x: 300, y: 400 }, { t: 300, id: 1, type: 'up', x: 590, y: 400 },
+    ...Array.from({ length: 40 }, (_, i) => ({ t: 310 + i * 10, id: 2, type: 'move' as const, x: 300 - i * 4, y: 400 })), { t: 800, id: 2, type: 'up', x: 140, y: 400 }];
+  let flat = true;
+  const t = play(events, {}, (_ms, m) => { if (!isFlat(m, 1)) flat = false; });
+  expect(flat).toBe(true); expect(t.contacts).toEqual([]); expect(t.settled).toBe('returned');
 });
 
 // ---- the edge: held or pulled ----
@@ -210,5 +305,5 @@ test('building the fan costs little', () => {
   const time = (follow: number): number => { const t0 = performance.now(); for (let i = 0; i < 3; i++) run('corner-peel', { follow }); return performance.now() - t0; };
   time(1); time(0); // warm up
   const off = time(0), on = time(1);
-  expect(on).toBeLessThan(off * 1.5 + 150);
+  expect(on).toBeLessThan(off * 1.15 + 60);
 });

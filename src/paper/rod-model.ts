@@ -1,6 +1,5 @@
 // The sheet as an elastic rod in its cross-section: a chain of points from the spine to the free edge, seen from the
-// page's bottom edge. The whole sheet is this curve swept along the spine, so in this version it bends the same
-// way over the full height of the page.
+// page's bottom edge. Across the page the sheet is a cone through this curve: see below, and cone.ts.
 //
 // Solved with position-based dynamics (XPBD) in many small substeps: stable with stiff constraints and deterministic.
 //
@@ -49,8 +48,10 @@ const EDGE_TURN = 0.5;       // of the page width: how far the finger has come w
 const EDGE_DROP = 0.3;       // of that height: how much lower it is again by the time it reaches the spine
 const TIP = 4000;            // px/s² at the free edge of an upright page: the binding never lets a page balance on its spine
 const SWEEP_RATE = 5;        // rad/s: how fast a page sent across the spine is swept round it
-const DIRECTION = 12;        // how far the finger has to go before its direction means anything
+const DIRECTION = 12;        // how far the finger has to go (toward the spine, for the fold's tilt) before its direction means anything
+const TOWARD = 40;           // … and how much further toward the spine for it to count in full
 const TILT_TIME = 0.1;       // s: how quickly the fold's tilt follows the finger's direction
+const FLAT = 1e-7;           // a cone flatter than this (its apex further than 1 / FLAT) is drawn as none
 const APEX_ROOM = 40;        // how far beyond the page's top or bottom edge the cone's apex stays, at the least
 const SPINE_ZONE = 90;      // px: near the spine the support leans in, so that a page pushed to the spine goes over
 
@@ -149,6 +150,9 @@ class RodModel implements PaperModel {
       // A touch that took hold of nothing, or that was still down when the sheet came to rest, does not grab it by
       // wandering about; and a sheet at rest costs nothing while it lasts.
       if (p.id === this.ignored) return;
+      // The touch that was waiting at the edge has gone, and another that was down all along is first now: it does
+      // not take the sheet by having been there.
+      if (this.waiting !== -1 && p.id !== this.waiting) { this.waiting = -1; this.ignored = p.id; return; }
       let held = false; this.pulled = false;
       if (this.waiting === p.id) {
         // Taken at the edge, and now it shows which way the finger goes. Mostly toward the spine: the hand has the
@@ -160,7 +164,8 @@ class RodModel implements PaperModel {
       } else {
         // (A touch beside the sheet, or right at the spine where there is no page to push, takes hold of nothing.)
         if (p.x <= this.seg * 2 || p.x > width) { this.ignored = p.id; this.settled = null; return; }
-        this.takenX = p.x; this.takenY = p.y;
+        // (The line the chain is the section along lies on the page, wherever above or below it the finger came down.)
+        this.takenX = p.x; this.takenY = Math.min(this.real.height / k, Math.max(0, p.y));
         // The edge zone is the one length that is the finger's, not the page's: it is in real pixels.
         const atEdge = p.x >= width - this.v.edge / k;
         // At the edge the sheet waits, flat, until the finger has gone far enough to show its direction.
@@ -180,7 +185,10 @@ class RodModel implements PaperModel {
       // is square to the way the finger goes: that says where on the spine line the apex is. It follows the
       // finger's direction smoothly, so that an unsteady hand makes the fold wander, not jerk.
       const dx = finger.x - this.takenX, dy = finger.y - this.takenY;
-      const wanted = dx < 0 && dx * dx + dy * dy > DIRECTION * DIRECTION ? (this.v.follow * dy) / (this.takenX * Math.min(dx, -1)) : 0;
+      // (And it counts only as far as the finger has really gone toward the spine: a hand that drags down, a unit or
+      // two sideways with it, has no fold to tilt.)
+      const toward = Math.min(1, Math.max(0, (-dx - DIRECTION) / TOWARD));
+      const wanted = toward > 0 ? ((this.v.follow * dy) / (this.takenX * dx)) * toward : 0;
       this.tilt += (wanted - this.tilt) * (1 - Math.exp(-dt / TILT_TIME));
     }
     else if (this.holder >= 0) {
@@ -194,7 +202,10 @@ class RodModel implements PaperModel {
       // The apex stays outside the page, a little beyond its top or its bottom edge. (Let go of, the sheet keeps the
       // cone it had until it lies still.)
       const high = this.real.height / k;
-      this.curvature = Math.max(-1 / (this.takenY + APEX_ROOM), Math.min(1 / (high - this.takenY + APEX_ROOM), this.v.cone / 1000 + this.tilt));
+      const c = Math.max(-1 / (this.takenY + APEX_ROOM), Math.min(1 / (high - this.takenY + APEX_ROOM), this.v.cone / 1000 + this.tilt));
+      // A tilt that is dying away never quite gets to nothing; an apex ten million units off is no cone, and further
+      // out the arithmetic of the fan gives way. Below that it is the straight roll.
+      this.curvature = Math.abs(c) < FLAT ? 0 : c;
     }
     const h = dt / SUBSTEPS;
     for (let s = 1; s <= SUBSTEPS; s++) {
@@ -342,9 +353,10 @@ class RodModel implements PaperModel {
       // The same finger on the same path: it was on the sheet, now the sheet is on it, a finger's height further up.
       const height = fz + v.finger * Math.min(1, this.rise / up);
       const sx = Math.max(seg, fx), len = Math.sqrt(sx * sx + height * height);
-      if (this.pulled) {
+      if (this.pulled && fx > SPINE_ZONE) {
         // A corner that was pulled and has slipped off lies folded over the finger, and only there is it lifted: the
-        // page is not propped up from the spine like a tent. The finger carries what is right above it.
+        // page is not propped up from the spine like a tent. The finger carries what is right above it. (Brought to
+        // the spine, it is a page being turned like any other, and is propped up as one.)
         const lift = MAX_SPEED * h, half = v.finger / 2;
         for (let i = 1; i <= N; i++) if (Math.abs(x[i] - fx) <= half && z[i] < height) z[i] = Math.min(height, z[i] + lift);
       } else if (len > 1e-6 && height > 0) {
