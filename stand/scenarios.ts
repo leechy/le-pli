@@ -26,6 +26,7 @@ export const scenarios: Record<string, { title: string; events: TimedEvent[] }> 
   'push-from-edge': { title: 'push from near the edge to the spine', events: path([540, 400], [[20, 400, 1500], [20, 400, 200]]) },
   'push-hold-spine': { title: 'push to the spine and keep the finger there', events: path([300, 400], [[25, 400, 1000], [25, 400, 2500]]) },
   'corner-peel': { title: 'take the top right corner and pull it down and in', events: path([560, 40], [[330, 360, 1200], [330, 360, 300]]) },
+  'corner-pull': { title: 'take the very corner and pull it diagonally: it slips off the finger', events: path([585, 30], [[330, 245, 1200], [330, 245, 600]]) },
   'middle-shift': { title: 'from the middle, pull down and toward the spine', events: path([360, 360], [[210, 600, 1000], [210, 600, 300]]) },
   'flick-wavy': { title: 'a quick flick from the bottom right, not quite straight', events: path([575, 740], [[300, 700, 250], [60, 760, 250], [60, 760, 100]]) },
   'straight-down': { title: 'drag straight down, not toward the spine at all', events: path([360, 160], [[360, 640, 1000], [360, 640, 200]]) },

@@ -231,7 +231,7 @@ test('a fingertip does not have to hit the very edge to take hold of it', () => 
   expect(contactAt(560)).toBe('edge');  // 40 px in: where the middle of a fingertip lands
   expect(contactAt(530)).toBe('above'); // further in is a push
   // On a small sheet the zone is as wide as on a large one: fingers do not shrink with the page.
-  const small = models.rod(); small.reset({ width: 300, height: 400 }, defaults(small));
+  const small = models.rod(); small.reset({ width: 300, height: 400 }, { ...defaults(small), peel: 90 }); // (held at once, without waiting for a direction)
   small.step(STEP, [{ id: 1, x: 300 - 40, y: 200 }]);
   expect(small.section!.finger!.contact).toBe('edge');
 });

@@ -49,10 +49,10 @@ type Contact = 'above' | 'slipping' | 'below' | 'edge';
 
 /** Parameter values for a few kinds of paper. */
 export const PAPERS: Record<'newspaper' | 'book' | 'magazine' | 'card', Record<string, number>> = {
-  newspaper: { thickness: 0.22, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, rise: 160, finger: 56, air: 3, edge: 48 },
-  book: { thickness: 0.3, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, rise: 160, finger: 56, air: 3, edge: 48 },
-  magazine: { thickness: 0.26, weight: 0.4, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, rise: 160, finger: 56, air: 3, edge: 48 },
-  card: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, rise: 160, finger: 56, air: 2, edge: 48 },
+  newspaper: { thickness: 0.22, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 27, rise: 160, finger: 56, air: 3, edge: 48 },
+  book: { thickness: 0.3, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 27, rise: 160, finger: 56, air: 3, edge: 48 },
+  magazine: { thickness: 0.26, weight: 0.4, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 27, rise: 160, finger: 56, air: 3, edge: 48 },
+  card: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 27, rise: 160, finger: 56, air: 2, edge: 48 },
 };
 
 class RodModel implements PaperModel {
@@ -66,6 +66,7 @@ class RodModel implements PaperModel {
     { key: 'edgeLift', label: 'Holding the edge: the finger rises to, % of page width', min: 0, max: 90, step: 5, value: PAPERS.book.edgeLift },
     { key: 'binding', label: 'Holding the edge: the binding keeps the page flat at the spine (0 off)', min: 0, max: 3, step: 0.1, value: PAPERS.book.binding },
     { key: 'grip', label: 'Holding the edge: the hand turns the edge over as it goes (0 off)', min: 0, max: 3, step: 0.1, value: PAPERS.book.grip },
+    { key: 'peel', label: 'Taken by the edge and pulled at more than this angle, °, the sheet slips off (90: always held)', min: 0, max: 90, step: 1, value: PAPERS.book.peel },
     { key: 'follow', label: 'The fold tilts with the direction of the finger (0 off)', min: 0, max: 2, step: 0.1, value: PAPERS.book.follow },
     { key: 'cone', label: 'Cone by hand: + apex below the page, - above (0 none)', min: -4, max: 4, step: 0.1, value: PAPERS.book.cone },
     { key: 'gutter', label: 'Gutter stop: under a finger the page cannot lean past upright (1 on, 0 off)', min: 0, max: 1, step: 1, value: PAPERS.book.gutter },
@@ -108,6 +109,8 @@ class RodModel implements PaperModel {
   private readonly spot = new Float64Array(3);
   private over = false;     // let go of at the spine, from underneath: the page is on its way across
   private swept = 0;        // rad: how far round the spine the hand's follow-through has come
+  private pulled = false;   // taken at the edge and pulled at an angle: a corner being peeled, not a page being pushed
+  private waiting = -1;     // a pointer at the edge whose direction is not known yet: held or pulled?
   private ignored = -1;     // a pointer that has hold of nothing: the sheet stays at rest while it is down
   private side: 1 | -1 = 1; // which side of the spine the sheet lies on while at rest
 
@@ -116,7 +119,7 @@ class RodModel implements PaperModel {
     this.real = sheet; this.k = sheet.width / WIDTH; this.sheet = { width: WIDTH, height: sheet.height };
     // A value that is not given is the default: a missing one would turn the whole sheet into NaN.
     this.v = { ...Object.fromEntries(this.params.map(p => [p.key, p.value])), ...values }; this.seg = WIDTH / N;
-    this.moving = false; this.holder = -1; this.contact = null; this.settled = null; this.quiet = 0; this.ignored = -1; this.side = 1;
+    this.moving = false; this.holder = -1; this.contact = null; this.settled = null; this.quiet = 0; this.ignored = -1; this.waiting = -1; this.side = 1;
     this.takenX = WIDTH / 2; this.takenY = sheet.height / this.k / 2; this.tilt = 0; this.curvature = 0;
     this.lay(1);
   }
@@ -132,19 +135,34 @@ class RodModel implements PaperModel {
     const { width } = this.sheet, k = this.k;
     const pointers = k === 1 ? touches : touches.map(t => ({ id: t.id, x: t.x / k, y: t.y / k }));
     if (!this.moving) {
-      if (pointers.length === 0) { this.ignored = -1; this.settled ??= this.side < 0 ? 'flipped' : 'returned'; return; } // a sheet at rest stays as it settled
+      if (pointers.length === 0) { this.ignored = this.waiting = -1; this.settled ??= this.side < 0 ? 'flipped' : 'returned'; return; } // a sheet at rest stays as it settled
       const p = pointers[0];
       // A touch that took hold of nothing, or that was still down when the sheet came to rest, does not grab it by
       // wandering about; and a sheet at rest costs nothing while it lasts.
       if (p.id === this.ignored) return;
-      if (p.x <= this.seg * 2 || p.x > width) { this.ignored = p.id; this.settled = null; return; }
+      let held = false; this.pulled = false;
+      if (this.waiting === p.id) {
+        // Taken at the edge, and now it shows which way the finger goes. Mostly toward the spine: the hand has the
+        // edge and will turn the page by it. At an angle: it presses the corner and pulls, and the sheet will slip
+        // out from under it. Decided once; the gesture does not change its mind.
+        const dx = p.x - this.takenX, dy = p.y - this.takenY;
+        if (dx * dx + dy * dy < DIRECTION * DIRECTION) return;
+        held = dx < 0 && Math.abs(dy) < Math.tan((this.v.peel * Math.PI) / 180) * -dx; this.pulled = !held;
+      } else {
+        // (A touch beside the sheet, or right at the spine where there is no page to push, takes hold of nothing.)
+        if (p.x <= this.seg * 2 || p.x > width) { this.ignored = p.id; this.settled = null; return; }
+        this.takenX = p.x; this.takenY = p.y;
+        // The edge zone is the one length that is the finger's, not the page's: it is in real pixels.
+        const atEdge = p.x >= width - this.v.edge / k;
+        // At the edge the sheet waits, flat, until the finger has gone far enough to show its direction.
+        if (atEdge && this.v.peel < 90) { this.waiting = p.id; this.settled = null; return; }
+        held = atEdge;
+      }
+      this.waiting = -1;
       this.lay(1); this.side = 1; this.settled = null; this.moving = true; this.quiet = 0; this.over = false;
-      this.holder = p.id; this.fingerX = this.fingerWas = this.last = this.grab = p.x; this.rise = 0; this.fingerZ = 0;
-      this.takenX = p.x; this.takenY = p.y; this.tilt = 0;
-      // (A touch beside the sheet, or right at the spine where there is no page to push, was turned away above.)
-      // The edge zone is the one length that is the finger's, not the page's: it is in real pixels.
-      if (p.x >= width - this.v.edge / k) { this.contact = 'edge'; this.held = p.x; }
-      else { this.contact = 'above'; this.held = p.x; }
+      // The sheet is taken where it was touched; the way the finger has gone since is this step's travel.
+      this.holder = p.id; this.fingerX = this.fingerWas = this.last = this.grab = this.takenX; this.rise = 0; this.fingerZ = 0;
+      this.tilt = 0; this.held = this.takenX; this.contact = held ? 'edge' : 'above';
     }
     const finger = this.holder >= 0 ? pointers.find(q => q.id === this.holder) : undefined;
     if (finger) {
@@ -263,7 +281,8 @@ class RodModel implements PaperModel {
     // stiff paper therefore stays on the page near the spine and bends only out toward the finger — it is the first
     // joint of the chain, wanting to carry straight on from the page under it. The hold eases as the edge is brought
     // to the spine, where the page has to stand up to go across.
-    if (this.contact === 'edge' && v.binding > 0) {
+    // (The same holds for a corner that is pulled: it is the corner that folds, the rest of the page stays down.)
+    if ((this.contact === 'edge' || (this.pulled && this.contact)) && v.binding > 0) {
       const hold = v.binding * Math.min(1, Math.max(0, tx / (0.35 * width)));
       const bb = x[1] * x[1] + z[1] * z[1];
       if (hold > 1e-3 && bb > 1e-12) {
@@ -314,7 +333,12 @@ class RodModel implements PaperModel {
       // The same finger on the same path: it was on the sheet, now the sheet is on it, a finger's height further up.
       const height = fz + v.finger * Math.min(1, this.rise / up);
       const sx = Math.max(seg, fx), len = Math.sqrt(sx * sx + height * height);
-      if (len > 1e-6 && height > 0) {
+      if (this.pulled) {
+        // A corner that was pulled and has slipped off lies folded over the finger, and only there is it lifted: the
+        // page is not propped up from the spine like a tent. The finger carries what is right above it.
+        const lift = MAX_SPEED * h, half = v.finger / 2;
+        for (let i = 1; i <= N; i++) if (Math.abs(x[i] - fx) <= half && z[i] < height) z[i] = Math.min(height, z[i] + lift);
+      } else if (len > 1e-6 && height > 0) {
         const ux = sx / len, uz = height / len, lift = MAX_SPEED * h;
         for (let i = 1; i <= N; i++) {
           const along = x[i] * ux + z[i] * uz, side = ux * z[i] - uz * x[i]; // side < 0: under the line

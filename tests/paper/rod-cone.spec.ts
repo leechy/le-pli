@@ -40,8 +40,9 @@ test('a finger that goes straight down leaves the sheet flat', () => {
 
 test('down and toward the spine puts the apex above the page, up and toward it below', () => {
   let down = NaN, up = NaN;
-  run('corner-peel', {}, (ms, m) => { if (Math.abs(ms - 800) < 5) down = vertex(m, COLS - 1, 0)[2] - vertex(m, COLS - 1, ROWS - 1)[2]; });
-  play(mirror(scenarios['corner-peel'].events), {}, (ms, m) => { if (Math.abs(ms - 800) < 5) up = vertex(m, COLS - 1, ROWS - 1)[2] - vertex(m, COLS - 1, 0)[2]; });
+  // (with the edge held — peel 90 — so that this is about the side the apex is on, not about slipping)
+  run('corner-peel', { peel: 90 }, (ms, m) => { if (Math.abs(ms - 800) < 5) down = vertex(m, COLS - 1, 0)[2] - vertex(m, COLS - 1, ROWS - 1)[2]; });
+  play(mirror(scenarios['corner-peel'].events), { peel: 90 }, (ms, m) => { if (Math.abs(ms - 800) < 5) up = vertex(m, COLS - 1, ROWS - 1)[2] - vertex(m, COLS - 1, 0)[2]; });
   expect(down).toBeGreaterThan(20); // pulled down from the top: it is the top corner that comes up
   expect(up).toBeGreaterThan(20);   // pulled up from the bottom: the bottom corner
   expect(up).toBeCloseTo(down, 3);  // the same gesture, mirrored
@@ -135,6 +136,67 @@ test('a recording from before the cone still plays', () => {
 
 test('the sheet settles exactly flat after a diagonal gesture', () => {
   for (const name of DIAGONAL) { const t = run(name); expect(t.settled, name).not.toBeNull(); expect(isFlat(t.model, t.settled === 'flipped' ? -1 : 1), name).toBe(true); }
+});
+
+// ---- the edge: held or pulled ----
+
+/** One straight stroke from a point, at an angle to the horizontal (degrees, positive: downward), toward the spine. */
+function stroke(from: [number, number], degrees: number, length: number, ms: number, hold = 300): TimedEvent[] {
+  const n = Math.round(ms / 8), dx = -Math.cos((degrees * Math.PI) / 180) * length, dy = Math.sin((degrees * Math.PI) / 180) * length;
+  return [{ t: 0, id: 1, type: 'down', x: from[0], y: from[1] }, ...Array.from({ length: n }, (_, i) => ({ t: (i + 1) * 8, id: 1, type: 'move' as const, x: from[0] + (dx * (i + 1)) / n, y: from[1] + (dy * (i + 1)) / n })), { t: ms + hold, id: 1, type: 'up', x: from[0] + dx, y: from[1] + dy }];
+}
+
+test('taken by the edge and pulled diagonally, the sheet slips off and the finger ends up under it', () => {
+  expect(run('corner-pull').contacts).toEqual(['above', 'slipping', 'below']);
+  expect(play(stroke([585, 400], 40, 330, 1200, 600)).contacts).toEqual(['above', 'slipping', 'below']);
+  expect(play(stroke([585, 760], -40, 330, 1200, 600)).contacts).toEqual(['above', 'slipping', 'below']); // upward as well
+});
+
+test('taken by the edge and pulled toward the spine, it is held', () => {
+  expect(run('edge-flip').contacts).toEqual(['edge']);
+  expect(play(stroke([585, 400], 10, 290, 1000)).contacts).toEqual(['edge']);
+  expect(play(stroke([585, 400], -20, 290, 1000)).contacts).toEqual(['edge']);
+});
+
+test('with peel at 90 the edge is always held', () => {
+  expect(run('corner-pull', { peel: 90 }).contacts).toEqual(['edge']);
+  expect(play(stroke([585, 400], 70, 300, 1000), { peel: 90 }).contacts).toEqual(['edge']);
+});
+
+test('until the finger has gone 12 units the sheet is exactly flat and nothing holds it', () => {
+  let checked = 0;
+  play(stroke([585, 400], 40, 330, 1200), {}, (ms, m) => {
+    const gone = (330 * Math.min(ms, 1200)) / 1200;
+    if (gone < 11) { checked++; expect(isFlat(m, 1), `${Math.round(ms)} ms`).toBe(true); expect(m.section!.finger).toBeNull(); expect(m.settled).toBeNull(); }
+  });
+  expect(checked).toBeGreaterThan(3);
+});
+
+test('the decision is made once', () => {
+  // Diagonally for 60 units, then straight toward the spine: it was a pull, and stays one.
+  const first = stroke([585, 400], 40, 60, 300, 0).slice(0, -1), then = stroke([first[first.length - 1].x, first[first.length - 1].y], 0, 250, 900).slice(1).map(e => ({ ...e, t: e.t + 300 }));
+  const contacts = play([...first, ...then]).contacts;
+  expect(contacts[0]).toBe('above'); expect(contacts).not.toContain('edge');
+  // Straight for 60, then diagonally: it was a hold, and stays one.
+  const a = stroke([585, 400], 0, 60, 300, 0).slice(0, -1), b = stroke([a[a.length - 1].x, a[a.length - 1].y], 50, 250, 900).slice(1).map(e => ({ ...e, t: e.t + 300 }));
+  expect(play([...a, ...b]).contacts).toEqual(['edge']);
+});
+
+test('a touch at the edge that goes nowhere lifts nothing', () => {
+  const events: TimedEvent[] = [{ t: 0, id: 1, type: 'down', x: 585, y: 400 }, ...Array.from({ length: 40 }, (_, i) => ({ t: (i + 1) * 10, id: 1, type: 'move' as const, x: 585 + [-3, 1, -2, 2][i % 4], y: 400 + [2, -3, 1, -1][i % 4] })), { t: 410, id: 1, type: 'up', x: 585, y: 400 }];
+  let flat = true;
+  const t = play(events, {}, (_ms, m) => { if (!isFlat(m, 1)) flat = false; });
+  expect(flat).toBe(true);
+  expect(t.settled).toBe('returned');
+  expect(t.contacts).toEqual([]);
+});
+
+test('the sheet does not jump when the decision is made', () => {
+  for (const events of [scenarios['corner-pull'].events, scenarios['edge-flip'].events, stroke([560, 400], 30, 300, 400)]) {
+    let before: Float32Array | null = null, worst = 0;
+    play(events, {}, (_ms, m) => { const p = m.mesh.positions; if (before && !m.settled) for (let i = 0; i < p.length; i += 3) worst = Math.max(worst, Math.hypot(p[i] - before[i], p[i + 1] - before[i + 1], p[i + 2] - before[i + 2])); before = Float32Array.from(p); });
+    expect(worst).toBeLessThan(75);
+  }
 });
 
 test('deterministic', () => {
