@@ -10,6 +10,7 @@ uniform vec4 uSheet;         // x, y, width, height of the flat sheet, device px
 uniform float uScale;        // device px per sheet unit
 uniform float uPerspective;  // 0 = orthographic
 uniform int uShadow;         // 1: project onto the page, offset away from the light
+uniform int uMirror;         // 1: the sheet is hinged on its right edge: x is mirrored about the spine
 
 out vec2 vUv;
 out float vLight;
@@ -17,6 +18,7 @@ out float vHeight;
 
 void main() {
   vec3 p = aPosition * uScale;                       // device px, relative to the sheet's corner
+  if (uMirror == 1) p.x = -p.x;
   vHeight = aPosition.z;
   if (uShadow == 1) { p.xy += p.z * vec2(0.5, 0.5); p.z = 0.0; }
   vec2 xy = uSheet.xy + p.xy;
@@ -45,15 +47,33 @@ uniform int uTwoSided;       // 1: the back shows the front through the paper
 uniform int uExact;          // 1: the surface lies flat on the page: copy texels, do not filter
 uniform vec2 uViewport;
 uniform vec4 uSheet;
+uniform int uMirror;         // the sheet lies left of the spine at rest: its front texture runs from the outer edge
+uniform int uHasBack;        // 1: the back of the sheet shows uBack, a page of its own
+uniform sampler2D uBack;
+uniform vec4 uBackRect;
 
 in vec2 vUv;
 in float vLight;
 in float vHeight;
 out vec4 color;
 
+vec3 page(sampler2D t, vec4 rect, vec2 at) {
+  vec2 uv = (at - rect.xy) / rect.zw;
+  return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? uPaper : texture(t, uv).rgb;
+}
+
 void main() {
   if (uShadow == 1) { color = vec4(0.0, 0.0, 0.0, clamp(vHeight / 60.0, 0.0, 1.0) * 0.35); return; }
-  vec2 uv = (vUv - uRect.xy) / uRect.zw;
+  bool back = uTwoSided == 1 && !gl_FrontFacing;
+  // vUv.x runs from the spine outwards. A page lying left of the spine has its texture's x the other way round,
+  // and so does the back of a sheet that lies right of it.
+  if (back && uHasBack == 1) {
+    vec2 at = vec2(uMirror == 1 ? vUv.x : 1.0 - vUv.x, vUv.y);
+    color = vec4(page(uBack, uBackRect, at) * vLight, 1.0);
+    return;
+  }
+  vec2 at = vec2(uMirror == 1 ? 1.0 - vUv.x : vUv.x, vUv.y);
+  vec2 uv = (at - uRect.xy) / uRect.zw;
   vec3 c;
   ivec2 size = textureSize(uTexture, 0);
   if (uExact == 1 && size == ivec2(round(uRect.zw * uSheet.zw))) {
@@ -62,8 +82,8 @@ void main() {
     ivec2 texel = pixel - ivec2(round(uRect.xy * uSheet.zw));
     bool inside = texel.x >= 0 && texel.y >= 0 && texel.x < size.x && texel.y < size.y;
     c = inside ? texelFetch(uTexture, texel, 0).rgb : uPaper;
-  } else c = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? uPaper : texture(uTexture, uv).rgb;
-  // The sheet is wound clockwise on screen, so with frontFace(CW) its face is "front".
-  if (uTwoSided == 1 && !gl_FrontFacing) c = mix(c, uPaper, 0.5);
+  } else c = page(uTexture, uRect, at);
+  // The sheet is wound clockwise on screen, so with frontFace(CW) its face is "front" (CCW when mirrored).
+  if (back) c = mix(c, uPaper, 0.5);
   color = vec4(c * vLight, 1.0);
 }`;

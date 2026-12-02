@@ -16,6 +16,6 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'esnext',
     // Absolute paths: relative ones are resolved against `root` by the dev server's dependency scan and are not found.
-    rollupOptions: { input: ['index', 'check', 'replay', 'side'].map(n => path.resolve(import.meta.dirname, `stand/${n}.html`)) },
+    rollupOptions: { input: ['index', 'check', 'replay', 'side', 'book'].map(n => path.resolve(import.meta.dirname, `stand/${n}.html`)) },
   },
 });

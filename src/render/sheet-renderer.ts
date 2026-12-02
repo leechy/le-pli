@@ -14,8 +14,14 @@ export interface Scene {
   paper: [number, number, number];
   /** The next page, lying flat. */
   under: Layer | null;
-  /** The sheet being turned. Mesh positions are in `sheetSize` units. */
-  top: { layer: Layer; mesh: PaperModel['mesh']; sheetSize: Size } | null;
+  /** A page lying flat left of the spine (an open book). */
+  left?: Layer | null;
+  /**
+   * The sheet being turned. Mesh positions are in `sheetSize` units.
+   * `back`: the page printed on its back (otherwise the front shows through). `mirror`: the sheet lies left of the
+   * spine and turns to the right; the mesh is the model's, mirrored about the spine.
+   */
+  top: { layer: Layer; mesh: PaperModel['mesh']; sheetSize: Size; back?: Layer | null; mirror?: boolean } | null;
 }
 
 export interface SheetRenderer { draw(scene: Scene): void; dispose(): void }
@@ -61,7 +67,8 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`le-pli: program failed to link: ${gl.getProgramInfoLog(program)}`);
   const u = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(program, name);
   const uniforms = { viewport: u('uViewport'), sheet: u('uSheet'), scale: u('uScale'), perspective: u('uPerspective'), shadow: u('uShadow'),
-    texture: u('uTexture'), rect: u('uRect'), paper: u('uPaper'), twoSided: u('uTwoSided'), exact: u('uExact') };
+    texture: u('uTexture'), rect: u('uRect'), paper: u('uPaper'), twoSided: u('uTwoSided'), exact: u('uExact'),
+    mirror: u('uMirror'), hasBack: u('uHasBack'), back: u('uBack'), backRect: u('uBackRect') };
   const grids: Grid[] = [];
 
   /** Call with no vertex array bound, or the element buffer would be attached to the caller's. */
@@ -98,6 +105,8 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
       blendFunc: [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map(p => gl.getParameter(p) as GLenum),
       clear: gl.getParameter(gl.COLOR_CLEAR_VALUE) as Float32Array,
     };
+    gl.activeTexture(gl.TEXTURE1);
+    const texture1 = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
     gl.activeTexture(gl.TEXTURE0);
     const texture0 = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
     gl.bindVertexArray(null);
@@ -110,27 +119,40 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     gl.uniform2f(uniforms.viewport, canvas.width, canvas.height);
     gl.uniform4f(uniforms.sheet, s.x, s.y, s.width, s.height);
     gl.uniform3f(uniforms.paper, scene.paper[0], scene.paper[1], scene.paper[2]);
-    gl.uniform1i(uniforms.texture, 0);
+    gl.uniform1i(uniforms.texture, 0); gl.uniform1i(uniforms.back, 1);
+    gl.uniform1i(uniforms.mirror, 0); gl.uniform1i(uniforms.hasBack, 0);
     const useLayer = (layer: Layer): void => {
       gl.bindTexture(gl.TEXTURE_2D, layer.texture);
       gl.uniform4f(uniforms.rect, layer.rect.x, layer.rect.y, layer.rect.width, layer.rect.height);
     };
 
-    if (scene.under) {
+    const drawFlat = (layer: Layer, x: number): void => {
       flat ??= makeGrid(2, 2);
       fill(flat, new Float32Array([0, 0, 0, s.width, 0, 0, 0, s.height, 0, s.width, s.height, 0]));
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+      gl.uniform4f(uniforms.sheet, x, s.y, s.width, s.height);
       gl.uniform1f(uniforms.scale, 1); gl.uniform1f(uniforms.perspective, 0); gl.uniform1i(uniforms.shadow, 0); gl.uniform1i(uniforms.twoSided, 0);
       gl.uniform1i(uniforms.exact, 1);
-      useLayer(scene.under);
+      useLayer(layer);
       gl.drawElements(gl.TRIANGLES, flat.count, gl.UNSIGNED_SHORT, 0);
-    }
+      gl.uniform4f(uniforms.sheet, s.x, s.y, s.width, s.height);
+    };
+    if (scene.left) drawFlat(scene.left, s.x - s.width);
+    if (scene.under) drawFlat(scene.under, s.x);
 
     if (scene.top) {
-      const { mesh, layer, sheetSize } = scene.top;
+      const { mesh, layer, sheetSize, back } = scene.top, mirror = scene.top.mirror ?? false;
       if (!sheet || sheet.cols !== mesh.cols || sheet.rows !== mesh.rows) sheet = makeGrid(mesh.cols, mesh.rows);
       fill(sheet, mesh.positions);
       gl.uniform1f(uniforms.scale, s.width / sheetSize.width);
+      // Mirroring turns the winding round: the face that looks up at rest stays "front".
+      gl.frontFace(mirror ? gl.CCW : gl.CW);
+      gl.uniform1i(uniforms.mirror, mirror ? 1 : 0);
+      if (back) {
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, back.texture); gl.activeTexture(gl.TEXTURE0);
+        gl.uniform4f(uniforms.backRect, back.rect.x, back.rect.y, back.rect.width, back.rect.height);
+        gl.uniform1i(uniforms.hasBack, 1);
+      }
       useLayer(layer);
 
       let lifted = false;
@@ -144,10 +166,12 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
       }
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
       gl.uniform1f(uniforms.perspective, scene.perspective); gl.uniform1i(uniforms.shadow, 0); gl.uniform1i(uniforms.twoSided, 1);
-      gl.uniform1i(uniforms.exact, lifted ? 0 : 1); // a sheet that lies flat is copied texel for texel
+      // A sheet that lies flat is copied texel for texel (right of the spine: the exact path counts pixels from it).
+      gl.uniform1i(uniforms.exact, lifted || mirror ? 0 : 1);
       gl.drawElements(gl.TRIANGLES, sheet.count, gl.UNSIGNED_SHORT, 0);
     }
 
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texture1); gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture0);
     gl.activeTexture(saved.unit);
     gl.useProgram(saved.program); gl.bindVertexArray(saved.vao); gl.bindBuffer(gl.ARRAY_BUFFER, saved.buffer);
