@@ -16,6 +16,15 @@
 //              the spine it lifts the page ever steeper and tips it over; taken back, it lets the page down again.
 //   edge  — a touch that begins at the free edge takes hold of the edge itself. The edge goes wherever the finger goes,
 //           up the same path; the sheet between spine and finger hangs, sags and curls over as paper does.
+//
+// Across the page the sheet is not the chain swept straight along the spine, but a cone through it (cone.ts): the
+// chain is the sheet's section along the line where it was taken, and the fold tilts with the direction of the
+// finger — the ruling under the finger is square to the way the finger goes. Only the way toward the spine pushes
+// the page; the way up or down tilts the fold. Straight toward the spine there is no cone at all.
+//
+// A touch at the free edge is one of two things, and its first steps tell which: mostly toward the spine, the hand
+// has the edge and turns the page by it (edge, above); at an angle, it presses a corner and pulls — a push from that
+// point, so the corner slips out from under the finger and comes to lie on it.
 import type { Size } from '../capture/types';
 import { buildFan, createFan, fanPoint } from './cone';
 import { flatGrid, type PaperModel, type ParamSpec, type Pointer, type Section, type Settled } from './model';
