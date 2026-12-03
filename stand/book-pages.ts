@@ -25,6 +25,10 @@ const CSS = `
 .bk.title h1{font-size:2.4em;margin:0 0 .4em}
 .bk.title p{text-align:center}
 .bk.end{display:flex;align-items:center;justify-content:center;color:#9a8a72;font-style:italic}
+.bk.cover{background:radial-gradient(circle at 30% 25%,#3c5270,#22324a 70%);color:#e8c98a;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:inset 0 0 0 .9em #22324a,inset 0 0 0 1.05em #c9a35e}
+.bk.cover h1{color:#e8c98a;font-size:2.6em;margin:0 0 .3em}
+.bk.cover p{text-align:center;text-indent:0;font-style:italic;color:#c9b38a}
+.bk.endpaper{background:#d8c7a4 repeating-linear-gradient(45deg,rgba(90,60,30,.12) 0 .5em,transparent .5em 1.6em)}
 `;
 
 const TEXT = [
@@ -42,21 +46,26 @@ const TEXT = [
   'На этом книга кончается, но лист можно перевернуть обратно и пройти весь путь ещё раз — так, как читатель возвращается к понравившемуся месту.',
 ];
 
+/** A side of a leaf: a text page (`number`), or the cover and its endpaper (`number` 0). */
 export interface BookPage { el: HTMLElement; number: number }
 
-/** Builds `count` pages (count even); page 1 is a right-hand page. */
+/**
+ * Builds a hard-bound book: the front cover and its endpaper, `count` text pages (count even; page 1 is a
+ * right-hand page), the back endpaper and the back cover. The first and the last leaf are the covers.
+ */
 export function makeBook(host: Element, count: number): BookPage[] {
   if (!document.getElementById('bk-style')) {
     const s = document.createElement('style'); s.id = 'bk-style'; s.textContent = CSS; document.head.append(s);
   }
   const pages: BookPage[] = [];
-  for (let n = 1; n <= count; n++) {
-    const el = document.createElement('div');
-    el.className = `bk ${n % 2 ? 'r' : 'l'}${n === 1 ? ' title' : n === count ? ' end' : ''}`;
-    el.innerHTML = content(n, count);
-    host.append(el);
-    pages.push({ el, number: n });
-  }
+  const add = (className: string, html: string, number = 0): void => {
+    const el = document.createElement('div'); el.className = `bk ${className}`; el.innerHTML = html; host.append(el); pages.push({ el, number });
+  };
+  add('cover', '<h1>Лист и рука</h1><p>опыт о перелистывании</p>');
+  add('endpaper l', '');
+  for (let n = 1; n <= count; n++) add(`${n % 2 ? 'r' : 'l'}${n === 1 ? ' title' : n === count ? ' end' : ''}`, content(n, count), n);
+  add('endpaper r', '');
+  add('cover', '<p>le-pli</p>');
   return pages;
 }
 

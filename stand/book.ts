@@ -9,7 +9,7 @@ import { createSheetRenderer, type Layer } from '../src/render/sheet-renderer';
 import { makeBook, sizePage } from './book-pages';
 import { assetsReady } from './fixture';
 
-const PAGES = 12, LEAVES = PAGES / 2;
+const TEXT_PAGES = 12;
 const PAPER: [number, number, number] = [0.984, 0.965, 0.918];
 const MARGIN = 40;
 const MAX_SETTLE_MS = 5000;
@@ -32,14 +32,18 @@ const hic = backend !== 'foreign-object' && supportsHtmlInCanvas(gl);
 const shelf = document.createElement('div');
 shelf.style.cssText = `position:absolute;left:0;top:0;${hic ? '' : 'opacity:0;pointer-events:none'}`;
 (hic ? canvas : host).append(shelf);
-const pages = makeBook(shelf, PAGES).map(p => p.el);
+const book = makeBook(shelf, TEXT_PAGES), pages = book.map(p => p.el);
+const PAGES = pages.length, LEAVES = PAGES / 2;
 await assetsReady(host);
 
 let paper: Paper = (params.get('paper') as Paper | null) ?? 'book';
-const model: PaperModel = models.rod();
-/** The chosen paper, then any parameter given in the address (?thickness=0.5&edge=100…). */
+// The covers are hard (the board model); every other leaf is paper (the rod model).
+const paperModel: PaperModel = models.rod(), boardModel: PaperModel = models.board();
+const modelOf = (leaf: number): PaperModel => (leaf === 0 || leaf === LEAVES - 1 ? boardModel : paperModel);
+let model: PaperModel = paperModel;
+/** The model's defaults, the chosen paper, then any parameter given in the address (?thickness=0.5&fall=60…). */
 function values(): Record<string, number> {
-  const v: Record<string, number> = { ...defaults(model), ...PAPERS[paper] };
+  const v: Record<string, number> = { ...defaults(model), ...(model === paperModel ? PAPERS[paper] : {}) };
   for (const key of Object.keys(v)) { const s = params.get(key); if (s !== null && Number.isFinite(Number(s))) v[key] = Number(s); }
   return v;
 }
@@ -128,7 +132,7 @@ function onPointer(e: PointerEvent): void {
       if (y < 0 || y > sheet.height || Math.abs(x) > sheet.width) return;
       const back = x < 0;
       if (back ? !leftOf(spread) : !rightOf(spread)) return; // no page there
-      model.reset(sheet, values());
+      model = modelOf(back ? spread - 1 : spread); model.reset(sheet, values());
       gesture = { events: [], start: e.timeStamp, steps: 0, lastEventAt: 0, back };
       schedule();
     }
@@ -161,8 +165,9 @@ const perspectiveInput = bar.querySelector<HTMLInputElement>('[data-ui=perspecti
 const statusEl = bar.querySelector<HTMLElement>('[data-ui=status]')!;
 function perspective(): number { return Number(perspectiveInput.value); }
 function status(): void {
-  const l = leftOf(spread), r = rightOf(spread);
-  statusEl.textContent = l && r ? `стр. ${l}–${r} из ${PAGES}` : `стр. ${l || r} из ${PAGES}`;
+  const name = (page: number): string => (page ? (book[page - 1].number ? String(book[page - 1].number) : '') : ''); // endpapers have no number
+  const l = name(leftOf(spread)), r = name(rightOf(spread));
+  statusEl.textContent = spread === 0 ? 'обложка' : spread === LEAVES ? 'задняя обложка' : `стр. ${[l, r].filter(Boolean).join('–')} из ${TEXT_PAGES}`;
 }
 paperSelect.onchange = () => { paper = paperSelect.value as Paper; if (!gesture) model.reset(sheet, values()); };
 perspectiveInput.oninput = () => { if (!gesture) draw(); };
