@@ -4,14 +4,26 @@
   "description": "<le-pli>: the le-pli page-turning book as a web component.",
   "type": "module",
   "sideEffects": [
-    "./src/define.ts"
+    "./dist/define.js"
   ],
   "exports": {
-    ".": "./src/index.ts",
-    "./define": "./src/define.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./define": {
+      "types": "./dist/define.d.ts",
+      "import": "./dist/define.js"
+    }
   },
   "dependencies": {
     "le-pli": "*"
   },
-  "license": "ISC"
+  "license": "ISC",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json"
+  }
 }

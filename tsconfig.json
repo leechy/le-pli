@@ -33,5 +33,9 @@
     "vite.config.ts",
     "vite.stand.config.ts",
     "playwright.config.ts"
+  ],
+  "exclude": [
+    "**/dist",
+    "node_modules"
   ]
 }

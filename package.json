@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "test": "playwright test",
-    "build": "vite build",
+    "build": "npm run build -w le-pli && npm run build -w le-pli-element",
     "typecheck": "tsc --noEmit",
     "test:firefox": "node lab/run-fo-firefox.mjs",
     "stand:dev": "vite -c vite.stand.config.ts --host",

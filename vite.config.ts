@@ -1,7 +1,4 @@
 import { defineConfig } from 'vite';
 
-export default defineConfig({
-  build: {
-    lib: { entry: 'packages/le-pli/src/capture/index.ts', formats: ['es'], fileName: 'capture' },
-  },
-});
+// The lab's dev server (tests/pages, lab/). The packages build with their own configs: `npm run build`.
+export default defineConfig({});
