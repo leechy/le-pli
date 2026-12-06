@@ -45,8 +45,6 @@ export interface PaperModel {
 /** The fixed simulation step, in seconds. */
 export const STEP = 1 / 120;
 
-/** Model factories by name; filled in src/paper/index.ts. */
-export const models: Record<string, () => PaperModel> = {};
 
 export function defaults(model: PaperModel): Record<string, number> {
   return Object.fromEntries(model.params.map(p => [p.key, p.value]));

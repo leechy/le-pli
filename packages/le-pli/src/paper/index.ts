@@ -1,13 +1,12 @@
 import { createBoardModel } from './board-model';
 import { createCurlModel } from './curl-model';
-import { models } from './model';
+import type { PaperModel } from './model';
 import { createRodModel } from './rod-model';
 
-models.curl = createCurlModel;
-models.rod = createRodModel;
-models.board = createBoardModel;
+/** Model factories by name. A plain constant, not filled in at import: bundlers drop such side effects. */
+export const models: Record<string, () => PaperModel> = { curl: createCurlModel, rod: createRodModel, board: createBoardModel };
 
-export { STEP, defaults, flatGrid, models } from './model';
+export { STEP, defaults, flatGrid } from './model';
 export type { PaperModel, ParamSpec, Pointer, Section, Settled } from './model';
 export { checksum, pointersAt, run, stepTime } from './timeline';
 export type { TimedEvent } from './timeline';

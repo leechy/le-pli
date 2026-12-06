@@ -25,3 +25,25 @@ test('the built packages import on a server', async () => {
   expect(typeof core.createBook).toBe('function');
   expect(typeof element.LePliElement).toBe('function');
 });
+
+test('the built stand registers the elements (define is not shaken out)', () => {
+  execSync('npx vite build -c vite.stand.config.ts', { cwd: ROOT, stdio: 'pipe' });
+  const assets = resolve(ROOT, 'dist-stand/assets');
+  const code = readdirSync(assets).filter(f => f.endsWith('.js')).map(f => readFileSync(`${assets}/${f}`, 'utf8')).join('\n');
+  expect(code).toMatch(/customElements\.define\(\s*["'`]le-pli["'`]/);
+});
+
+test('the built stand book works in a browser', async ({ page }) => {
+  // Served from disk: the production bundle, with its tree-shaking, is what runs on le-pli.dev.
+  const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
+  await page.route('http://built.test/**', route => {
+    const path = resolve(ROOT, 'dist-stand', new URL(route.request().url()).pathname.slice(1));
+    if (!existsSync(path)) return route.fulfill({ status: 404 });
+    return route.fulfill({ body: readFileSync(path), contentType: TYPES[path.split('.').pop()!] ?? 'application/octet-stream' });
+  });
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto('http://built.test/book.html');
+  await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
+  expect(await page.evaluate(() => (document.querySelector('le-pli') as HTMLElement & { pageCount: number }).pageCount)).toBe(16);
+  expect(errors).toEqual([]);
+});

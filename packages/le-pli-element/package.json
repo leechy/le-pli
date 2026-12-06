@@ -4,6 +4,7 @@
   "description": "<le-pli>: the le-pli page-turning book as a web component.",
   "type": "module",
   "sideEffects": [
+    "./src/define.ts",
     "./dist/define.js"
   ],
   "exports": {
