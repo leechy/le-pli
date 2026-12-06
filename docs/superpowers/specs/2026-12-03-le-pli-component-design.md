@@ -1,0 +1,244 @@
+# The le-pli library and its first component, `<le-pli>` — design
+
+Status: draft, 2026-12-03.
+
+## Intent
+
+le-pli already has its parts: a capture module (`src/capture`), paper models (`src/paper`: `curl`, `rod`, `board`)
+and a sheet renderer (`src/render`). What it does not have is a way for someone else to use them. Today the only
+book is `stand/book.ts`, a page-long script that wires the parts together by hand: layout of a spread, which leaf a
+touch takes, mirroring for a backward turn, the fixed-step loop, which model each leaf uses.
+
+The goal is a library people drop into a page and get a turning book without writing that script, in any of the
+common web frameworks. Each framework gets a component of its own, written the way that framework expects
+(its own rendering, props, events, lifecycle), not a wrapper around another component. Everything that does not
+depend on the DOM framework — layout, page and leaf arithmetic, gesture routing, the simulation loop, state —
+lives in shared, tested functions; each component only does what touches its framework's DOM. The first component
+is a web component; it is tuned first, then the others follow. Every decision in the first step must therefore
+work for all of those frameworks, and people install only the package for their own.
+
+## Goals
+
+- `<le-pli>` with `<le-pli-page>` children: as many pages as there are children, authored as ordinary HTML.
+- Display: one page at a time, or a spread (two pages and a spine).
+- Paper per page, with a default on `<le-pli>`: any rod preset, or hard (the board model) for covers.
+- An API for the application around the book: read and set the current page, read and set the display, events when
+  a turn starts, when it ends, and when the current page changes.
+- Going to page N: immediately, without animation, in this step.
+- `stand/book.ts` is rewritten on `<le-pli>` and shrinks to the page markup plus a few controls. This is the proof
+  that the component is pleasant to use.
+
+## Non-goals (this step)
+
+- Long content split into pages by the library (CSS columns) — the next step; this one only leaves the seam for it
+  (see Page sources).
+- An adapter and example for foliate-js — later, after a spike (see Risks).
+- Interaction modes other than turning: text selection and "reading" (touches pass over the pages) — later; the
+  property exists now with one value.
+- An animated jump to page N, `next()`/`prev()` without a finger, a paper-clip (corner-stapled) display.
+- Framework components (React and Preact, Angular, Vue, Svelte, Solid) — after the web component is tuned; this
+  step only makes sure the core leaves them nothing but their framework's own work.
+- Publishing to npm.
+- Tuning the paper.
+
+## Anti-goals
+
+- Anything that works in plain HTML but breaks in one of the target frameworks: the component must not move,
+  re-create or rewrite the children a framework rendered, must not need global side effects at import, and must not
+  touch `window`, `document` or WebGL when imported on a server.
+- The library sanitising or running foreign content (EPUBs and the like). That belongs to the application or to
+  libraries like foliate-js; le-pli only shows pages it is given.
+
+## Constraints
+
+- Pages are captured with HTML-in-Canvas where the browser has it, which requires the pages to be descendants of the
+  `<canvas>`. A framework renders `<le-pli-page>` children where it wants them: in the light DOM of `<le-pli>`.
+  The component's shadow root holds the canvas and one `<slot>` for the pages; the pages stay where the framework
+  put them. Where the slot lies is decided once, when the shadow root is built, by whether the browser has
+  HTML-in-Canvas (it does not change at run time): **with it**, the slot is inside the canvas (the capture module
+  already follows pages through a slot); **without it**, canvas children are fallback content with no layout, so the
+  slot sits in a sibling layer behind the canvas, laid out at page size and made unseen with `opacity: 0` (never
+  `visibility`, which the fallback copies into its clones — see `stand/book.ts`). The slot never moves.
+- The component never writes to the children a framework rendered: no attributes, no inline styles, no reordering.
+  Page size reaches the pages through CSS from the shadow root (`::slotted(le-pli-page)` sized by custom properties
+  set on the host); a page's side and place are exposed by `<le-pli-page>` itself as custom states
+  (`le-pli-page:state(left)`, `:state(right)`, `:state(current)`), so authors can style gutters and margins per side.
+- Server rendering (Next, Nuxt, SvelteKit, Angular SSR, Astro): importing the library must not fail in Node.
+  `class LePli extends HTMLElement` evaluated at import would; the element classes extend a base that falls back to
+  an empty class where `HTMLElement` does not exist. Custom elements are registered only by an explicit import of the
+  `define` entry (or a call to `define()`), never as a side effect of importing the classes.
+- Frameworks set properties before or after the element is defined and upgraded, in any order; values set before
+  the upgrade must not be lost. Attributes carry strings; properties carry typed values; both are supported for
+  every setting.
+- Events are DOM `CustomEvent`s with lower-case names, `bubbles` and `composed`, details as plain objects. Lower-case
+  names are what Angular, Vue, Svelte and Solid bind to most simply, and what React 19 maps `on…` props to.
+- Children change at any time (a framework adds, removes or reorders pages): the component reacts to `slotchange`
+  and to page attribute changes.
+- The element may be detached and attached again (frameworks move nodes): detaching frees GPU resources, attaching
+  again restores them, nothing leaks, nothing double-registers.
+- Deterministic models stay deterministic; the fixed-step loop and `pointersAt` from `src/paper` are reused as is.
+
+## Approaches considered
+
+1. **Native components on a shared core** (taken, the owner's choice). Each framework component renders its own
+   canvas with the pages inside it (or beside it, without HTML-in-Canvas), handles props, events and lifecycle its
+   own way, and calls the shared core for everything else. Owning the canvas means the pages are the component's own
+   children: there is nothing to move into a canvas. The cost — the DOM part written once per framework — is kept
+   small by putting all the rest in the core and covering it with tests.
+2. **Framework components as wrappers around the web component.** One DOM implementation, but every framework user
+   gets a foreign element with string attributes, retargeted events and a shadow root in the way of styling and
+   server rendering. Rejected.
+3. **Only the web component.** Least work; every framework user writes the same glue and types. Rejected.
+
+## Design
+
+### Modules
+
+The core is split by what it may touch:
+
+```
+core, no DOM at all (runs in Node, tested there):
+  paper     (exists)  paper models: curl, rod, board; presets; fixed-step helpers
+  book      (new)     the book as state and arithmetic: page/leaf/spread mapping, which leaf a touch at (x, y)
+                      takes and in which direction, the mirror for backward turns, layout (page size and
+                      positions for a box, display and room), the fixed-step loop driven by a clock it is given,
+                      state (page, display, interaction) and its rules (page semantics, cancelling a turn),
+                      change notifications as plain callbacks
+
+core, browser only, no framework (plain functions and objects, called by every component):
+  capture   (exists)  HTML element → WebGL texture
+  render    (exists)  draws flat pages, the turning sheet, its back, its mirror, its shadow
+  view      (new)     ties them to one canvas: renderer and capturer set up and torn down, textures followed,
+                      a frame drawn from the book's state; pointer events turned into the book's touches
+                      (coordinates relative to the spine, coalesced events, pointer capture)
+
+components, one per framework, only what is native to it:
+  markup (the canvas, the pages inside or beside it), props/attributes, events, lifecycle (create the view
+  on mount, dispose on unmount), children changes
+```
+
+`book` is what `stand/book.ts` does today minus everything that touches the browser; its tests feed it touches and
+times and check the state, the same way the paper models are tested. `view` is what is left of `stand/book.ts`
+that touches the browser but no framework. A component in any framework is then a page of markup plus wiring.
+
+### Page sources
+
+`book` never handles pages directly but asks a page source: how many pages there are, and for page N the
+element to capture and where on it the page lies (an element and a rectangle on it). Three sources are planned:
+
+- **Elements** (this step): one `<le-pli-page>` per page; the rectangle is the whole element.
+- **Columns** (next step): one element whose content is laid out in CSS columns one page wide; page N is the same
+  element shifted by N column widths. `<le-pli>` uses it when it has content but no `<le-pli-page>` children.
+- **External** (later): a renderer such as foliate-js that lays out columns of its own, possibly inside an iframe.
+
+The source also tells the core when pages change (added, removed, re-laid out). `book` sees only the count and
+each page's paper; the element and rectangle are for `view`. In this step only the Elements source exists; the
+interface is shaped so the other two fit without changing `book` or `view`.
+
+### Pages and leaves
+
+Page i (0-based, in document order) is a side of a leaf.
+
+- **Spread**, as in a printed book: page 0 lies alone on the right; leaf k carries pages 2k (front) and 2k+1
+  (back); spread k shows pages 2k−1 (left) and 2k (right). With an odd page count the last leaf has no back: it
+  shows plain paper there. A leaf is hard if either of its pages says `hard` (a back cover is the back of the last
+  leaf); otherwise it turns with its front page's paper, or its back page's if the front names none.
+- **Single**: every page is a leaf of its own, its back is the front showing through (as the renderer does without
+  a back layer), and the page under it is the next one. The spine is the page's left edge. The canvas is the
+  component's box, so a forward turn swings the page out over the left edge and is clipped there, as reading apps on
+  a phone do; a backward turn starts with a touch on a strip along the left edge and brings the previous page in
+  from beyond it (the mirrored sheet the renderer already draws). The renderer needs no change for this: the spine
+  is placed at the left edge instead of the middle and no left page is drawn.
+
+`leaf` in events is the leaf index under these rules (in single display, the page index).
+
+`page` is the page the application asked for or the reader turned to: setting it keeps the value as set (the
+spread that contains it is shown); after a turn it becomes the first page shown — the left page of the new spread,
+or the right one when it lies alone, or the page itself in single display. It never changes in any other way, so a
+framework that binds it both ways does not loop.
+
+### `<le-pli>`
+
+Attributes and properties:
+
+- `page` — the current page, 0-based. In a spread, the spread that contains it is shown. Setting it jumps there at
+  once. Default 0.
+- `display` — `single` | `spread`. Default `spread`.
+- `paper` — default paper for pages that do not name one: a rod preset name (`newspaper`, `book`, `magazine`,
+  `card`) or `hard`. Default `book`.
+- `interaction` — `turn` only in this step; `select` and `read` are reserved.
+- `perspective` — 0..1, default 0.4.
+
+Read-only properties: `pageCount`, `turning` (a leaf is moving).
+
+Events (detail in brackets):
+
+- `pagechange` `{ page, previous, reason: 'turn' | 'set' }` — after a leaf has settled turned, or `page` was set.
+- `turnstart` `{ direction: 'forward' | 'backward', leaf }` — a touch has taken a leaf.
+- `turnend` `{ direction, leaf, turned: boolean }` — the leaf has come to rest.
+
+Sizing: the component takes the size its CSS gives it. Pages keep an aspect ratio (`aspect` attribute, default
+`3/4`, width over height of one page) and are made as large as fits: two side by side in a spread. By default the
+pages fill the box; a lifted sheet that reaches past the box is clipped by it. `room` (attribute, property and the
+CSS custom property `--le-pli-room`, CSS px, default 0; one value or top/right/bottom/left like `padding`) keeps
+space around the pages inside the box for the lifted sheet, its perspective and its shadow. `room` is unrelated to
+the paper's edge zone (`edge`, how far from the page's free edge a touch counts as taking the edge), which stays a
+paper setting. With no height from CSS, the height follows from the width, the aspect and `room`. Each
+`<le-pli-page>` is given the page size in CSS pixels (see Constraints); authors lay out page content against that
+box.
+
+Re-capture: pages are watched by the capture module as on the stand (HTML-in-Canvas reports paints itself, the
+fallback watches DOM, size, images, fonts and stylesheets); every texture update redraws the book at rest. A
+framework patching page content therefore just works.
+
+Changes during a turn: a change of size, `display`, `page` or the set of pages cancels the turn in progress — the
+leaf is put back where it was, `turnend` fires with `turned: false`, then the change applies. A change of `paper`
+or `perspective` applies from the next turn (perspective at once at rest).
+
+### `<le-pli-page>`
+
+- `paper` — this page's paper, same values as on `<le-pli>`.
+- Any other content is the page. The element has no shadow root and no styling of its own beyond the size the
+  component gives it.
+
+### Packaging
+
+A monorepo (npm workspaces) publishing one package per audience, so people install only their framework's code:
+
+- `le-pli` — the core: `paper`, `book`, `capture`, `render`, `view`. No framework, no side effects, safe to
+  import on a server. Every component package depends on it.
+- `le-pli-element` — `<le-pli>` and `<le-pli-page>` (this step), with a `define` entry that registers them.
+- Later, one each, with the framework as a peer dependency and built with the framework's own packaging tool where
+  it has one: `le-pli-react` (also usable from Preact through `preact/compat`; a native Preact package only if that
+  proves insufficient), `le-pli-vue`, `le-pli-svelte` (svelte-package), `le-pli-solid`, `le-pli-angular`
+  (ng-packagr).
+
+This step sets up the workspace with the first two packages; the rest only need to fit into it. Each package is ES
+modules with type declarations. Package names are checked for availability on npm before the first publish; a
+scope (`@le-pli/…`) is the fallback.
+
+### The stand
+
+`stand/book.html` uses `<le-pli>`: the generated pages become `<le-pli-page>` children (covers with `paper="hard"`),
+the controls set `paper`, `display` and `perspective`, and the page number comes from `pagechange`. The main stand
+keeps working on the lower-level modules, as the laboratory for paper.
+
+## Risks
+
+- **Iframes.** foliate-js renders into an iframe. Whether HTML-in-Canvas can paint an iframe's content is unknown;
+  the foreignObject fallback can copy a same-origin iframe's document but not a cross-origin one. A short spike
+  before the External source is designed; it does not block this step.
+- **Rest state.** In this step the canvas always shows the pages, also at rest (as `stand/book.ts` does). Text
+  selection later needs the real HTML pages visible at rest, as the main stand does with the fallback; the element
+  must not take choices that make that hard (for example hiding pages with `visibility`, which the fallback copies
+  into its clones — use opacity or stacking).
+
+## Left to the builder
+
+- Directory layout of the workspace and of each package; where today's `src/` modules move.
+- Internal structure of `book` and `view` (classes or closures), names of internal functions, file split inside it.
+- How values set before the upgrade are recovered (the usual "upgrade property" pattern is fine).
+- The width of the backward-turn strip in the single display, and the edge zone values passed to the models.
+- Test layout: model and book logic in Node-side tests like `tests/paper`, the element in browser tests like
+  `tests/stand`. Browser tests cover the fallback everywhere and HTML-in-Canvas where the test browser has it.
+- Build tooling for the two entries and the type declarations (Vite library mode plus `tsc` declarations is fine).
