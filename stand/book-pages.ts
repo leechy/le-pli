@@ -50,7 +50,7 @@ const TEXT = [
 export interface BookPage { el: HTMLElement; number: number }
 
 /**
- * Builds a hard-bound book: the front cover and its endpaper, `count` text pages (count even; page 1 is a
+ * Builds a hard-bound book as <le-pli-page> children of `host` (covers with paper="hard"): the front cover and its endpaper, `count` text pages (count even; page 1 is a
  * right-hand page), the back endpaper and the back cover. The first and the last leaf are the covers.
  */
 export function makeBook(host: Element, count: number): BookPage[] {
@@ -58,14 +58,16 @@ export function makeBook(host: Element, count: number): BookPage[] {
     const s = document.createElement('style'); s.id = 'bk-style'; s.textContent = CSS; document.head.append(s);
   }
   const pages: BookPage[] = [];
-  const add = (className: string, html: string, number = 0): void => {
-    const el = document.createElement('div'); el.className = `bk ${className}`; el.innerHTML = html; host.append(el); pages.push({ el, number });
+  const add = (className: string, html: string, number = 0, paper?: string): void => {
+    const el = document.createElement('le-pli-page'); el.className = `bk ${className}`; el.innerHTML = html;
+    if (paper) el.setAttribute('paper', paper);
+    host.append(el); pages.push({ el, number });
   };
-  add('cover', '<h1>Лист и рука</h1><p>опыт о перелистывании</p>');
+  add('cover', '<h1>Лист и рука</h1><p>опыт о перелистывании</p>', 0, 'hard');
   add('endpaper l', '');
   for (let n = 1; n <= count; n++) add(`${n % 2 ? 'r' : 'l'}${n === 1 ? ' title' : n === count ? ' end' : ''}`, content(n, count), n);
   add('endpaper r', '');
-  add('cover', '<p>le-pli</p>');
+  add('cover', '<p>le-pli</p>', 0, 'hard');
   return pages;
 }
 
@@ -86,7 +88,7 @@ function content(n: number, count: number): string {
   return `${head}<p>${t(i)}</p><p>${t(i + 1)}</p><p>${t(i + 2)}</p><p>${t(i + 3)}</p>${num}`;
 }
 
-/** Sizes a page to `width`×`height` CSS px; the type scales with the width (16 px at 600 px). */
-export function sizePage(el: HTMLElement, width: number, height: number): void {
-  el.style.width = `${width}px`; el.style.height = `${height}px`; el.style.fontSize = `${(16 * width) / 600}px`;
+/** The type scales with the page's width: 16 px at 600 px. */
+export function scaleType(el: HTMLElement, width: number): void {
+  el.style.fontSize = `${(16 * width) / 600}px`;
 }
