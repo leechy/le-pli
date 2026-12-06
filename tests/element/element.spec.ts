@@ -1,0 +1,114 @@
+import { test, expect, type Page } from '@playwright/test';
+import { PNG } from 'pngjs';
+
+const STAND = 'http://127.0.0.1:5189';
+test.use({ viewport: { width: 900, height: 700 } });
+// <le-pli> is 800×534 at the top-left corner: a spread of two 400×533 pages, the spine at x = 400.
+const SPINE = { x: 400, y: 0 }, PAGE = { width: 400, height: 533 };
+type El = HTMLElement & Record<string, unknown>;
+declare global { interface Window { elTest: { el: El; log: string[]; children(): string[]; before: string[] } } }
+
+async function open(page: Page, query = '') {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto(`${STAND}/element-test.html${query}`);
+  await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
+  return errors;
+}
+/** A finger dragged across, at a human pace; `release: false` keeps it down. */
+async function drag(page: Page, from: number, to: number, o: { y?: number; release?: boolean } = {}) {
+  const y = SPINE.y + (o.y ?? 0.6) * PAGE.height;
+  await page.mouse.move(SPINE.x + from * PAGE.width, y); await page.mouse.down();
+  for (let i = 1; i <= 30; i++) { await page.waitForTimeout(8); await page.mouse.move(SPINE.x + (from + ((to - from) * i) / 30) * PAGE.width, y); }
+  if (o.release !== false) await page.mouse.up();
+}
+const settled = (page: Page) => expect.poll(() => page.evaluate(() => window.elTest.el.turning), { timeout: 8000 }).toBe(false);
+const log = (page: Page) => page.evaluate(() => window.elTest.log);
+async function pixel(page: Page, x: number, y: number): Promise<string> {
+  const png = PNG.sync.read(await page.screenshot({ clip: { x, y, width: 1, height: 1 } }));
+  return '#' + [0, 1, 2].map(i => png.data[i].toString(16).padStart(2, '0')).join('');
+}
+
+test('six pages, a drag turns forward and fires the events in order', async ({ page }) => {
+  const errors = await open(page);
+  expect(await page.evaluate(() => window.elTest.el.pageCount)).toBe(6);
+  expect(await pixel(page, SPINE.x + 200, 260)).toBe('#ff0000');
+  await drag(page, 0.9, -0.7); await settled(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
+  expect(await log(page)).toEqual([
+    'turnstart {"direction":"forward","leaf":0}', 'turnend {"direction":"forward","leaf":0,"turned":true}', 'pagechange {"page":1,"previous":0,"reason":"turn"}',
+  ]);
+  expect(await pixel(page, SPINE.x + 200, 260)).toBe('#0000ff');
+  expect(errors).toEqual([]);
+});
+
+test('setting page jumps and fires pagechange reason set', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => { window.elTest.el.page = 4; });
+  expect(await log(page)).toEqual(['pagechange {"page":4,"previous":0,"reason":"set"}']);
+  await page.evaluate(() => window.elTest.el.setAttribute('page', '2'));
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(2);
+});
+
+test('display single shows one page', async ({ page }) => {
+  await open(page, '?single');
+  expect(await page.evaluate(() => window.elTest.el.display)).toBe('single');
+  // Single: the page fills the height, its left edge is the spine.
+  await page.evaluate(() => { window.elTest.el.style.width = '400px'; });
+  await page.waitForTimeout(100);
+  const right = await page.evaluate(() => [...document.querySelectorAll('le-pli-page:state(right)')].map(p => [...p.parentNode!.children].indexOf(p)));
+  expect(right).toEqual([0]);
+  await page.mouse.move(360, 300); await page.mouse.down();
+  for (let i = 1; i <= 30; i++) { await page.waitForTimeout(8); await page.mouse.move(360 - i * 20, 300); }
+  await page.mouse.up(); await settled(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
+});
+
+test('properties set before define survive the upgrade', async ({ page }) => {
+  await open(page, '?page=3');
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(3);
+  expect(await page.evaluate(() => Object.prototype.hasOwnProperty.call(window.elTest.el, 'page'))).toBe(false);
+  expect(await pixel(page, SPINE.x - 200, 260)).toBe('#ffff00'); // spread 2: pages 3 and 4
+});
+
+test('detached and attached again it still turns', async ({ page }) => {
+  const errors = await open(page);
+  await page.evaluate(async () => { const el = window.elTest.el, at = el.parentNode!; el.remove(); await new Promise(r => setTimeout(r, 50)); at.append(el); await new Promise(r => setTimeout(r, 300)); });
+  await drag(page, 0.9, -0.7); await settled(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('removing a page during a turn', async ({ page }) => {
+  await open(page);
+  await drag(page, 0.9, 0.3, { release: false });
+  expect(await page.evaluate(() => window.elTest.el.turning)).toBe(true);
+  await page.evaluate(() => window.elTest.el.lastElementChild!.remove());
+  await expect.poll(() => log(page)).toContain('turnend {"direction":"forward","leaf":0,"turned":false}');
+  expect(await page.evaluate(() => window.elTest.el.pageCount)).toBe(5);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.elTest.el.turning)).toBe(false);
+});
+
+test('a box with no size waits', async ({ page }) => {
+  const errors = await open(page, '?hidden');
+  await page.evaluate(() => { window.elTest.el.style.display = ''; });
+  await expect.poll(() => pixel(page, SPINE.x + 200, 260), { timeout: 5000 }).toBe('#ff0000');
+  expect(errors).toEqual([]);
+});
+
+test('children are untouched', async ({ page }) => {
+  await open(page);
+  await drag(page, 0.9, -0.7); await settled(page);
+  await page.evaluate(() => { window.elTest.el.page = 4; window.elTest.el.display = 'single'; });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.elTest.children())).toEqual(await page.evaluate(() => window.elTest.before));
+});
+
+test('page states', async ({ page }) => {
+  await open(page);
+  const at = () => page.evaluate(() => ['left', 'right', 'current'].map(s => [...document.querySelectorAll(`le-pli-page:state(${s})`)].map(p => [...p.parentNode!.children].indexOf(p))));
+  expect(await at()).toEqual([[], [0], [0]]);
+  await page.evaluate(() => { window.elTest.el.page = 3; });
+  expect(await at()).toEqual([[3], [4], [3, 4]]);
+});

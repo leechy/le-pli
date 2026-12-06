@@ -3,8 +3,15 @@
   "version": "0.0.0",
   "description": "<le-pli>: the le-pli page-turning book as a web component.",
   "type": "module",
-  "sideEffects": ["./src/define.ts"],
-  "exports": { ".": "./src/index.ts" },
-  "dependencies": { "le-pli": "*" },
+  "sideEffects": [
+    "./src/define.ts"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./define": "./src/define.ts"
+  },
+  "dependencies": {
+    "le-pli": "*"
+  },
   "license": "ISC"
 }

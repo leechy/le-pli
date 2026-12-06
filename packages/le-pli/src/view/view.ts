@@ -61,6 +61,8 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       captures.set(el, c);
     }
     capturer.onaftercapture = () => { if (!book.turning) view.draw(); };
+    // onupdate reports later captures only: draw once the first textures are in.
+    void Promise.all([...captures.values()].map(c => c.ready)).then(() => { if (!disposed && !book.turning) view.draw(); });
   }
 
   const layer = (page: number | null): Layer | null => {

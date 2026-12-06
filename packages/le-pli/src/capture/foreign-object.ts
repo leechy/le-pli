@@ -129,10 +129,13 @@ export async function renderToImage(el: HTMLElement, opts: { scale: number; css:
   // Inside an SVG image <a href> is not a link (Chromium, WebKit), so the UA rule for links (colour, underline) is lost: carry it over.
   const cloned = links(clone);
   links(el).forEach((a, i) => { const cs = getComputedStyle(a); cloned[i].style.color = cs.color; cloned[i].style.textDecoration = cs.textDecoration; });
-  // The clone stands alone in the SVG: pin the box the element got from its surroundings (percent sizes, flex, positioning).
-  const positioned = getComputedStyle(el).position !== 'static';
+  // The clone stands alone in the SVG: pin the box the element got from its surroundings (percent sizes, flex,
+  // positioning, and its display: a custom element made a block by a rule the clone does not see — a parent's
+  // selector, a shadow root's ::slotted — would fall back to inline and ignore its size).
+  const own = getComputedStyle(el), positioned = own.position !== 'static';
+  const display = own.display === 'inline' ? 'inline-block' : own.display;
   Object.assign(clone.style, {
-    margin: '0', boxSizing: 'border-box', width: `${width}px`, height: `${height}px`, flex: 'none', float: 'none',
+    display, margin: '0', boxSizing: 'border-box', width: `${width}px`, height: `${height}px`, flex: 'none', float: 'none',
     transform: 'none', inset: 'auto', position: positioned ? 'relative' : 'static', // stay a containing block if it was one
   });
   const xhtml = new XMLSerializer().serializeToString(clone);
