@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 // Test bench: builds scenes from the lab fixture and hands results back to Playwright as PNG data URLs.
-import { createCapturer } from '../../src/capture';
-import type { Align, Backend, Capturer, Fit, PageCapture, Rect, Size } from '../../src/capture';
-import { prepareCss, renderToImage, warmUp } from '../../src/capture/foreign-object';
+import { createCapturer } from '../../packages/le-pli/src/capture';
+import type { Align, Backend, Capturer, Fit, PageCapture, Rect, Size } from '../../packages/le-pli/src/capture';
+import { prepareCss, renderToImage, warmUp } from '../../packages/le-pli/src/capture/foreign-object';
 // Imported raw: fetched as a page, Vite's dev server would inject its client script into the fragment.
 import rawFragment from '../../lab/fixture/page.frag.html?raw';
 

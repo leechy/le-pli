@@ -1,4 +1,4 @@
-import { defaults, models, run, type PaperModel } from '../src/paper';
+import { defaults, models, run, type PaperModel } from '../packages/le-pli/src/paper';
 import { makePage } from './fixture';
 import { toRecording, toReview } from './recorder';
 import { validateRecording, validateReview, type PointerEventRecord } from './recording';

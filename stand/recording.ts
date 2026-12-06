@@ -1,6 +1,6 @@
 // Data kept by the stand. A gesture (Recording) and its evaluation against a model (Review) are stored apart:
 // the intent belongs to the gesture, the "does it feel natural" rating to the pair gesture + model with its values.
-import type { Size } from '../src/capture/types';
+import type { Size } from '../packages/le-pli/src/capture/types';
 
 export interface PointerEventRecord {
   /** Milliseconds since the first event of the gesture. */

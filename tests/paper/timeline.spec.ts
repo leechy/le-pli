@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { pointersAt, type TimedEvent } from '../../src/paper/timeline';
+import { pointersAt, type TimedEvent } from '../../packages/le-pli/src/paper/timeline';
 
 const ev = (t: number, id: number, type: TimedEvent['type'], x: number, y: number): TimedEvent => ({ t, id, type, x, y });
 

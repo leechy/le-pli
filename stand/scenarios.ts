@@ -1,7 +1,7 @@
 // Scripted finger paths for looking at a paper model from the side, on a 600 × 800 sheet.
 // They follow what a hand does to a real book page: tap, drag the wrong way, push the page into a hump,
 // push on until it comes over the finger, take the edge across.
-import type { TimedEvent } from '../src/paper';
+import type { TimedEvent } from '../packages/le-pli/src/paper';
 
 /** One straight stroke after another; `ms` is the time each stroke takes. A stroke to the same point is a pause. */
 function path(start: [number, number], strokes: [x: number, y: number, ms: number][]): TimedEvent[] {

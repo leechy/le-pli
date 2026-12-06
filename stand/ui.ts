@@ -1,7 +1,7 @@
 // The stand's controls. Two modes:
 //   Play — nothing is recorded or asked; the sliders are there to experiment with.
 //   Rate — every gesture ends in a rating window over the page; until it is saved or cancelled no new gesture can start.
-import { PAPERS, defaults, models, type PaperModel } from '../src/paper';
+import { PAPERS, defaults, models, type PaperModel } from '../packages/le-pli/src/paper';
 import { toRecording, toReview } from './recorder';
 import type { Recording } from './recording';
 import type { GestureResult, Outcome, StandScene } from './scene';

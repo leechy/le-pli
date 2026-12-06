@@ -1,5 +1,5 @@
 // Headless replay: the stand's tools open this page, hand it a recording and get the outcome and a filmstrip back.
-import { defaults, models, run } from '../src/paper';
+import { defaults, models, run } from '../packages/le-pli/src/paper';
 import type { Recording } from './recording';
 import { createScene } from './scene';
 

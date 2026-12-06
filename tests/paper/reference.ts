@@ -1,5 +1,5 @@
 // A fingerprint of what the rod model does to a scripted gesture: used to prove that a change left old behaviour alone.
-import { STEP, checksum, defaults, models, pointersAt, stepTime } from '../../src/paper';
+import { STEP, checksum, defaults, models, pointersAt, stepTime } from '../../packages/le-pli/src/paper';
 import { scenarios } from '../../stand/scenarios';
 
 export interface Reference { steps: number; settled: string | null; trail: string }

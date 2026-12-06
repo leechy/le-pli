@@ -1,5 +1,5 @@
 {
-  "name": "le-pli",
+  "name": "le-pli-workspace",
   "version": "1.0.0",
   "scripts": {
     "test": "playwright test",
@@ -44,5 +44,9 @@
   "type": "module",
   "dependencies": {
     "firebase": "^13.4.0"
-  }
+  },
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ]
 }

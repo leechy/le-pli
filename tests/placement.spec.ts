@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { computeRect } from '../src/capture/placement';
+import { computeRect } from '../packages/le-pli/src/capture/placement';
 
 const sheet = { width: 600, height: 800 };
 

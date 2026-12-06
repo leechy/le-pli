@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 // Test bench for the sheet renderer: two captured pages, a hand-made mesh, one frame back as a PNG.
-import { createCapturer } from '../../src/capture';
-import { flatGrid } from '../../src/paper';
-import { createSheetRenderer, type Scene } from '../../src/render/sheet-renderer';
+import { createCapturer } from '../../packages/le-pli/src/capture';
+import { flatGrid } from '../../packages/le-pli/src/paper';
+import { createSheetRenderer, type Scene } from '../../packages/le-pli/src/render/sheet-renderer';
 import rawFragment from '../../lab/fixture/page.frag.html?raw';
 
 const fragment = rawFragment.replace('pic.svg', '/lab/fixture/pic.svg');

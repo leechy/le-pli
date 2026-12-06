@@ -7,6 +7,14 @@ export default defineConfig({
   root: 'stand',
   publicDir: false,
   plugins: [devStore()],
+  // The workspace packages from their sources (the published builds are not needed to run the stand).
+  resolve: {
+    alias: [
+      { find: /^le-pli-element\/define$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli-element/src/define.ts') },
+      { find: /^le-pli-element$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli-element/src/index.ts') },
+      { find: /^le-pli$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli/src/index.ts') },
+    ],
+  },
   // Saved recordings land in stand/data/: do not reload the page under the person's finger when one is written.
   server: { fs: { allow: ['..'] }, watch: { ignored: ['**/stand/data/**', '**/stand/out/**'] } },
   // Pre-bundle at start-up: discovered lazily, these make the dev server reload the page on its first visit.

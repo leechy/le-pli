@@ -1,5 +1,5 @@
 // Headless side-view filmstrips: the stand's tool opens this page and asks for scripted scenarios.
-import { STEP, checksum, defaults, models, pointersAt, stepTime, PAPERS } from '../src/paper';
+import { STEP, checksum, defaults, models, pointersAt, stepTime, PAPERS } from '../packages/le-pli/src/paper';
 import { scenarios } from './scenarios';
 import { drawSection } from './side-view';
 

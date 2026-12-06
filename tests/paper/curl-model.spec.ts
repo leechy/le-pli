@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { STEP, defaults, models, pointersAt, run, type TimedEvent } from '../../src/paper';
+import { STEP, defaults, models, pointersAt, run, type TimedEvent } from '../../packages/le-pli/src/paper';
 
 const sheet = { width: 600, height: 800 };
 const fresh = () => { const m = models.curl(); m.reset(sheet, defaults(m)); return m; };

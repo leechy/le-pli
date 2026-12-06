@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { PAPERS } from '../../src/paper/rod-model';
+import { PAPERS } from '../../packages/le-pli/src/paper/rod-model';
 import { scenarios } from '../../stand/scenarios';
 import { referenceRun, type Reference } from './reference';
 

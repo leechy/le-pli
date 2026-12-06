@@ -1,0 +1,9 @@
+{
+  "name": "le-pli",
+  "version": "0.0.0",
+  "description": "Realistic page turning for the web: HTML pages bent like paper in WebGL. The framework-free core.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": { ".": "./src/index.ts" },
+  "license": "ISC"
+}

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { STEP, checksum, defaults, models, pointersAt, stepTime, type PaperModel, type TimedEvent } from '../../src/paper';
-import { PAPERS } from '../../src/paper/rod-model';
+import { STEP, checksum, defaults, models, pointersAt, stepTime, type PaperModel, type TimedEvent } from '../../packages/le-pli/src/paper';
+import { PAPERS } from '../../packages/le-pli/src/paper/rod-model';
 import { scenarios } from '../../stand/scenarios';
 
 const sheet = { width: 600, height: 800 };

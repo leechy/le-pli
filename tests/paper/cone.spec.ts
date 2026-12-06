@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { buildFan, createFan, fanPoint, type Fan } from '../../src/paper/cone';
+import { buildFan, createFan, fanPoint, type Fan } from '../../packages/le-pli/src/paper/cone';
 
 const N = 48, SEG = 12.5, HEIGHT = 800, BASE = 300;
 

@@ -1,11 +1,11 @@
 // The book stand: an open book of generated pages. A touch on the right page turns it forward (to the left),
 // a touch on the left page turns it back (to the right): the same paper model, mirrored about the spine.
 // Leaf i carries page 2i+1 on its front and page 2i+2 on its back; spread k shows pages 2k (left) and 2k+1 (right).
-import { createCapturer } from '../src/capture';
-import { supportsHtmlInCanvas } from '../src/capture/html-in-canvas';
-import type { PageCapture, Size } from '../src/capture/types';
-import { PAPERS, STEP, defaults, models, pointersAt, stepTime, type PaperModel, type TimedEvent } from '../src/paper';
-import { createSheetRenderer, type Layer } from '../src/render/sheet-renderer';
+import { createCapturer } from '../packages/le-pli/src/capture';
+import { supportsHtmlInCanvas } from '../packages/le-pli/src/capture/html-in-canvas';
+import type { PageCapture, Size } from '../packages/le-pli/src/capture/types';
+import { PAPERS, STEP, defaults, models, pointersAt, stepTime, type PaperModel, type TimedEvent } from '../packages/le-pli/src/paper';
+import { createSheetRenderer, type Layer } from '../packages/le-pli/src/render/sheet-renderer';
 import { makeBook, sizePage } from './book-pages';
 import { assetsReady } from './fixture';
 

@@ -1,8 +1,8 @@
 // Does the capture module work in this browser? Captures one book page, shows its texture next to the live page
 // and saves a report, so that a phone can be checked just by opening this page.
-import { createCapturer } from '../src/capture';
-import { supportsHtmlInCanvas } from '../src/capture/html-in-canvas';
-import { createSheetRenderer } from '../src/render/sheet-renderer';
+import { createCapturer } from '../packages/le-pli/src/capture';
+import { supportsHtmlInCanvas } from '../packages/le-pli/src/capture/html-in-canvas';
+import { createSheetRenderer } from '../packages/le-pli/src/render/sheet-renderer';
 import { SHEET, assetsReady, makePage, textureToCanvas } from './fixture';
 import { newId, type CheckReport } from './recording';
 import { store } from './store';

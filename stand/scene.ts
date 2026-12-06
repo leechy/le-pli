@@ -1,11 +1,11 @@
 // The stand's scene: three book pages, their capture, the sheet renderer, pointer input and the fixed-step loop.
 // With HTML-in-Canvas the pages live inside the canvas and the canvas always draws them. Elsewhere the pages are
 // plain HTML and the canvas is shown only from the first touch until the sheet has settled.
-import { createCapturer } from '../src/capture';
-import { supportsHtmlInCanvas } from '../src/capture/html-in-canvas';
-import type { PageCapture, Size } from '../src/capture/types';
-import { STEP, checksum, pointersAt, stepTime, type PaperModel, type Settled } from '../src/paper';
-import { createSheetRenderer } from '../src/render/sheet-renderer';
+import { createCapturer } from '../packages/le-pli/src/capture';
+import { supportsHtmlInCanvas } from '../packages/le-pli/src/capture/html-in-canvas';
+import type { PageCapture, Size } from '../packages/le-pli/src/capture/types';
+import { STEP, checksum, pointersAt, stepTime, type PaperModel, type Settled } from '../packages/le-pli/src/paper';
+import { createSheetRenderer } from '../packages/le-pli/src/render/sheet-renderer';
 import { assetsReady, makePage } from './fixture';
 import type { PointerEventRecord } from './recording';
 

@@ -1,5 +1,5 @@
 // Side view: the sheet's cross-section as the model sees it — the page from its bottom edge.
-import type { Section } from '../src/paper';
+import type { Section } from '../packages/le-pli/src/paper';
 
 export interface Box { x: number; y: number; width: number; height: number }
 

@@ -13,10 +13,21 @@
     "skipLibCheck": true,
     "types": [
       "node"
-    ]
+    ],
+    "paths": {
+      "le-pli": [
+        "./packages/le-pli/src/index.ts"
+      ],
+      "le-pli-element": [
+        "./packages/le-pli-element/src/index.ts"
+      ],
+      "le-pli-element/define": [
+        "./packages/le-pli-element/src/define.ts"
+      ]
+    }
   },
   "include": [
-    "src",
+    "packages",
     "tests",
     "stand",
     "vite.config.ts",

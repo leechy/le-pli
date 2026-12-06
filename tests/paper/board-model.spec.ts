@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { STEP, defaults, models, type Pointer, type PaperModel } from '../../src/paper';
+import { STEP, defaults, models, type Pointer, type PaperModel } from '../../packages/le-pli/src/paper';
 
 const SHEET = { width: 600, height: 800 };
 function board(over: Record<string, number> = {}): PaperModel { const m = models.board(); m.reset(SHEET, { ...defaults(m), ...over }); return m; }
