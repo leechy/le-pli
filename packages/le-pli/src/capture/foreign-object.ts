@@ -138,6 +138,8 @@ export async function renderToImage(el: HTMLElement, opts: { scale: number; css:
     display, margin: '0', boxSizing: 'border-box', width: `${width}px`, height: `${height}px`, flex: 'none', float: 'none',
     transform: 'none', inset: 'auto', position: positioned ? 'relative' : 'static', // stay a containing block if it was one
   });
+  // Custom properties the element inherits from its ancestors (a theme, a component's sizes) are lost with them.
+  for (let i = 0; i < own.length; i++) { const name = own[i]; if (name.startsWith('--') && !clone.style.getPropertyValue(name)) clone.style.setProperty(name, own.getPropertyValue(name)); }
   const xhtml = new XMLSerializer().serializeToString(clone);
   // The stylesheet text is XML character data here: escape it, or one "&" (CSS nesting, a URL) makes the SVG undecodable.
   const style = `<style xmlns="${XHTML}">${css.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</style>`;

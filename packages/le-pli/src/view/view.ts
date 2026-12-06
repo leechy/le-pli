@@ -84,10 +84,13 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     if (disposed || gl!.isContextLost()) return;
     const type: Touch['type'] = e.type === 'pointerdown' ? 'down' : e.type === 'pointermove' ? 'move' : e.type === 'pointerup' ? 'up' : 'cancel';
     if (type !== 'down' && !fingers.has(e.pointerId)) return;
-    const r = canvas.getBoundingClientRect(), x0 = r.left + size.spine.x, y0 = r.top + size.spine.y;
+    // On screen the canvas may be scaled by an ancestor's transform: back to its own CSS pixels.
+    const r = canvas.getBoundingClientRect(), sx = r.width / (size.width || 1), sy = r.height / (size.height || 1);
     const batch = type === 'move' && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     const was = book.turning;
-    for (const c of batch.length ? batch : [e]) book.touch({ type, id: e.pointerId, x: c.clientX - x0, y: c.clientY - y0, t: c.timeStamp });
+    for (const c of batch.length ? batch : [e]) {
+      book.touch({ type, id: e.pointerId, x: (c.clientX - r.left) / sx - size.spine.x, y: (c.clientY - r.top) / sy - size.spine.y, t: c.timeStamp });
+    }
     if (type === 'down') {
       if (!book.turning) return; // not on a page that can turn: leave the event to the page
       fingers.add(e.pointerId);

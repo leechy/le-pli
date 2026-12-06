@@ -154,8 +154,8 @@ export class LePliElement extends Base {
     for (const p of this.#pages) if (!pages.includes(p)) p._place?.(null);
     this.#pages = pages; this.#papersSeen = papers;
     this.#book.setPages(papers);
-    this.#collected = true;
-    if (this.#wantPage !== null) { const want = this.#wantPage; this.#wantPage = null; this.#book.setPage(want); }
+    this.#collected = pages.length > 0; // until there are pages, a page asked for is kept
+    if (this.#collected && this.#wantPage !== null) { const want = this.#wantPage; this.#wantPage = null; this.#book.setPage(want); }
     this.#view?.setPages(pages);
     this.#placePages();
   }
@@ -163,7 +163,8 @@ export class LePliElement extends Base {
   #layout(): void {
     const view = this.#view;
     if (!view) return;
-    const rect = this.getBoundingClientRect();
+    // Layout sizes, not getBoundingClientRect(): an ancestor's transform must not shrink the pages.
+    const rect = { width: this.offsetWidth, height: this.offsetHeight };
     // No height from CSS: the element sized itself last time (or is 0 high); let the width decide.
     const auto = this.#ownHeight !== null ? Math.abs(rect.height - this.#ownHeight) < 0.5 : rect.height === 0 && rect.width > 0;
     const roomValue = this.#room ?? (getComputedStyle(this).getPropertyValue('--le-pli-room').trim() || 0);

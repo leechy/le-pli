@@ -6,7 +6,7 @@ test.use({ viewport: { width: 900, height: 700 } });
 // <le-pli> is 800×534 at the top-left corner: a spread of two 400×533 pages, the spine at x = 400.
 const SPINE = { x: 400, y: 0 }, PAGE = { width: 400, height: 533 };
 type El = HTMLElement & Record<string, unknown>;
-declare global { interface Window { elTest: { el: El; log: string[]; children(): string[]; before: string[] } } }
+declare global { interface Window { elTest: { el: El; log: string[]; children(): string[]; before: string[]; addPages(): void } } }
 
 async function open(page: Page, query = '') {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
@@ -111,4 +111,38 @@ test('page states', async ({ page }) => {
   expect(await at()).toEqual([[], [0], [0]]);
   await page.evaluate(() => { window.elTest.el.page = 3; });
   expect(await at()).toEqual([[3], [4], [3, 4]]);
+});
+
+test('moved in the middle of a drag, the mouse still turns pages', async ({ page }) => {
+  const errors = await open(page);
+  await drag(page, 0.9, 0.4, { release: false });
+  await page.evaluate(async () => { const el = window.elTest.el, at = el.parentNode!; el.remove(); at.append(el); await new Promise(r => setTimeout(r, 300)); });
+  await page.mouse.up();
+  await drag(page, 0.9, -0.7); await settled(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('a page set before the pages arrive is kept', async ({ page }) => {
+  await open(page, '?late&page=3');
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(3);
+  await page.evaluate(async () => { window.elTest.addPages(); await new Promise(r => setTimeout(r, 300)); });
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(3);
+  expect(await pixel(page, SPINE.x - 200, 260)).toBe('#ffff00');
+});
+
+test('a transformed ancestor does not shrink the pages', async ({ page }) => {
+  await open(page);
+  await page.evaluate(async () => { document.body.style.transform = 'scale(0.5)'; document.body.style.transformOrigin = '0 0'; await new Promise(r => setTimeout(r, 300)); });
+  expect(await page.evaluate(() => (window.elTest.el.firstElementChild as HTMLElement).offsetWidth)).toBe(400);
+  // A finger on the scaled right page still takes it.
+  await page.mouse.move(380, 160); await page.mouse.down();
+  for (let i = 1; i <= 30; i++) { await page.waitForTimeout(8); await page.mouse.move(380 - i * 10, 160); }
+  await page.mouse.up(); await settled(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
+});
+
+test('a page sees custom properties it inherits from the book', async ({ page }) => {
+  await open(page, '?var');
+  await expect.poll(() => pixel(page, SPINE.x + 200, 260), { timeout: 5000 }).toBe('#ff8000');
 });

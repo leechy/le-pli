@@ -110,7 +110,9 @@ export function createBook(options: BookOptions): Book {
     if (width <= 0 || height <= 0 || y < 0 || y > height || papers.length === 0) return null;
     const spread = spreadOf(page, display), open = shown(spread, papers.length, display);
     if (display === 'spread') {
-      if (x >= 0 && x <= width && open.right !== null) return { direction: 'forward', leaf: spread };
+      // Forward only when the turn leads somewhere: the last leaf of an odd count has nothing after it.
+      const next = shown(spread + 1, papers.length, display);
+      if (x >= 0 && x <= width && open.right !== null && (next.left !== null || next.right !== null)) return { direction: 'forward', leaf: spread };
       if (x < 0 && x >= -width && open.left !== null) return { direction: 'backward', leaf: spread - 1 };
       return null;
     }
@@ -168,6 +170,8 @@ export function createBook(options: BookOptions): Book {
     setValues(v) { values = { ...v }; },
 
     touch(t) {
+      // A new contact with the id of a cancelled one: the old contact's `up` was lost (a moved element, a lost context).
+      if (t.type === 'down') ignored.delete(t.id);
       if (ignored.has(t.id)) { if (t.type === 'up' || t.type === 'cancel') ignored.delete(t.id); return; }
       if (!gesture) {
         if (t.type !== 'down') return;

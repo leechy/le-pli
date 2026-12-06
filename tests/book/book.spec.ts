@@ -132,3 +132,26 @@ test('an unknown paper falls back to the default', () => {
   drag(b, 360, -300, 500);
   expect(b.page).toBe(1);
 });
+
+test('a finger of a cancelled turn that never lifted can turn again', () => {
+  const b = six();
+  b.touch({ type: 'down', id: 1, x: 380, y: 300, t: 0 });
+  for (let t = 8; t < 100; t += 8) { b.touch({ type: 'move', id: 1, x: 380 - t, y: 300, t }); b.advance(t); }
+  b.cancel(); // its `up` is lost (the element was moved, the context was lost)
+  const at = drag(b, 360, -300, 500, { at: 2000 });
+  expect(at).toBeGreaterThan(2000);
+  expect(b.page).toBe(1);
+});
+
+test('the last page of an odd count does not turn', () => {
+  const five = createBook({ papers: Array(5).fill(undefined) }); five.setPageSize(PAGE);
+  five.setPage(4);
+  five.touch({ type: 'down', id: 1, x: 300, y: 300, t: 0 });
+  expect(five.turning).toBe(false);
+  const one = createBook({ papers: [undefined] }); one.setPageSize(PAGE);
+  one.touch({ type: 'down', id: 1, x: 300, y: 300, t: 0 });
+  expect(one.turning).toBe(false);
+  const six_ = six(); six_.setPage(5);
+  six_.touch({ type: 'down', id: 1, x: -300, y: 300, t: 0 });
+  expect(six_.turning).toBe(true); // backward from the last spread still works
+});
