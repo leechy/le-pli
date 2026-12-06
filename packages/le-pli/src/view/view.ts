@@ -1,0 +1,145 @@
+// A book on a canvas: the capturer and the renderer set up on one canvas, page textures followed, a frame drawn
+// from the book's state, and the finger turned into the book's touches. Browser only, no framework: every
+// component (web component, React, Vue…) calls this and keeps only its own markup and lifecycle.
+import { createCapturer } from '../capture';
+import { supportsHtmlInCanvas } from '../capture/html-in-canvas';
+import type { PageCapture, Size } from '../capture/types';
+import type { Book, Touch } from '../book';
+import { createSheetRenderer, type Layer, type SheetRenderer } from '../render/sheet-renderer';
+
+export interface ViewSize {
+  /** The canvas's CSS size and the device pixel ratio. */
+  width: number; height: number; dpr: number;
+  /** The spine's top end and one page, CSS px from the canvas's top-left corner (see layoutBook). */
+  spine: { x: number; y: number }; page: Size;
+}
+
+export interface View {
+  /** The page elements, in page order. Inside the canvas when canCaptureInCanvas() said so, beside it otherwise. */
+  setPages(elements: readonly HTMLElement[]): void;
+  /** Sets the canvas's pixel size (its CSS size is the caller's) and where the pages lie. */
+  resize(size: ViewSize): void;
+  draw(): void;
+  /** Listens for the finger on `target` (the element the pages and canvas are in). */
+  attach(target: HTMLElement): void;
+  detach(): void;
+  /** Frees the GPU resources and listeners; safe to call more than once. */
+  dispose(): void;
+  /** Resolves when every page set so far has its first texture. */
+  readonly ready: Promise<void>;
+  perspective: number;
+  /** Shown outside a page's content and mixed into a back that shows the front through. 0..1. */
+  paperColor: [number, number, number];
+}
+
+/** Whether pages should go inside the canvas: the browser captures them there itself (HTML-in-Canvas). */
+export function canCaptureInCanvas(canvas: HTMLCanvasElement): boolean {
+  const gl = canvas.getContext('webgl2');
+  return !!gl && supportsHtmlInCanvas(gl);
+}
+
+export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?: 'auto' | 'foreign-object' }): View {
+  const { canvas, book } = o, backend = o.backend ?? 'auto';
+  const gl = canvas.getContext('webgl2');
+  if (!gl) throw new Error('le-pli: this browser has no WebGL2');
+  let capturer = createCapturer({ canvas, gl, backend });
+  let renderer: SheetRenderer = createSheetRenderer(gl);
+  let elements: HTMLElement[] = [];
+  const captures = new Map<HTMLElement, PageCapture>();
+  let size: ViewSize = { width: 0, height: 0, dpr: 1, spine: { x: 0, y: 0 }, page: { width: 0, height: 0 } };
+  let target: HTMLElement | null = null, frame = 0, disposed = false;
+  const fingers = new Set<number>();
+
+  /** (Re)registers every page at the current page size and drops the ones that are gone. */
+  function capture(): void {
+    const keep = new Set(elements);
+    for (const [el, c] of captures) if (!keep.has(el)) { c.release(); captures.delete(el); }
+    if (size.page.width <= 0 || size.page.height <= 0) return; // nothing to capture at: wait for a size
+    for (const [index, el] of elements.entries()) {
+      const c = capturer.add(el, { index, sheet: size.page });
+      c.onupdate = () => { if (!book.turning) view.draw(); };
+      captures.set(el, c);
+    }
+    capturer.onaftercapture = () => { if (!book.turning) view.draw(); };
+  }
+
+  const layer = (page: number | null): Layer | null => {
+    if (page === null) return null;
+    const el = elements[page], c = el && captures.get(el);
+    return c?.texture ? { texture: c.texture, rect: c.rect } : null;
+  };
+
+  function tick(): void {
+    frame = 0;
+    if (disposed || gl!.isContextLost()) return;
+    book.advance(performance.now());
+    view.draw();
+    if (book.turning) schedule();
+  }
+  function schedule(): void { if (!frame) frame = requestAnimationFrame(tick); }
+
+  function onPointer(e: PointerEvent): void {
+    if (disposed || gl!.isContextLost()) return;
+    const type: Touch['type'] = e.type === 'pointerdown' ? 'down' : e.type === 'pointermove' ? 'move' : e.type === 'pointerup' ? 'up' : 'cancel';
+    if (type !== 'down' && !fingers.has(e.pointerId)) return;
+    const r = canvas.getBoundingClientRect(), x0 = r.left + size.spine.x, y0 = r.top + size.spine.y;
+    const batch = type === 'move' && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    const was = book.turning;
+    for (const c of batch.length ? batch : [e]) book.touch({ type, id: e.pointerId, x: c.clientX - x0, y: c.clientY - y0, t: c.timeStamp });
+    if (type === 'down') {
+      if (!book.turning) return; // not on a page that can turn: leave the event to the page
+      fingers.add(e.pointerId);
+      try { target?.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+      if (!was) { view.draw(); schedule(); }
+    }
+    if (type === 'up' || type === 'cancel') fingers.delete(e.pointerId);
+    e.preventDefault();
+  }
+  const TYPES = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
+
+  function onLost(e: Event): void { e.preventDefault(); book.cancel(); fingers.clear(); cancelAnimationFrame(frame); frame = 0; }
+  function onRestored(): void {
+    if (disposed) return;
+    capturer.dispose(); renderer.dispose(); captures.clear();
+    capturer = createCapturer({ canvas, gl: gl!, backend }); renderer = createSheetRenderer(gl!);
+    capture(); view.draw();
+  }
+  canvas.addEventListener('webglcontextlost', onLost);
+  canvas.addEventListener('webglcontextrestored', onRestored);
+
+  const view: View = {
+    perspective: 0.4,
+    paperColor: [0.984, 0.965, 0.918],
+    get ready() { return Promise.all([...captures.values()].map(c => c.ready)).then(() => undefined); },
+    setPages(next) { elements = [...next]; capture(); view.draw(); },
+    resize(next) {
+      const pageChanged = next.page.width !== size.page.width || next.page.height !== size.page.height;
+      size = { ...next, spine: { ...next.spine }, page: { ...next.page } };
+      canvas.width = Math.max(1, Math.round(next.width * next.dpr)); canvas.height = Math.max(1, Math.round(next.height * next.dpr));
+      if (pageChanged) capture();
+      view.draw();
+    },
+    draw() {
+      if (disposed || gl!.isContextLost()) return;
+      const { dpr, spine, page } = size;
+      if (page.width <= 0 || page.height <= 0) { gl!.clearColor(0, 0, 0, 0); gl!.clear(gl!.COLOR_BUFFER_BIT); return; }
+      const f = book.frame(), front = f.sheet ? layer(f.sheet.front) : null;
+      renderer.draw({
+        sheet: { x: Math.round(spine.x * dpr), y: Math.round(spine.y * dpr), width: Math.round(page.width * dpr), height: Math.round(page.height * dpr) },
+        perspective: view.perspective, paper: view.paperColor,
+        left: layer(f.left), under: layer(f.under),
+        top: f.sheet && front ? { layer: front, back: layer(f.sheet.back), mirror: f.sheet.mirror, mesh: book.mesh, sheetSize: book.pageSize } : null,
+      });
+    },
+    attach(t) { view.detach(); target = t; for (const type of TYPES) t.addEventListener(type, onPointer); },
+    detach() { if (target) for (const type of TYPES) target.removeEventListener(type, onPointer); target = null; fingers.clear(); },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      view.detach(); cancelAnimationFrame(frame); frame = 0;
+      canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onRestored);
+      capturer.dispose(); renderer.dispose(); captures.clear();
+    },
+  };
+  return view;
+}
