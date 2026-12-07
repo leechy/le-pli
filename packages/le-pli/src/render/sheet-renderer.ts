@@ -26,26 +26,32 @@ export interface Scene {
   look?: Partial<Look>;
 }
 
-/** Light and shadow. Lengths are in sheet units (the mesh's: CSS px for a book). */
+/** Light and shadow: a lamp of some size above the book. Lengths are in sheet units (the mesh's: CSS px for a book). */
 export interface Look {
-  /** How far the shadow falls per unit of height, x and y: the light's direction. [0, 0] is a light straight above. */
+  /** Where the lamp stands off the spine's middle, per unit of its height, x and y: [0, 0] is straight above it. */
   light: [number, number];
-  /** Softness of the shadow's edge: the blur's reach. */
+  /** The lamp's height above the page. The closer it is, the more a rising sheet's shadow grows. */
+  distance: number;
+  /** The lamp's size: how fast the shadow's edge softens as the sheet rises (penumbra = size · h / (distance − h)). */
+  size: number;
+  /** Softness of the shadow's edge where the sheet touches the page. */
   blur: number;
-  /** Darkness of the shadow under a sheet far above the page, 0..1. */
+  /** Darkness of the shadow right at the page, 0..1. */
   darkness: number;
-  /** Darkness of the shadow a sheet casts while it lies on the page (off its place): its edge, 0..1. */
-  contact: number;
-  /** Height at which the shadow gets most of that darkness. */
-  falloff: number;
+  /** Darkness of the shadow of a sheet far above the page, 0..1: light gets in underneath. */
+  far: number;
+  /** Height over which the darkness goes from `darkness` toward `far`. */
+  fade: number;
   /** The sheet casts its shadow as if lifted this much: a sheet pressed on the page still shows its edge. */
   lift: number;
 }
-export const LOOK: Look = { light: [0.02, 0.08], blur: 16, darkness: 0.35, contact: 0.15, falloff: 12, lift: 1 };
+export const LOOK: Look = { light: [0.02, 0.08], distance: 900, size: 80, blur: 3, darkness: 0.4, far: 0.12, fade: 250, lift: 1 };
 
 export interface SheetRenderer { draw(scene: Scene): void; dispose(): void }
 
 const FLOATS = 8; // position 3, uv 2, normal 3
+/** The shadow mask is this many times smaller than the canvas each way: a blurred shadow needs no fine detail. */
+const MASK = 4;
 
 function compile(gl: WebGL2RenderingContext, type: GLenum, source: string): WebGLShader {
   const shader = gl.createShader(type)!;
@@ -98,10 +104,10 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
   const uniforms = { viewport: u('uViewport'), sheet: u('uSheet'), scale: u('uScale'), perspective: u('uPerspective'), shadow: u('uShadow'),
     texture: u('uTexture'), rect: u('uRect'), paper: u('uPaper'), twoSided: u('uTwoSided'), exact: u('uExact'),
     mirror: u('uMirror'), hasBack: u('uHasBack'), back: u('uBack'), backRect: u('uBackRect'),
-    light: u('uLight'), lift: u('uLift'), shade: u('uShade') };
+    lamp: u('uLamp'), lift: u('uLift'), shade: u('uShade') };
   const grids: Grid[] = [];
 
-  // The shadow: drawn into a mask (half resolution), blurred there, then laid over the pages.
+  // The shadow: drawn into a small mask, blurred there, then laid over the pages.
   const quadVs = compile(gl, gl.VERTEX_SHADER, QUAD_VERTEX), blurFs = compile(gl, gl.FRAGMENT_SHADER, BLUR_FRAGMENT), shadeFs = compile(gl, gl.FRAGMENT_SHADER, SHADE_FRAGMENT);
   const link = (fs: WebGLShader): WebGLProgram => {
     const p = gl.createProgram()!; gl.attachShader(p, quadVs); gl.attachShader(p, fs); gl.linkProgram(p);
@@ -109,7 +115,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     return p;
   };
   const blurProgram = link(blurFs), shadeProgram = link(shadeFs);
-  const blurUniforms = { source: gl.getUniformLocation(blurProgram, 'uSource'), step: gl.getUniformLocation(blurProgram, 'uStep') };
+  const blurUniforms = { source: gl.getUniformLocation(blurProgram, 'uSource'), step: gl.getUniformLocation(blurProgram, 'uStep'), sigma: gl.getUniformLocation(blurProgram, 'uSigma') };
   const shadeSource = gl.getUniformLocation(shadeProgram, 'uSource');
   const quad = gl.createVertexArray()!; // no attributes: the quad's corners come from gl_VertexID
   interface Target { texture: WebGLTexture; buffer: WebGLFramebuffer }
@@ -118,7 +124,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     const texture = gl.createTexture()!, buffer = gl.createFramebuffer()!;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
     return { texture, buffer };
@@ -219,7 +225,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
       if (lifted) {
         // The sheet's shadow, only while it is off its resting place (a sheet at rest is the page itself).
         const look = { ...LOOK, ...scene.look }, scale = s.width / sheetSize.width;
-        const w = Math.max(1, Math.ceil(canvas.width / 2)), h = Math.max(1, Math.ceil(canvas.height / 2));
+        const w = Math.max(1, Math.ceil(canvas.width / MASK)), h = Math.max(1, Math.ceil(canvas.height / MASK));
         const [a, b] = ensureMasks(w, h);
         gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
         // 1. The mask: what each point of the sheet casts; where layers overlap the darkest wins (opaque paper).
@@ -227,18 +233,26 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
         gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
         gl.uniform1f(uniforms.perspective, 0); gl.uniform1i(uniforms.shadow, 1);
-        gl.uniform2f(uniforms.light, look.light[0], look.light[1]); gl.uniform1f(uniforms.lift, look.lift);
+        // The lamp above the middle of the spine (device px from the sheet's corner), moved off it by `light`.
+        const distance = Math.max(50, look.distance);
+        gl.uniform3f(uniforms.lamp, -look.light[0] * distance * scale, s.height / 2 - look.light[1] * distance * scale, distance * scale);
+        gl.uniform1f(uniforms.lift, look.lift);
         const unit = (v: number): number => Math.max(0, Math.min(1, v));
-        gl.uniform3f(uniforms.shade, unit(look.contact), unit(look.darkness), Math.max(0.001, look.falloff));
+        gl.uniform4f(uniforms.shade, unit(look.darkness), unit(look.far), Math.max(0.001, look.fade), distance);
         gl.drawElements(gl.TRIANGLES, sheet.count, gl.UNSIGNED_SHORT, 0);
-        // 2. Blurred across, then down (half-resolution texels: the reach in device px over 2, in four steps).
+        gl.bindTexture(gl.TEXTURE_2D, a.texture); gl.generateMipmap(gl.TEXTURE_2D); // coarse copies for wide blurs
+        // 2. Blurred across, then down, as wide as the height of what casts it asks (in mask texels).
         gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
         gl.useProgram(blurProgram); gl.bindVertexArray(quad); gl.uniform1i(blurUniforms.source, 0);
-        const reach = (Math.max(0, look.blur) * scale) / 2 / 4;
+        const base = (Math.max(0, look.blur) * scale) / MASK, size = (Math.max(0, look.size) * scale) / MASK;
+        // Taps cover three of the widest blur (a sheet half way up to the lamp), at least a texel apart.
+        const spacing = Math.max(1, (3 * (base + size)) / 6);
+        gl.uniform2f(blurUniforms.sigma, base, size);
         gl.bindFramebuffer(gl.FRAMEBUFFER, b.buffer); gl.bindTexture(gl.TEXTURE_2D, a.texture);
-        gl.uniform2f(blurUniforms.step, reach / w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, a.buffer); gl.bindTexture(gl.TEXTURE_2D, b.texture);
-        gl.uniform2f(blurUniforms.step, 0, reach / h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.uniform2f(blurUniforms.step, spacing / w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindTexture(gl.TEXTURE_2D, b.texture); gl.generateMipmap(gl.TEXTURE_2D);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, a.buffer);
+        gl.uniform2f(blurUniforms.step, 0, spacing / h); gl.drawArrays(gl.TRIANGLES, 0, 3);
         // 3. Laid over the pages.
         gl.bindFramebuffer(gl.FRAMEBUFFER, saved.framebuffer); gl.viewport(0, 0, canvas.width, canvas.height);
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

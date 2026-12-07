@@ -36,3 +36,30 @@ test('display single from the switch', async ({ page }) => {
   expect(await page.evaluate(() => (document.querySelector('le-pli') as El).display)).toBe('single');
   await expect(page.locator('[data-ui=status]')).toHaveText('обложка');
 });
+
+test('the shadow of a lifted cover fades without steps', async ({ page }) => {
+  await open(page);
+  const line = await page.evaluate(async () => {
+    const el = document.querySelector('le-pli') as HTMLElement, r = el.getBoundingClientRect(), pg = el.querySelector('le-pli-page') as HTMLElement;
+    const mid = r.left + r.width / 2, y = r.top + (r.height - pg.offsetHeight) / 2 + pg.offsetHeight * 0.7;
+    const ev = (type: string, u: number) => el.dispatchEvent(new PointerEvent(type, { clientX: mid + u * pg.offsetWidth, clientY: y, pointerId: 7, bubbles: true, pointerType: 'touch', isPrimary: true }));
+    ev('pointerdown', 0.95);
+    for (let i = 1; i <= 30; i++) { await new Promise(r => setTimeout(r, 16)); ev('pointermove', 0.95 - (0.7 * i) / 30); }
+    await new Promise(r => setTimeout(r, 400));
+    const c = el.shadowRoot!.querySelector('canvas')!, gl = c.getContext('webgl2')!;
+    // Read right after the book's own frame, while the drawing buffer still holds it.
+    const row = await new Promise<number[]>(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+      const px = new Uint8Array(c.width * 4); gl.readPixels(0, c.height - 1 - Math.round(c.height * 0.3), c.width, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      done(Array.from({ length: Math.floor(c.width / 2 / 4) }, (_, k) => px[(Math.round(c.width / 2) + k * 4) * 4]));
+    })));
+    ev('pointerup', 0.25);
+    return row;
+  });
+  // The lit part of the title page right of the cover: from where the shadow starts to where it is gone.
+  const start = line.findIndex(v => v > 150), shade = line.slice(start).filter(v => v > 150);
+  expect(shade.length).toBeGreaterThan(40);
+  expect(Math.max(...shade) - Math.min(...shade)).toBeGreaterThan(20); // there is a half-shadow to look at
+  // A smooth fade: no jump between neighbours (4 device px apart) bigger than a few levels.
+  const jumps = shade.slice(1).map((v, i) => Math.abs(v - shade[i]));
+  expect(Math.max(...jumps)).toBeLessThan(5);
+});

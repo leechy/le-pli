@@ -11,7 +11,7 @@ uniform float uScale;        // device px per sheet unit
 uniform float uPerspective;  // 0 = orthographic
 uniform int uShadow;         // 1: project onto the page, offset away from the light
 uniform int uMirror;         // 1: the sheet is hinged on its right edge: x is mirrored about the spine
-uniform vec2 uLight;         // shadow: how far it falls per unit of height (the light's direction)
+uniform vec3 uLamp;          // shadow: the lamp, device px from the sheet's corner (z: its height); shadows grow as they rise toward it
 uniform float uLift;         // shadow: the sheet casts it as if this much higher (sheet units): a pressed sheet still has an edge
 
 out vec2 vUv;
@@ -19,10 +19,19 @@ out float vLight;
 out float vHeight;
 
 void main() {
+  float w = 1.0;
   vec3 p = aPosition * uScale;                       // device px, relative to the sheet's corner
   if (uMirror == 1) p.x = -p.x;
   vHeight = aPosition.z;
-  if (uShadow == 1) { p.xy += (p.z + uLift * uScale) * uLight; p.z = 0.0; }
+  if (uShadow == 1) {
+    // From the lamp through the point onto the page: the higher the point, the farther (and larger) its shadow.
+    float h = p.z + uLift * uScale, k = uLamp.z / max(uLamp.z - h, uLamp.z * 0.1);
+    p.xy = uLamp.xy + (p.xy - uLamp.xy) * k;
+    // The projection divides by the distance to the lamp: let the GPU do it (w), so that what is interpolated
+    // across a triangle (the height) follows the projection, not a straight line on screen (which shows as stripes).
+    w = 1.0 / k;
+    p.z = 0.0;
+  }
   vec2 xy = uSheet.xy + p.xy;
   if (uPerspective > 0.0) {
     // Camera straight above the sheet's centre: the plane z = 0 maps one to one, lifted parts grow.
@@ -31,7 +40,7 @@ void main() {
     xy = centre + (xy - centre) * (eye / (eye - p.z));
   }
   float range = max(uSheet.z, uSheet.w);
-  gl_Position = vec4(xy.x / uViewport.x * 2.0 - 1.0, 1.0 - xy.y / uViewport.y * 2.0, -p.z / range, 1.0);
+  gl_Position = vec4(xy.x / uViewport.x * 2.0 - 1.0, 1.0 - xy.y / uViewport.y * 2.0, -p.z / range, 1.0) * w;
   vUv = aUv;
   // Exactly 1 for a surface that faces the viewer, so a flat sheet keeps its texture's pixels.
   vLight = 1.0 - 0.35 * (1.0 - abs(normalize(aNormal).z));
@@ -54,7 +63,7 @@ uniform int uHasBack;        // 1: the back of the sheet shows uBack, a page of 
 uniform sampler2D uBack;
 uniform vec4 uBackRect;
 uniform float uLift;
-uniform vec3 uShade;         // shadow: darkness of a sheet lying on the page, of one far above it, height (sheet units) between
+uniform vec4 uShade;         // shadow: darkness at the page, darkness far above it, height (sheet units) it fades over, lamp height (sheet units)
 
 in vec2 vUv;
 in float vLight;
@@ -69,7 +78,13 @@ vec3 page(sampler2D t, vec4 rect, vec2 at) {
 void main() {
   // Shadow mask: the darkness this point of the sheet casts. Opaque paper: one layer shades as much as two
   // (the mask keeps the darkest, see the renderer). Close to the page it is already clearly there.
-  if (uShadow == 1) { float a = mix(uShade.x, uShade.y, 1.0 - exp(-max(vHeight + uLift, 0.0) / uShade.z)); color = vec4(a); return; }
+  // Shadow mask: r the darkness this point casts (the closer to the page the darker; one layer shades as much as
+  // two, the mask keeps the darkest), g its height as a fraction of the lamp's (the highest is kept), for the blur.
+  if (uShadow == 1) {
+    float h = max(vHeight + uLift, 0.0);
+    color = vec4(mix(uShade.y, uShade.x, exp(-h / uShade.z)), clamp(h / uShade.w, 0.0, 0.95), 0.0, 0.0);
+    return;
+  }
   bool back = uTwoSided == 1 && !gl_FrontFacing;
   // vUv.x runs from the spine outwards. A page lying left of the spine has its texture's x the other way round,
   // and so does the back of a sheet that lies right of it.
@@ -103,18 +118,32 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-/** One direction of a separable Gaussian blur: 9 taps `uStep` apart. */
+/**
+ * One direction of the shadow's blur. Its width follows the height of what casts it — a lamp of some size: the
+ * penumbra grows as base + size · h / (H − h). The height is the highest within reach (g, looked up `uStep` apart),
+ * so the blur also reaches out past the edge of what casts it. The blur itself takes 13 taps spread over ±3 of its
+ * own width, each from the mip level as coarse as the gap between taps: a tap that saw a single texel would turn a
+ * sharp edge into a staircase. uSigma: base and size, in texels.
+ */
 export const BLUR_FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D uSource;
 uniform vec2 uStep;
+uniform vec2 uSigma;
 in vec2 vUv;
 out vec4 color;
 void main() {
-  float w[5] = float[](0.227027, 0.1945946, 0.1216216, 0.054054, 0.016216);
-  vec4 c = texture(uSource, vUv) * w[0];
-  for (int i = 1; i < 5; i++) { c += (texture(uSource, vUv + uStep * float(i)) + texture(uSource, vUv - uStep * float(i))) * w[i]; }
-  color = c;
+  float reach = length(uStep * vec2(textureSize(uSource, 0)));          // texels between the height look-ups
+  vec2 texel = uStep / reach;                                           // one texel along the blur's direction
+  float g = 0.0;
+  for (int i = -6; i <= 6; i++) g = max(g, textureLod(uSource, vUv + uStep * float(i), log2(max(reach, 1.0))).g);
+  float sigma = max(uSigma.x + uSigma.y * g / (1.0 - g), 0.5), gap = sigma * 0.5, lod = log2(max(gap, 1.0));
+  float sum = 0.0, acc = 0.0;
+  for (int i = -6; i <= 6; i++) {
+    float x = float(i) * gap, w = exp(-x * x / (2.0 * sigma * sigma));
+    acc += textureLod(uSource, vUv + texel * x, lod).r * w; sum += w;
+  }
+  color = vec4(acc / sum, g, 0.0, 0.0);
 }`;
 
 /** The blurred shadow mask laid over the page as black of that opacity. */

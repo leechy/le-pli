@@ -48,23 +48,24 @@ for (const dpr of [1, 2]) {
 
     test('a raised flap casts a shadow on the page underneath', async ({ page }) => {
       await open(page);
-      const ref2 = PNG.sync.read(await page.locator('#ref2').screenshot()), f = PNG.sync.read(await frame(page, { mode: 'outside', fold: 40 }));
-      // The light is almost straight above: past the flap's edge lies its soft half-shadow.
-      const lit = mean(ref2, dpr, 302, 500, 8, 200), shaded = mean(f, dpr, 302, 500, 8, 200);
+      const ref2 = PNG.sync.read(await page.locator('#ref2').screenshot()), f = PNG.sync.read(await frame(page, { mode: 'outside', fold: 120 }));
+      // The lamp is almost straight above the spine: a flap high enough throws its shadow past its edge (x = 285).
+      const lit = mean(ref2, dpr, 301, 500, 5, 200), shaded = mean(f, dpr, 301, 500, 5, 200);
       expect(shaded[0]).toBeLessThan(lit[0] - 8);
     });
 
     test('a sheet pressed flat but moved shows its edge', async ({ page }) => {
       await open(page);
       const ref2 = PNG.sync.read(await page.locator('#ref2').screenshot()), f = PNG.sync.read(await frame(page, { mode: 'outside', shift: -40 }));
-      // The sheet's right edge lies at x = 560: just past it, page 2 lies in the sheet's thin shadow.
-      const lit = mean(ref2, dpr, 563, 300, 4, 300), shaded = mean(f, dpr, 563, 300, 4, 300);
+      // The sheet's right edge lies at x = 560: right past it, page 2 lies in the sheet's thin contact shadow.
+      const lit = mean(ref2, dpr, 560, 300, 3, 300), shaded = mean(f, dpr, 560, 300, 3, 300);
       expect(shaded[0]).toBeLessThan(lit[0] - 6);
     });
 
     test('the shadow fades out softly', async ({ page }) => {
       await open(page);
-      const ref2 = PNG.sync.read(await page.locator('#ref2').screenshot()), f = PNG.sync.read(await frame(page, { mode: 'outside', fold: 40 }));
+      // A sheet well above the page: its shadow is wide and its edge soft.
+      const ref2 = PNG.sync.read(await page.locator('#ref2').screenshot()), f = PNG.sync.read(await frame(page, { mode: 'outside', fold: 200 }));
       // How much the shadow darkens each column beyond the flap's edge (x = 300), against page 2 without it.
       const dark = Array.from({ length: 40 }, (_, k) => mean(ref2, dpr, 301 + k, 450, 1, 300)[0] - mean(f, dpr, 301 + k, 450, 1, 300)[0]);
       expect(Math.max(...dark)).toBeGreaterThan(8);
@@ -72,7 +73,19 @@ for (const dpr of [1, 2]) {
       expect(dark.slice(1).filter((d, k) => d < dark[k] - 0.3).length).toBeGreaterThan(8);
     });
 
-    test('the back side is the front seen through the paper: mirrored and paler', async ({ page }) => {
+    test('a higher sheet casts a larger and softer shadow', async ({ page }) => {
+      await open(page);
+      const ref2 = PNG.sync.read(await page.locator('#ref2').screenshot());
+      /** Columns past the flap's edge (x = 300) that its shadow visibly darkens. */
+      const reach = async (fold: number) => {
+        const f = PNG.sync.read(await frame(page, { mode: 'outside', fold, perspective: 0 }));
+        return Array.from({ length: 150 }, (_, k) => mean(ref2, dpr, 301 + k, 450, 1, 300)[0] - mean(f, dpr, 301 + k, 450, 1, 300)[0]).filter(d => d > 2).length;
+      };
+      const low = await reach(15), high = await reach(200);
+      expect(high).toBeGreaterThan(low + 20);
+    });
+
+        test('the back side is the front seen through the paper: mirrored and paler', async ({ page }) => {
       await open(page);
       const ref1 = PNG.sync.read(await page.locator('#ref1').screenshot()), f = PNG.sync.read(await frame(page, { mode: 'outside', fold: 40, perspective: 0 }));
       // The flap covers x 0..300; at x it shows the material point 600 − x. Compare a block of the heading area.
