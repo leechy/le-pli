@@ -32,6 +32,8 @@ export interface FrameOptions {
   lift?: number;
   /** Right half folded over onto the left half, lying this high (px) above it. */
   fold?: number;
+  /** The whole sheet pressed flat on the page but moved this far along x (px). */
+  shift?: number;
   /** Leave unusual GL state set before drawing and report whether draw() restored it. */
   checkState?: boolean;
 }
@@ -39,6 +41,7 @@ export interface FrameOptions {
 function mesh(o: FrameOptions): Float32Array {
   const p = new Float32Array(COLS * ROWS * 3); flatGrid(p, COLS, ROWS, SHEET);
   for (let i = 0; i < p.length; i += 3) {
+    if (o.shift) { p[i] += o.shift; continue; }
     const x = p[i];
     if (x <= 300) continue;
     if (o.fold !== undefined) { p[i] = 600 - x; p[i + 2] = o.fold; }

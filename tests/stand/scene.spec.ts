@@ -64,7 +64,8 @@ test('the page really bends while it is held', async ({ page }) => {
   const r = await open(page), before = await shot(page, r);
   await drag(page, r, [580, 700], [300, 650], 10, false);
   await page.waitForTimeout(100);
-  expect(diffRatio(await shot(page, r), before)).toBeGreaterThan(0.05);
+  // The bend alone (the light is almost straight above, so the shadow adds little around the sheet).
+  expect(diffRatio(await shot(page, r), before)).toBeGreaterThan(0.02);
   await page.mouse.up();
 });
 

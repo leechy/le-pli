@@ -2,7 +2,7 @@
 // only builds the pages, scales their type to the page width and offers a few controls.
 // ?thickness=0.5&fall=60… : model parameters over the paper's own (the component's unstable `values` property).
 import 'le-pli-element/define';
-import { PAPERS } from 'le-pli';
+import { LOOK, PAPERS } from 'le-pli';
 import type { LePliElement } from 'le-pli-element';
 import { makeBook, scaleType } from './book-pages';
 import { assetsReady } from './fixture';
@@ -13,8 +13,20 @@ const bar = document.getElementById('bar')!;
 const el = document.querySelector('le-pli') as LePliElement;
 
 const book = makeBook(el, TEXT_PAGES), pages = book.map(p => p.el);
+// Light and shadow (renderer), by their own names in the address: lightX, lightY, blur, darkness, contact, falloff, shadowLift.
+const LOOKS = [
+  ['lightX', 'свет ←→', -0.3, 0.3, 0.01, LOOK.light[0]], ['lightY', 'свет ↑↓', -0.3, 0.3, 0.01, LOOK.light[1]],
+  ['blur', 'размытие', 0, 60, 1, LOOK.blur], ['darkness', 'тень', 0, 0.8, 0.01, LOOK.darkness],
+  ['contact', 'тень у края', 0, 0.5, 0.01, LOOK.contact], ['falloff', 'нарастание', 1, 80, 1, LOOK.falloff],
+  ['shadowLift', 'подъём края', 0, 10, 0.5, LOOK.lift],
+] as const;
+const look: Record<string, number> = Object.fromEntries(LOOKS.map(([key, , , , , v]) => { const s = params.get(key); return [key, s !== null && Number.isFinite(Number(s)) ? Number(s) : v]; }));
+const applyLook = (): void => {
+  el.look = { light: [look.lightX, look.lightY], blur: look.blur, darkness: look.darkness, contact: look.contact, falloff: look.falloff, lift: look.shadowLift };
+};
+applyLook();
 const values: Record<string, number> = {};
-for (const [key, value] of params) if (!['paper', 'perspective', 'display'].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
+for (const [key, value] of params) if (!['paper', 'perspective', 'display', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
 el.values = values;
 el.paper = params.get('paper') ?? 'book';
 el.perspective = Number(params.get('perspective') ?? 0.4);
@@ -29,7 +41,12 @@ bar.innerHTML = `
   <label>бумага <select data-ui=paper>${Object.keys(PAPERS).map(p => `<option${p === el.paper ? ' selected' : ''}>${p}</option>`).join('')}</select></label>
   <label>вид <select data-ui=display><option value=spread>разворот</option><option value=single${el.display === 'single' ? ' selected' : ''}>одна страница</option></select></label>
   <label>перспектива <input type=range data-ui=perspective min=0 max=1 step=0.05 value=${el.perspective}></label>
-  <span data-ui=status></span>`;
+  <span data-ui=status></span>
+  <span class=looks>${LOOKS.map(([key, label, min, max, step]) => `<label>${label} <output data-out=${key}>${look[key]}</output><input type=range data-look=${key} min=${min} max=${max} step=${step} value=${look[key]}></label>`).join('')}</span>`;
+for (const input of bar.querySelectorAll<HTMLInputElement>('[data-look]')) input.oninput = () => {
+  const key = input.dataset.look!; look[key] = Number(input.value);
+  bar.querySelector(`[data-out=${key}]`)!.textContent = input.value; applyLook();
+};
 const ui = <T extends HTMLElement>(name: string): T => bar.querySelector<T>(`[data-ui=${name}]`)!;
 ui<HTMLSelectElement>('paper').onchange = e => { el.paper = (e.target as HTMLSelectElement).value; };
 ui<HTMLSelectElement>('display').onchange = e => { el.display = (e.target as HTMLSelectElement).value as 'single' | 'spread'; status(); };

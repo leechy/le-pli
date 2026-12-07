@@ -1,7 +1,7 @@
 // <le-pli>: a book of <le-pli-page> children that turn like paper. All the book's logic is in the core (`le-pli`):
 // this element only builds its shadow root, reads its attributes and properties, follows its size and children,
 // and turns the book's notifications into DOM events. It never writes to its children or to its own attributes.
-import { canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type View } from 'le-pli';
+import { canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Look, type View } from 'le-pli';
 import { Base, upgradeProperties } from './base';
 import type { LePliPageElement } from './le-pli-page';
 
@@ -13,7 +13,7 @@ canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display
 ::slotted(le-pli-page) { display: block; position: absolute; left: 0; top: 0; box-sizing: border-box; overflow: hidden;
   width: var(--le-pli-page-width, 0px); height: var(--le-pli-page-height, 0px) }
 `;
-const PROPS = ['page', 'display', 'paper', 'interaction', 'perspective', 'aspect', 'room', 'values'] as const;
+const PROPS = ['page', 'display', 'paper', 'interaction', 'perspective', 'aspect', 'room', 'values', 'look'] as const;
 const DISPLAYS: readonly Display[] = ['single', 'spread'];
 
 /** '3/4', '0.75' → 0.75; anything else → null. */
@@ -41,6 +41,7 @@ export class LePliElement extends Base {
   #resize: ResizeObserver | null = null;
   #papers: MutationObserver | null = null;
   #perspective = 0.4;
+  #look: Partial<Look> = {};
   #aspect = 0.75;
   #room: string | number | null = null;
   #interaction = 'turn';
@@ -90,6 +91,12 @@ export class LePliElement extends Base {
   set room(value: string | number | null) { this.#room = value; this.#layout(); }
   /** Unstable, for the le-pli stand: model parameters over the paper's own. */
   set values(value: Record<string, number>) { this.#book.setValues(value ?? {}); }
+  /** Unstable, for the le-pli stand: light and shadow over the defaults. */
+  get look(): Partial<Look> { return { ...this.#look }; }
+  set look(value: Partial<Look>) {
+    this.#look = { ...(value ?? {}) };
+    if (this.#view) { this.#view.look = this.#look; if (!this.#book.turning) this.#view.draw(); }
+  }
   get pageCount(): number { return this.#book.pageCount; }
   get turning(): boolean { return this.#book.turning; }
 
@@ -115,6 +122,7 @@ export class LePliElement extends Base {
     const canvas = this.#canvas!;
     this.#view = createView({ canvas, book: this.#book });
     this.#view.perspective = this.#perspective;
+    this.#view.look = this.#look;
     this.#view.attach(this);
     this.#resize = new ResizeObserver(() => this.#layout());
     this.#resize.observe(this);

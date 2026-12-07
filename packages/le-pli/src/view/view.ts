@@ -5,7 +5,7 @@ import { createCapturer } from '../capture';
 import { supportsHtmlInCanvas } from '../capture/html-in-canvas';
 import type { PageCapture, Size } from '../capture/types';
 import type { Book, Touch } from '../book';
-import { createSheetRenderer, type Layer, type SheetRenderer } from '../render/sheet-renderer';
+import { createSheetRenderer, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
 
 export interface ViewSize {
   /** The canvas's CSS size and the device pixel ratio. */
@@ -30,6 +30,8 @@ export interface View {
   perspective: number;
   /** Shown outside a page's content and mixed into a back that shows the front through. 0..1. */
   paperColor: [number, number, number];
+  /** Light and shadow over the defaults (LOOK). */
+  look: Partial<Look>;
 }
 
 /** Whether pages should go inside the canvas: the browser captures them there itself (HTML-in-Canvas). */
@@ -115,6 +117,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   const view: View = {
     perspective: 0.4,
     paperColor: [0.984, 0.965, 0.918],
+    look: {},
     get ready() { return Promise.all([...captures.values()].map(c => c.ready)).then(() => undefined); },
     setPages(next) { elements = [...next]; capture(); view.draw(); },
     resize(next) {
@@ -131,7 +134,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       const f = book.frame(), front = f.sheet ? layer(f.sheet.front) : null;
       renderer.draw({
         sheet: { x: Math.round(spine.x * dpr), y: Math.round(spine.y * dpr), width: Math.round(page.width * dpr), height: Math.round(page.height * dpr) },
-        perspective: view.perspective, paper: view.paperColor,
+        perspective: view.perspective, paper: view.paperColor, look: view.look,
         left: layer(f.left), under: layer(f.under),
         top: f.sheet && front ? { layer: front, back: layer(f.sheet.back), mirror: f.sheet.mirror, mesh: book.mesh, sheetSize: book.pageSize } : null,
       });

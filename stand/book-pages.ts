@@ -25,7 +25,7 @@ const CSS = `
 .bk.title h1{font-size:2.4em;margin:0 0 .4em}
 .bk.title p{text-align:center}
 .bk.end{display:flex;align-items:center;justify-content:center;color:#9a8a72;font-style:italic}
-.bk.cover{background:radial-gradient(circle at 30% 25%,#3c5270,#22324a 70%);color:#e8c98a;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:inset 0 0 0 .9em #22324a,inset 0 0 0 1.05em #c9a35e}
+.bk.cover{background:#26364f repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);color:#e8c98a;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:inset 0 0 0 .9em #22324a,inset 0 0 0 1.05em #c9a35e}
 .bk.cover h1{color:#e8c98a;font-size:2.6em;margin:0 0 .3em}
 .bk.cover p{text-align:center;text-indent:0;font-style:italic;color:#c9b38a}
 .bk.endpaper{background:#d8c7a4 repeating-linear-gradient(45deg,rgba(90,60,30,.12) 0 .5em,transparent .5em 1.6em)}

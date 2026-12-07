@@ -1,6 +1,6 @@
 import type { Rect, Size } from '../capture/types';
 import type { PaperModel } from '../paper/model';
-import { FRAGMENT, VERTEX } from './shaders';
+import { BLUR_FRAGMENT, FRAGMENT, QUAD_VERTEX, SHADE_FRAGMENT, VERTEX } from './shaders';
 
 /** A captured page: its texture (row 0 is the top) and where the content lies on the sheet, in fractions. */
 export interface Layer { texture: WebGLTexture; rect: Rect }
@@ -22,7 +22,26 @@ export interface Scene {
    * spine and turns to the right; the mesh is the model's, mirrored about the spine.
    */
   top: { layer: Layer; mesh: PaperModel['mesh']; sheetSize: Size; back?: Layer | null; mirror?: boolean } | null;
+  /** Light and shadow; any value left out takes its default (LOOK). */
+  look?: Partial<Look>;
 }
+
+/** Light and shadow. Lengths are in sheet units (the mesh's: CSS px for a book). */
+export interface Look {
+  /** How far the shadow falls per unit of height, x and y: the light's direction. [0, 0] is a light straight above. */
+  light: [number, number];
+  /** Softness of the shadow's edge: the blur's reach. */
+  blur: number;
+  /** Darkness of the shadow under a sheet far above the page, 0..1. */
+  darkness: number;
+  /** Darkness of the shadow a sheet casts while it lies on the page (off its place): its edge, 0..1. */
+  contact: number;
+  /** Height at which the shadow gets most of that darkness. */
+  falloff: number;
+  /** The sheet casts its shadow as if lifted this much: a sheet pressed on the page still shows its edge. */
+  lift: number;
+}
+export const LOOK: Look = { light: [0.02, 0.08], blur: 16, darkness: 0.35, contact: 0.15, falloff: 12, lift: 1 };
 
 export interface SheetRenderer { draw(scene: Scene): void; dispose(): void }
 
@@ -59,6 +78,16 @@ function indices(cols: number, rows: number): Uint16Array {
   return out;
 }
 
+/** Whether the mesh is the flat sheet in its place: no shadow then, the sheet is simply the page. */
+function restsFlat(mesh: PaperModel['mesh'], size: Size): boolean {
+  const { cols, rows, positions: p } = mesh;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = (r * cols + c) * 3;
+    if (p[i + 2] !== 0 || Math.abs(p[i] - (c * size.width) / (cols - 1)) > 0.01 || Math.abs(p[i + 1] - (r * size.height) / (rows - 1)) > 0.01) return false;
+  }
+  return true;
+}
+
 interface Grid { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; elements: WebGLBuffer; data: Float32Array; count: number; cols: number; rows: number }
 
 export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
@@ -68,8 +97,37 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
   const u = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(program, name);
   const uniforms = { viewport: u('uViewport'), sheet: u('uSheet'), scale: u('uScale'), perspective: u('uPerspective'), shadow: u('uShadow'),
     texture: u('uTexture'), rect: u('uRect'), paper: u('uPaper'), twoSided: u('uTwoSided'), exact: u('uExact'),
-    mirror: u('uMirror'), hasBack: u('uHasBack'), back: u('uBack'), backRect: u('uBackRect') };
+    mirror: u('uMirror'), hasBack: u('uHasBack'), back: u('uBack'), backRect: u('uBackRect'),
+    light: u('uLight'), lift: u('uLift'), shade: u('uShade') };
   const grids: Grid[] = [];
+
+  // The shadow: drawn into a mask (half resolution), blurred there, then laid over the pages.
+  const quadVs = compile(gl, gl.VERTEX_SHADER, QUAD_VERTEX), blurFs = compile(gl, gl.FRAGMENT_SHADER, BLUR_FRAGMENT), shadeFs = compile(gl, gl.FRAGMENT_SHADER, SHADE_FRAGMENT);
+  const link = (fs: WebGLShader): WebGLProgram => {
+    const p = gl.createProgram()!; gl.attachShader(p, quadVs); gl.attachShader(p, fs); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`le-pli: program failed to link: ${gl.getProgramInfoLog(p)}`);
+    return p;
+  };
+  const blurProgram = link(blurFs), shadeProgram = link(shadeFs);
+  const blurUniforms = { source: gl.getUniformLocation(blurProgram, 'uSource'), step: gl.getUniformLocation(blurProgram, 'uStep') };
+  const shadeSource = gl.getUniformLocation(shadeProgram, 'uSource');
+  const quad = gl.createVertexArray()!; // no attributes: the quad's corners come from gl_VertexID
+  interface Target { texture: WebGLTexture; buffer: WebGLFramebuffer }
+  let masks: [Target, Target] | null = null, maskSize = { width: 0, height: 0 };
+  function target(width: number, height: number): Target {
+    const texture = gl.createTexture()!, buffer = gl.createFramebuffer()!;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    return { texture, buffer };
+  }
+  function freeMasks(): void { if (masks) for (const m of masks) { gl.deleteTexture(m.texture); gl.deleteFramebuffer(m.buffer); } masks = null; }
+  function ensureMasks(width: number, height: number): [Target, Target] {
+    if (!masks || maskSize.width !== width || maskSize.height !== height) { freeMasks(); masks = [target(width, height), target(width, height)]; maskSize = { width, height }; }
+    return masks;
+  }
 
   /** Call with no vertex array bound, or the element buffer would be attached to the caller's. */
   function makeGrid(cols: number, rows: number): Grid {
@@ -104,6 +162,8 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
       cull: gl.isEnabled(gl.CULL_FACE), depth: gl.isEnabled(gl.DEPTH_TEST), blend: gl.isEnabled(gl.BLEND),
       blendFunc: [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map(p => gl.getParameter(p) as GLenum),
       clear: gl.getParameter(gl.COLOR_CLEAR_VALUE) as Float32Array,
+      framebuffer: gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null,
+      equation: [gl.getParameter(gl.BLEND_EQUATION_RGB) as GLenum, gl.getParameter(gl.BLEND_EQUATION_ALPHA) as GLenum],
     };
     gl.activeTexture(gl.TEXTURE1);
     const texture1 = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
@@ -155,14 +215,37 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
       }
       useLayer(layer);
 
-      let lifted = false;
-      for (let i = 2; i < mesh.positions.length; i += 3) if (mesh.positions[i] !== 0) { lifted = true; break; }
+      const lifted = !restsFlat(mesh, sheetSize);
       if (lifted) {
-        // Shadow of the lifted parts on the plane of the page; nothing at all is drawn for a flat sheet.
+        // The sheet's shadow, only while it is off its resting place (a sheet at rest is the page itself).
+        const look = { ...LOOK, ...scene.look }, scale = s.width / sheetSize.width;
+        const w = Math.max(1, Math.ceil(canvas.width / 2)), h = Math.max(1, Math.ceil(canvas.height / 2));
+        const [a, b] = ensureMasks(w, h);
         gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
-        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        // 1. The mask: what each point of the sheet casts; where layers overlap the darkest wins (opaque paper).
+        gl.bindFramebuffer(gl.FRAMEBUFFER, a.buffer); gl.viewport(0, 0, w, h);
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
         gl.uniform1f(uniforms.perspective, 0); gl.uniform1i(uniforms.shadow, 1);
+        gl.uniform2f(uniforms.light, look.light[0], look.light[1]); gl.uniform1f(uniforms.lift, look.lift);
+        const unit = (v: number): number => Math.max(0, Math.min(1, v));
+        gl.uniform3f(uniforms.shade, unit(look.contact), unit(look.darkness), Math.max(0.001, look.falloff));
         gl.drawElements(gl.TRIANGLES, sheet.count, gl.UNSIGNED_SHORT, 0);
+        // 2. Blurred across, then down (half-resolution texels: the reach in device px over 2, in four steps).
+        gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
+        gl.useProgram(blurProgram); gl.bindVertexArray(quad); gl.uniform1i(blurUniforms.source, 0);
+        const reach = (Math.max(0, look.blur) * scale) / 2 / 4;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, b.buffer); gl.bindTexture(gl.TEXTURE_2D, a.texture);
+        gl.uniform2f(blurUniforms.step, reach / w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, a.buffer); gl.bindTexture(gl.TEXTURE_2D, b.texture);
+        gl.uniform2f(blurUniforms.step, 0, reach / h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        // 3. Laid over the pages.
+        gl.bindFramebuffer(gl.FRAMEBUFFER, saved.framebuffer); gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.useProgram(shadeProgram); gl.uniform1i(shadeSource, 0); gl.bindTexture(gl.TEXTURE_2D, a.texture);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        // Back to the sheet's program, grid and page.
+        gl.useProgram(program); gl.bindVertexArray(sheet.vao); useLayer(layer);
       }
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
       gl.uniform1f(uniforms.perspective, scene.perspective); gl.uniform1i(uniforms.shadow, 0); gl.uniform1i(uniforms.twoSided, 1);
@@ -179,6 +262,8 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     gl.frontFace(saved.frontFace); gl.depthMask(saved.depthMask);
     gl.blendFuncSeparate(saved.blendFunc[0], saved.blendFunc[1], saved.blendFunc[2], saved.blendFunc[3]);
     gl.clearColor(saved.clear[0], saved.clear[1], saved.clear[2], saved.clear[3]);
+    gl.blendEquationSeparate(saved.equation[0], saved.equation[1]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, saved.framebuffer);
     for (const [flag, on] of [[gl.CULL_FACE, saved.cull], [gl.DEPTH_TEST, saved.depth], [gl.BLEND, saved.blend]] as const) if (on) gl.enable(flag); else gl.disable(flag);
   }
 
@@ -187,7 +272,9 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     dispose() {
       for (const g of grids) { gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.buffer); gl.deleteBuffer(g.elements); }
       grids.length = 0; flat = sheet = undefined;
+      freeMasks(); gl.deleteVertexArray(quad);
       gl.deleteProgram(program); gl.deleteShader(vs); gl.deleteShader(fs);
+      gl.deleteProgram(blurProgram); gl.deleteProgram(shadeProgram); gl.deleteShader(quadVs); gl.deleteShader(blurFs); gl.deleteShader(shadeFs);
     },
   };
 }
