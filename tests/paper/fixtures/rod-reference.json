@@ -60,44 +60,44 @@
   "trail": "6f4b31bc"
  },
  "push-return/newspaper": {
-  "steps": 128,
+  "steps": 133,
   "settled": "returned",
-  "trail": "34c30416"
+  "trail": "31cba874"
  },
  "push-return/book": {
-  "steps": 113,
+  "steps": 120,
   "settled": "returned",
-  "trail": "ecc8112c"
+  "trail": "473433f1"
  },
  "push-return/magazine": {
-  "steps": 113,
+  "steps": 122,
   "settled": "returned",
-  "trail": "0b6e8be0"
+  "trail": "dbd7f36b"
  },
  "push-return/card": {
-  "steps": 96,
+  "steps": 115,
   "settled": "returned",
-  "trail": "4c9bfe3d"
+  "trail": "55b11b94"
  },
  "push-slip-flip/newspaper": {
-  "steps": 291,
+  "steps": 225,
   "settled": "flipped",
-  "trail": "4dda8651"
+  "trail": "ab07d3b3"
  },
  "push-slip-flip/book": {
-  "steps": 324,
+  "steps": 224,
   "settled": "flipped",
-  "trail": "20e911c1"
+  "trail": "e74385bf"
  },
  "push-slip-flip/magazine": {
-  "steps": 293,
+  "steps": 224,
   "settled": "flipped",
-  "trail": "b5a05058"
+  "trail": "e4be5f67"
  },
  "push-slip-flip/card": {
-  "steps": 217,
+  "steps": 219,
   "settled": "flipped",
-  "trail": "b60296f5"
+  "trail": "3d37dfba"
  },
  "push-slip-back/newspaper": {
   "steps": 277,
@@ -120,24 +120,24 @@
   "trail": "4925dc34"
  },
  "push-from-edge/newspaper": {
-  "steps": 287,
+  "steps": 264,
   "settled": "flipped",
-  "trail": "64c62d6d"
+  "trail": "9a8a54f2"
  },
  "push-from-edge/book": {
-  "steps": 286,
+  "steps": 278,
   "settled": "flipped",
-  "trail": "26496913"
+  "trail": "f51df1eb"
  },
  "push-from-edge/magazine": {
-  "steps": 286,
+  "steps": 275,
   "settled": "flipped",
-  "trail": "410c4baa"
+  "trail": "05fd1c02"
  },
  "push-from-edge/card": {
-  "steps": 286,
+  "steps": 282,
   "settled": "flipped",
-  "trail": "0fd20d35"
+  "trail": "b8212ff7"
  },
  "push-hold-spine/newspaper": {
   "steps": 427,
@@ -159,60 +159,160 @@
   "settled": "flipped",
   "trail": "b81623f7"
  },
- "edge-flip/newspaper": {
-  "steps": 241,
-  "settled": "flipped",
-  "trail": "526704d8"
+ "corner-peel/newspaper": {
+  "steps": 467,
+  "settled": "returned",
+  "trail": "7c7663d7"
  },
- "edge-flip/book": {
-  "steps": 312,
-  "settled": "flipped",
-  "trail": "09814715"
+ "corner-peel/book": {
+  "steps": 366,
+  "settled": "returned",
+  "trail": "42e9648a"
  },
- "edge-flip/magazine": {
-  "steps": 320,
-  "settled": "flipped",
-  "trail": "3d0f21e4"
+ "corner-peel/magazine": {
+  "steps": 388,
+  "settled": "returned",
+  "trail": "25d934bc"
  },
- "edge-flip/card": {
-  "steps": 252,
-  "settled": "flipped",
-  "trail": "63a9ee8f"
+ "corner-peel/card": {
+  "steps": 240,
+  "settled": "returned",
+  "trail": "f0ffe84e"
  },
- "edge-return/newspaper": {
+ "corner-pull/newspaper": {
+  "steps": 497,
+  "settled": "returned",
+  "trail": "03367dd1"
+ },
+ "corner-pull/book": {
+  "steps": 397,
+  "settled": "returned",
+  "trail": "51e27021"
+ },
+ "corner-pull/magazine": {
+  "steps": 417,
+  "settled": "returned",
+  "trail": "3fbc7af7"
+ },
+ "corner-pull/card": {
+  "steps": 274,
+  "settled": "returned",
+  "trail": "e20a2500"
+ },
+ "middle-shift/newspaper": {
+  "steps": 266,
+  "settled": "returned",
+  "trail": "164b7ac1"
+ },
+ "middle-shift/book": {
+  "steps": 246,
+  "settled": "returned",
+  "trail": "27e10f88"
+ },
+ "middle-shift/magazine": {
+  "steps": 246,
+  "settled": "returned",
+  "trail": "b864e230"
+ },
+ "middle-shift/card": {
+  "steps": 244,
+  "settled": "returned",
+  "trail": "4c9e3d8f"
+ },
+ "flick-wavy/newspaper": {
+  "steps": 178,
+  "settled": "flipped",
+  "trail": "1a57aaad"
+ },
+ "flick-wavy/book": {
+  "steps": 178,
+  "settled": "flipped",
+  "trail": "55ad7fd4"
+ },
+ "flick-wavy/magazine": {
+  "steps": 178,
+  "settled": "flipped",
+  "trail": "ba4e5af2"
+ },
+ "flick-wavy/card": {
+  "steps": 177,
+  "settled": "flipped",
+  "trail": "4bbcc8cd"
+ },
+ "straight-down/newspaper": {
   "steps": 151,
   "settled": "returned",
-  "trail": "3e9c40a0"
+  "trail": "5e60f328"
+ },
+ "straight-down/book": {
+  "steps": 151,
+  "settled": "returned",
+  "trail": "efeb6764"
+ },
+ "straight-down/magazine": {
+  "steps": 151,
+  "settled": "returned",
+  "trail": "1ea9f5f4"
+ },
+ "straight-down/card": {
+  "steps": 151,
+  "settled": "returned",
+  "trail": "862944b0"
+ },
+ "edge-flip/newspaper": {
+  "steps": 274,
+  "settled": "flipped",
+  "trail": "08040c48"
+ },
+ "edge-flip/book": {
+  "steps": 274,
+  "settled": "flipped",
+  "trail": "147d6393"
+ },
+ "edge-flip/magazine": {
+  "steps": 274,
+  "settled": "flipped",
+  "trail": "3a798277"
+ },
+ "edge-flip/card": {
+  "steps": 272,
+  "settled": "flipped",
+  "trail": "84661e62"
+ },
+ "edge-return/newspaper": {
+  "steps": 152,
+  "settled": "returned",
+  "trail": "effe8a62"
  },
  "edge-return/book": {
-  "steps": 147,
+  "steps": 152,
   "settled": "returned",
-  "trail": "6b5ee184"
+  "trail": "fae33d88"
  },
  "edge-return/magazine": {
-  "steps": 140,
+  "steps": 144,
   "settled": "returned",
-  "trail": "471570eb"
+  "trail": "6fba6061"
  },
  "edge-return/card": {
-  "steps": 143,
+  "steps": 137,
   "settled": "returned",
-  "trail": "00b80576"
+  "trail": "e3648725"
  },
  "teleport/newspaper": {
-  "steps": 125,
+  "steps": 65,
   "settled": "flipped",
-  "trail": "2b6ec157"
+  "trail": "eb2d5c6e"
  },
  "teleport/book": {
-  "steps": 120,
+  "steps": 75,
   "settled": "flipped",
-  "trail": "fc960c17"
+  "trail": "14ee0f7e"
  },
  "teleport/magazine": {
-  "steps": 120,
+  "steps": 79,
   "settled": "flipped",
-  "trail": "9c7bcb9a"
+  "trail": "addae06d"
  },
  "teleport/card": {
   "steps": 45,

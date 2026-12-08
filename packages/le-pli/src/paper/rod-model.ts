@@ -47,7 +47,12 @@ const EDGE_PEAK = 0.3;       // of the page width: how far the finger has come w
 const EDGE_TURN = 0.5;       // of the page width: how far the finger has come when a held edge has been turned right over
 const EDGE_DROP = 0.3;       // of that height: how much lower it is again by the time it reaches the spine
 const TIP = 4000;            // px/s² at the free edge of an upright page: the binding never lets a page balance on its spine
-const SWEEP_RATE = 5;        // rad/s: how fast a page sent across the spine is swept round it
+const SWEEP_RATE = 5;        // rad/s: the fastest a page sent across the spine is swept round it
+const SWEEP_MIN = 1.5;       // rad/s: … and the slowest: a page let go at the spine always goes over
+const SWEEP_GAIN = 4;        // rad/s²: how gently the follow-through picks up speed toward the end
+const CATCH_UP = 6;          // 1/s: a part of the sheet that lags behind the follow-through closes the gap this fast
+const RELEASE_SPREAD = 1.2;  // let go, no point turns about the spine faster than this many times the sheet's pace
+const SPEED_TIME = 0.05;     // s: the sheet's turning speed is followed over about this long
 const DIRECTION = 12;        // how far the finger has to go (toward the spine, for the fold's tilt) before its direction means anything
 const TOWARD = 40;           // … and how much further toward the spine for it to count in full
 const TILT_TIME = 0.1;       // s: how quickly the fold's tilt follows the finger's direction
@@ -122,6 +127,8 @@ class RodModel implements PaperModel {
   private readonly spot = new Float64Array(3);
   private over = false;     // let go of at the spine, from underneath: the page is on its way across
   private swept = 0;        // rad: how far round the spine the hand's follow-through has come
+  private sweepRate = SWEEP_MIN; // rad/s: … and how fast: as fast as the hand was turning the page, within limits
+  private turn = 0; private turning = 0; // the sheet's middle: its angle about the spine, and how fast it changes (rad/s)
   private pulled = false;   // taken at the edge and pulled at an angle: a corner being peeled, not a page being pushed
   private waiting = -1;     // a pointer at the edge whose direction is not known yet: held or pulled?
   private ignored = -1;     // a pointer that has hold of nothing: the sheet stays at rest while it is down
@@ -134,6 +141,7 @@ class RodModel implements PaperModel {
     this.v = { ...Object.fromEntries(this.params.map(p => [p.key, p.value])), ...values }; this.seg = WIDTH / N;
     this.moving = false; this.holder = -1; this.contact = null; this.settled = null; this.quiet = 0; this.ignored = -1; this.waiting = -1; this.side = 1;
     this.takenX = WIDTH / 2; this.takenY = sheet.height / this.k / 2; this.tilt = 0; this.curvature = 0; this.drag = 0;
+    this.turn = 0; this.turning = 0; this.sweepRate = SWEEP_MIN;
     this.lay(1);
   }
 
@@ -179,7 +187,7 @@ class RodModel implements PaperModel {
       this.lay(1); this.side = 1; this.settled = null; this.moving = true; this.quiet = 0; this.over = false;
       // The sheet is taken where it was touched; the way the finger has gone since is this step's travel.
       this.holder = p.id; this.fingerX = this.fingerWas = this.last = this.grab = this.takenX; this.rise = 0; this.fingerZ = 0;
-      this.tilt = 0; this.held = this.takenX; this.contact = held ? 'edge' : 'above'; this.drag = 0; this.fingerYWas = p.y;
+      this.tilt = 0; this.held = this.takenX; this.contact = held ? 'edge' : 'above'; this.drag = 0; this.fingerYWas = p.y; this.turn = 0; this.turning = 0;
     }
     const finger = this.holder >= 0 ? pointers.find(q => q.id === this.holder) : undefined;
     if (finger) {
@@ -204,7 +212,11 @@ class RodModel implements PaperModel {
     else if (this.holder >= 0) {
       // Let go: from here the sheet moves on its own. A finger that had brought it to the spine from underneath has
       // sent it across.
-      this.over = (this.contact === 'slipping' || this.contact === 'below') && this.fingerX <= SPINE_ZONE; this.swept = 0;
+      // So has a page that already leans over to the other side (its free edge past upright), however it got there.
+      const tip = Math.atan2(this.z[N], this.x[N]);
+      this.over = ((this.contact === 'slipping' || this.contact === 'below') && this.fingerX <= SPINE_ZONE) || tip > Math.PI / 2;
+      // The follow-through goes on at the speed the hand had, not at a speed of its own: no jolt as the finger lifts.
+      this.swept = Math.max(0, this.turn); this.sweepRate = Math.min(SWEEP_RATE, Math.max(SWEEP_MIN, Math.abs(this.turning)));
       this.holder = -1; this.contact = null;
     }
 
@@ -223,6 +235,11 @@ class RodModel implements PaperModel {
       this.substep(h, this.fingerWas + ((this.fingerX - this.fingerWas) * s) / SUBSTEPS);
     }
     this.fingerWas = this.fingerX;
+    {
+      // How fast the sheet turns about the spine, measured at its middle.
+      const m = N >> 1, turn = Math.atan2(this.z[m], this.x[m]);
+      this.turning += ((turn - this.turn) / dt - this.turning) * (1 - Math.exp(-dt / SPEED_TIME)); this.turn = turn;
+    }
 
     // At rest? Only once nothing touches the sheet.
     let fastest = 0;
@@ -390,18 +407,40 @@ class RodModel implements PaperModel {
     // turned about the spine (which keeps the sheet's shape), no faster than the sheet may move. While the finger
     // stays, nothing is forced: the sheet simply rests on it.
     let round = -1;
-    if (this.over && this.holder < 0) round = this.swept = Math.min(Math.PI * 0.97, this.swept + SWEEP_RATE * h);
+    // Let go, the sheet's pace picks up gently from the hand's: it lies down briskly instead of drifting the last part
+    // of the way, and without a jolt at the start.
+    if (this.holder < 0) this.sweepRate = Math.min(SWEEP_RATE, this.sweepRate + SWEEP_GAIN * h);
+    if (this.over && this.holder < 0) {
+      round = this.swept = Math.min(Math.PI, this.swept + this.sweepRate * h);
+    }
     if (round > 0) {
-      const step = (MAX_SPEED / 2) * h;
+      // A lagging part comes along at the sweep's own speed plus some of the gap, at most twice as fast as the sweep:
+      // it catches up smoothly, without whipping the rest of the sheet along.
       for (let i = 1; i <= N; i++) {
         const r = Math.sqrt(x[i] * x[i] + z[i] * z[i]); if (r < 1) continue;
         const at = Math.atan2(z[i], x[i]); if (at >= round) continue;
-        const to = Math.min(round, at + step / r);
+        const to = Math.min(round, at + (this.sweepRate + Math.min(this.sweepRate, CATCH_UP * (round - at))) * h);
         x[i] = r * Math.cos(to); z[i] = r * Math.sin(to);
       }
     }
     if (under && v.gutter && fx > SPINE_ZONE) for (let i = 1; i <= N; i++) if (x[i] < z[i] * GUTTER_LEAN && px[i] >= pz[i] * GUTTER_LEAN - 1) x[i] = z[i] * GUTTER_LEAN;
 
+    // A sheet just let go keeps whatever bend the finger pressed into it, and that bend springs open: unchecked it
+    // flings the sheet round the spine faster than the hand ever moved it. No point turns about the spine faster than
+    // the sheet's pace (a little over it, so that the sheet can still change its shape); the sheet's length is
+    // restored right after.
+    if (this.holder < 0) {
+      // (No trigonometry per point: how far a point turned is read off the cross and dot products of where it was and
+      // where it is; one that turned too far is put back on its old direction turned by the most allowed.)
+      const most = this.sweepRate * RELEASE_SPREAD * h, cosMost = Math.cos(most), sinMost = Math.sin(most);
+      for (let i = 1; i <= N; i++) {
+        const r = Math.sqrt(x[i] * x[i] + z[i] * z[i]), r0 = Math.sqrt(px[i] * px[i] + pz[i] * pz[i]); if (r < 1 || r0 < 1) continue;
+        const cross = px[i] * z[i] - pz[i] * x[i], dot = px[i] * x[i] + pz[i] * z[i];
+        if (dot / (r * r0) >= cosMost) continue; // turned less than `most` (either way)
+        const ux = px[i] / r0, uz = pz[i] / r0, s = cross >= 0 ? sinMost : -sinMost;
+        x[i] = r * (ux * cosMost - uz * s); z[i] = Math.max(0, r * (uz * cosMost + ux * s));
+      }
+    }
     // Paper does not stretch. Outwards from the spine, then back, so that both ends are honoured.
     // (A sheet hanging by its edge has its whole weight on the chain: it takes a few more passes to hold its length.)
     const passes = this.contact === 'edge' ? DISTANCE_PASSES * 3 : DISTANCE_PASSES;
