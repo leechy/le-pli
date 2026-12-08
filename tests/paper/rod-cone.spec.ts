@@ -313,3 +313,38 @@ test('building the fan costs little', () => {
   const off = time(0), on = time(1);
   expect(on).toBeLessThan(off * 1.15 + 60);
 });
+
+/** A finger taken at (450, 300) that goes toward the spine and, much more, down along it. */
+function alongTheSpine(): TimedEvent[] {
+  const events: TimedEvent[] = [{ t: 0, id: 1, type: 'down', x: 450, y: 300 }];
+  for (let i = 1; i <= 60; i++) events.push({ t: i * 10, id: 1, type: 'move', x: 450 - 200 * (i / 60), y: 300 + 400 * (i / 60) });
+  events.push({ t: 1200, id: 1, type: 'up', x: 250, y: 700 });
+  return events;
+}
+/** How far the free edge moves along the spine while the finger is down: the in-plane twist of the sheet. */
+function twist(values: Record<string, number>): number {
+  let most = 0;
+  play(alongTheSpine(), { follow: 1, ...values }, (ms, m) => {
+    if (ms > 1200) return;
+    for (let r = 0; r < ROWS; r++) most = Math.max(most, Math.abs(vertex(m, COLS - 1, r)[1] - (r * 800) / (ROWS - 1)));
+  });
+  return most;
+}
+
+test('a finger going along the spine slides over the paper instead of twisting it', () => {
+  const dead = twist({ drag: 100000 }), slides = twist({}), none = twist({ drag: 0 });
+  expect(slides).toBeLessThan(dead * 0.5);
+  expect(none).toBeLessThanOrEqual(slides);
+  expect(slides).toBeGreaterThan(none + 1); // but it does pull the paper a little before it slides
+});
+
+test('turning back along the spine, the paper comes back with the finger at once', () => {
+  // Down along the spine (the paper is carried 30 and then slid over), then 30 back up: the paper is where it was.
+  const there = alongTheSpine().filter(e => e.type !== 'up');
+  const back: TimedEvent[] = Array.from({ length: 10 }, (_, i) => ({ t: 610 + i * 10, id: 1, type: 'move', x: 250, y: 700 - 30 * ((i + 1) / 10) }));
+  let atEnd = Infinity;
+  play([...there, ...back, { t: 1400, id: 1, type: 'up', x: 250, y: 670 }], { follow: 1 }, (ms, m) => {
+    if (Math.abs(ms - 1000) < 5) atEnd = Math.max(...Array.from({ length: ROWS }, (_, r) => Math.abs(vertex(m, COLS - 1, r)[1] - (r * 800) / (ROWS - 1))));
+  });
+  expect(atEnd).toBeLessThan(twist({ drag: 0 }) + 2);
+});

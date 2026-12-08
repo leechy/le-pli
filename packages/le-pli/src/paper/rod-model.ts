@@ -59,10 +59,10 @@ type Contact = 'above' | 'slipping' | 'below' | 'edge';
 
 /** Parameter values for a few kinds of paper. */
 export const PAPERS: Record<'newspaper' | 'book' | 'magazine' | 'card', Record<string, number>> = {
-  newspaper: { thickness: 0.22, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, rise: 160, finger: 56, air: 3, edge: 48 },
-  book: { thickness: 0.3, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, rise: 160, finger: 56, air: 3, edge: 48 },
-  magazine: { thickness: 0.26, weight: 0.4, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, rise: 160, finger: 56, air: 3, edge: 48 },
-  card: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, rise: 160, finger: 56, air: 2, edge: 48 },
+  newspaper: { thickness: 0.22, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 3, edge: 48 },
+  book: { thickness: 0.3, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 3, edge: 48 },
+  magazine: { thickness: 0.26, weight: 0.4, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 3, edge: 48 },
+  card: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 2, edge: 48 },
 };
 
 class RodModel implements PaperModel {
@@ -78,6 +78,7 @@ class RodModel implements PaperModel {
     { key: 'grip', label: 'Holding the edge: the hand turns the edge over as it goes (0 off)', min: 0, max: 3, step: 0.1, value: PAPERS.book.grip },
     { key: 'peel', label: 'Taken by the edge and pulled at more than this angle, °, the sheet slips off (90: always held)', min: 0, max: 90, step: 1, value: PAPERS.book.peel },
     { key: 'follow', label: 'The fold tilts with the direction of the finger (0 off)', min: 0, max: 2, step: 0.1, value: PAPERS.book.follow },
+    { key: 'drag', label: 'Along the spine the finger carries the paper this far, then slides over it', min: 0, max: 200, step: 5, value: PAPERS.book.drag },
     { key: 'cone', label: 'Cone by hand: + apex below the page, - above (0 none)', min: -4, max: 4, step: 0.1, value: PAPERS.book.cone },
     { key: 'gutter', label: 'Gutter stop: under a finger the page cannot lean past upright (1 on, 0 off)', min: 0, max: 1, step: 1, value: PAPERS.book.gutter },
     { key: 'rise', label: 'Finger comes up under the sheet in, ms', min: 40, max: 800, step: 10, value: PAPERS.book.rise },
@@ -115,6 +116,8 @@ class RodModel implements PaperModel {
   // The cone (see cone.ts). Where the sheet was taken; the curvature the finger's direction asks for, smoothed; the
   // curvature in force (1 / (apex − base line), negative: apex above; 0: no cone); and the fan itself.
   private takenX = 0; private takenY = 0; private tilt = 0; private curvature = 0;
+  /** How far along the spine the finger has carried the paper under it (it slides over the rest); where it was. */
+  private drag = 0; private fingerYWas = 0;
   private readonly fan = createFan(N);
   private readonly spot = new Float64Array(3);
   private over = false;     // let go of at the spine, from underneath: the page is on its way across
@@ -130,7 +133,7 @@ class RodModel implements PaperModel {
     // A value that is not given is the default: a missing one would turn the whole sheet into NaN.
     this.v = { ...Object.fromEntries(this.params.map(p => [p.key, p.value])), ...values }; this.seg = WIDTH / N;
     this.moving = false; this.holder = -1; this.contact = null; this.settled = null; this.quiet = 0; this.ignored = -1; this.waiting = -1; this.side = 1;
-    this.takenX = WIDTH / 2; this.takenY = sheet.height / this.k / 2; this.tilt = 0; this.curvature = 0;
+    this.takenX = WIDTH / 2; this.takenY = sheet.height / this.k / 2; this.tilt = 0; this.curvature = 0; this.drag = 0;
     this.lay(1);
   }
 
@@ -176,7 +179,7 @@ class RodModel implements PaperModel {
       this.lay(1); this.side = 1; this.settled = null; this.moving = true; this.quiet = 0; this.over = false;
       // The sheet is taken where it was touched; the way the finger has gone since is this step's travel.
       this.holder = p.id; this.fingerX = this.fingerWas = this.last = this.grab = this.takenX; this.rise = 0; this.fingerZ = 0;
-      this.tilt = 0; this.held = this.takenX; this.contact = held ? 'edge' : 'above';
+      this.tilt = 0; this.held = this.takenX; this.contact = held ? 'edge' : 'above'; this.drag = 0; this.fingerYWas = p.y;
     }
     const finger = this.holder >= 0 ? pointers.find(q => q.id === this.holder) : undefined;
     if (finger) {
@@ -184,7 +187,14 @@ class RodModel implements PaperModel {
       // … the way up or down tilts the fold. The sheet turns about the cone's apex, so the ruling under the finger
       // is square to the way the finger goes: that says where on the spine line the apex is. It follows the
       // finger's direction smoothly, so that an unsteady hand makes the fold wander, not jerk.
-      const dx = finger.x - this.takenX, dy = finger.y - this.takenY;
+      // Along the spine the paper is held by the binding: the finger carries it a little, harder and harder, and then
+      // slides over it. Back the other way the paper comes back with the finger at once.
+      const along = finger.y - this.fingerYWas, pull = Math.max(0, this.v.drag);
+      this.fingerYWas = finger.y;
+      const further = this.drag === 0 || Math.sign(along) === Math.sign(this.drag);
+      const carried = further ? Math.max(0, 1 - Math.abs(this.drag) / Math.max(pull, 1e-9)) : 1;
+      this.drag = Math.max(-pull, Math.min(pull, this.drag + along * carried));
+      const dx = finger.x - this.takenX, dy = this.drag;
       // (And it counts only as far as the finger has really gone toward the spine: a hand that drags down, a unit or
       // two sideways with it, has no fold to tilt.)
       const toward = Math.min(1, Math.max(0, (-dx - DIRECTION) / TOWARD));
