@@ -44,8 +44,10 @@ export interface Look {
   fade: number;
   /** The sheet casts its shadow as if lifted this much: a sheet pressed on the page still shows its edge. */
   lift: number;
+  /** Depth of field: the eye is on the page, and what rises off it goes out of focus this fast (0: always sharp). */
+  focus: number;
 }
-export const LOOK: Look = { light: [0.02, 0.08], distance: 900, size: 80, blur: 3, darkness: 0.4, far: 0.12, fade: 250, lift: 1 };
+export const LOOK: Look = { light: [0.02, 0.08], distance: 900, size: 80, blur: 3, darkness: 0.4, far: 0.12, fade: 250, lift: 1, focus: 0.4 };
 
 export interface SheetRenderer { draw(scene: Scene): void; dispose(): void }
 
@@ -104,7 +106,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
   const uniforms = { viewport: u('uViewport'), sheet: u('uSheet'), scale: u('uScale'), perspective: u('uPerspective'), shadow: u('uShadow'),
     texture: u('uTexture'), rect: u('uRect'), paper: u('uPaper'), twoSided: u('uTwoSided'), exact: u('uExact'),
     mirror: u('uMirror'), hasBack: u('uHasBack'), back: u('uBack'), backRect: u('uBackRect'),
-    lamp: u('uLamp'), lift: u('uLift'), shade: u('uShade') };
+    lamp: u('uLamp'), lift: u('uLift'), shade: u('uShade'), size: u('uSize'), focus: u('uFocus') };
   const grids: Grid[] = [];
 
   // The shadow: drawn into a small mask, blurred there, then laid over the pages.
@@ -116,7 +118,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
   };
   const blurProgram = link(blurFs), shadeProgram = link(shadeFs);
   const blurUniforms = { source: gl.getUniformLocation(blurProgram, 'uSource'), step: gl.getUniformLocation(blurProgram, 'uStep'), sigma: gl.getUniformLocation(blurProgram, 'uSigma') };
-  const shadeSource = gl.getUniformLocation(shadeProgram, 'uSource');
+  const shadeSource = gl.getUniformLocation(shadeProgram, 'uSource'), shadeClip = gl.getUniformLocation(shadeProgram, 'uClip');
   const quad = gl.createVertexArray()!; // no attributes: the quad's corners come from gl_VertexID
   interface Target { texture: WebGLTexture; buffer: WebGLFramebuffer }
   let masks: [Target, Target] | null = null, maskSize = { width: 0, height: 0 };
@@ -186,7 +188,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     gl.uniform4f(uniforms.sheet, s.x, s.y, s.width, s.height);
     gl.uniform3f(uniforms.paper, scene.paper[0], scene.paper[1], scene.paper[2]);
     gl.uniform1i(uniforms.texture, 0); gl.uniform1i(uniforms.back, 1);
-    gl.uniform1i(uniforms.mirror, 0); gl.uniform1i(uniforms.hasBack, 0);
+    gl.uniform1i(uniforms.mirror, 0); gl.uniform1i(uniforms.hasBack, 0); gl.uniform1f(uniforms.focus, 0);
     const useLayer = (layer: Layer): void => {
       gl.bindTexture(gl.TEXTURE_2D, layer.texture);
       gl.uniform4f(uniforms.rect, layer.rect.x, layer.rect.y, layer.rect.width, layer.rect.height);
@@ -211,6 +213,8 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
       if (!sheet || sheet.cols !== mesh.cols || sheet.rows !== mesh.rows) sheet = makeGrid(mesh.cols, mesh.rows);
       fill(sheet, mesh.positions);
       gl.uniform1f(uniforms.scale, s.width / sheetSize.width);
+      gl.uniform2f(uniforms.size, sheetSize.width, sheetSize.height);
+      gl.uniform1f(uniforms.focus, Math.max(0, { ...LOOK, ...scene.look }.focus));
       // Mirroring turns the winding round: the face that looks up at rest stays "front".
       gl.frontFace(mirror ? gl.CCW : gl.CW);
       gl.uniform1i(uniforms.mirror, mirror ? 1 : 0);
@@ -257,6 +261,10 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         gl.bindFramebuffer(gl.FRAMEBUFFER, saved.framebuffer); gl.viewport(0, 0, canvas.width, canvas.height);
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.useProgram(shadeProgram); gl.uniform1i(shadeSource, 0); gl.bindTexture(gl.TEXTURE_2D, a.texture);
+        // Has any of the sheet crossed the spine? (Model x is away from the spine on the sheet's own side.)
+        let crossed = false;
+        for (let i = 0; i < mesh.positions.length; i += 3) if (mesh.positions[i] < -0.5) { crossed = true; break; }
+        gl.uniform2f(shadeClip, s.x / canvas.width, crossed ? 0 : mirror ? -1 : 1);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         // Back to the sheet's program, grid and page.
         gl.useProgram(program); gl.bindVertexArray(sheet.vao); useLayer(layer);

@@ -63,3 +63,25 @@ test('the shadow of a lifted cover fades without steps', async ({ page }) => {
   const jumps = shade.slice(1).map((v, i) => Math.abs(v - shade[i]));
   expect(Math.max(...jumps)).toBeLessThan(5);
 });
+
+test('pressing a page casts no shadow across the spine', async ({ page }) => {
+  await open(page);
+  const darker = await page.evaluate(async () => {
+    const el = document.querySelector('le-pli') as HTMLElement & { page: number; perspective: number };
+    el.page = 3; await new Promise(r => setTimeout(r, 800));
+    const r = el.getBoundingClientRect(), pg = el.querySelector('le-pli-page') as HTMLElement;
+    const mid = r.left + r.width / 2, y = r.top + (r.height - pg.offsetHeight) / 2 + pg.offsetHeight * 0.5;
+    const c = el.shadowRoot!.querySelector('canvas')!, gl = c.getContext('webgl2')!;
+    /** 40 device px of the canvas row left of the spine (the left page). Read in the task that drew it. */
+    const read = () => { const px = new Uint8Array(c.width * 4); gl.readPixels(0, Math.round(c.height / 2) + 40, c.width, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const spine = Math.round(c.width / 2); return Array.from({ length: 40 }, (_, k) => px[(spine - 40 + k) * 4]); };
+    el.perspective = el.perspective; // draws the book at rest now
+    const before = read();
+    const ev = (type: string, u: number) => el.dispatchEvent(new PointerEvent(type, { clientX: mid + u * pg.offsetWidth, clientY: y, pointerId: 7, bubbles: true, pointerType: 'touch', isPrimary: true }));
+    ev('pointerdown', 0.6); for (let i = 1; i <= 3; i++) { await new Promise(r => setTimeout(r, 16)); ev('pointermove', 0.6 - 0.01 * i); }
+    await new Promise(r => setTimeout(r, 300));
+    const pressed = await new Promise<number[]>(done => requestAnimationFrame(() => requestAnimationFrame(() => done(read()))));
+    ev('pointerup', 0.57);
+    return before.map((v, i) => v - pressed[i]);
+  });
+  expect(Math.max(...darker)).toBeLessThan(4);
+});

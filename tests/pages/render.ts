@@ -32,6 +32,8 @@ export interface FrameOptions {
   lift?: number;
   /** Right half folded over onto the left half, lying this high (px) above it. */
   fold?: number;
+  /** Light, shadow and focus over the defaults. */
+  look?: Scene['look'];
   /** The whole sheet pressed flat on the page but moved this far along x (px). */
   shift?: number;
   /** Leave unusual GL state set before drawing and report whether draw() restored it. */
@@ -74,7 +76,7 @@ const render = {
     const renderer = createSheetRenderer(gl);
     const scene: Scene = {
       sheet: { x: ORIGIN.x * dpr, y: ORIGIN.y * dpr, width: SHEET.width * dpr, height: SHEET.height * dpr },
-      perspective: o.perspective ?? 0.4, paper: PAPER,
+      perspective: o.perspective ?? 0.4, paper: PAPER, look: o.look,
       under: { texture: b.texture!, rect: b.rect },
       top: { layer: { texture: a.texture!, rect: a.rect }, mesh: { cols: COLS, rows: ROWS, positions: mesh(o) }, sheetSize: SHEET },
     };

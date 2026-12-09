@@ -13,17 +13,18 @@ const bar = document.getElementById('bar')!;
 const el = document.querySelector('le-pli') as LePliElement;
 
 const book = makeBook(el, TEXT_PAGES), pages = book.map(p => p.el);
-// Light and shadow (renderer), by their own names in the address: lightX, lightY, distance, size, blur, darkness, far, fade, shadowLift.
+// Light, shadow and focus (renderer), by their own names in the address: lightX, lightY, distance, size, blur, darkness,
+// far, fade, shadowLift, focus.
 const LOOKS = [
   ['lightX', 'лампа ←→', -0.5, 0.5, 0.01, LOOK.light[0]], ['lightY', 'лампа ↑↓', -0.5, 0.5, 0.01, LOOK.light[1]],
   ['distance', 'высота лампы', 300, 4000, 50, LOOK.distance], ['size', 'размер лампы', 0, 300, 5, LOOK.size],
   ['blur', 'размытие у страницы', 0, 30, 0.5, LOOK.blur], ['darkness', 'тень у страницы', 0, 0.8, 0.01, LOOK.darkness],
   ['far', 'тень вдали', 0, 0.8, 0.01, LOOK.far], ['fade', 'светлеет за', 20, 1000, 10, LOOK.fade],
-  ['shadowLift', 'подъём края', 0, 10, 0.5, LOOK.lift],
+  ['shadowLift', 'подъём края', 0, 10, 0.5, LOOK.lift], ['focus', 'расфокус', 0, 6, 0.1, LOOK.focus],
 ] as const;
 const look: Record<string, number> = Object.fromEntries(LOOKS.map(([key, , , , , v]) => { const s = params.get(key); return [key, s !== null && Number.isFinite(Number(s)) ? Number(s) : v]; }));
 const applyLook = (): void => {
-  el.look = { light: [look.lightX, look.lightY], distance: look.distance, size: look.size, blur: look.blur, darkness: look.darkness, far: look.far, fade: look.fade, lift: look.shadowLift };
+  el.look = { light: [look.lightX, look.lightY], distance: look.distance, size: look.size, blur: look.blur, darkness: look.darkness, far: look.far, fade: look.fade, lift: look.shadowLift, focus: look.focus };
 };
 applyLook();
 const values: Record<string, number> = {};

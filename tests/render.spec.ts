@@ -123,6 +123,26 @@ test('a tilted sheet is shaded', async ({ page }) => {
   expect(mean(tilted, dpr, 380, 700, 200, 60)[0]).toBeLessThan(mean(flat, dpr, 380, 700, 200, 60)[0] - 10);
 });
 
+/** How much neighbouring pixels differ, on average: sharp text has a lot of it, blurred text little. */
+function detail(png: PNG, dpr: number, x: number, y: number, w: number, h: number): number {
+  let sum = 0, n = 0;
+  for (let j = Math.round(y * dpr); j < Math.round((y + h) * dpr); j++) for (let i = Math.round(x * dpr); i < Math.round((x + w) * dpr) - 1; i++) {
+    const k = (j * png.width + i) * 4; sum += Math.abs(png.data[k] - png.data[k + 4]); n++;
+  }
+  return sum / n;
+}
+
+test('a lifted sheet goes out of focus, and only where it is lifted', async ({ page }) => {
+  await open(page);
+  const dpr = await page.evaluate(() => devicePixelRatio);
+  const sharp = PNG.sync.read(await frame(page, { mode: 'outside', lift: 300, perspective: 0, look: { focus: 0 } }));
+  const soft = PNG.sync.read(await frame(page, { mode: 'outside', lift: 300, perspective: 0, look: { focus: 3 } }));
+  // The right half rises to 300 px at its edge: near the edge the text is blurred …
+  expect(detail(soft, dpr, 480, 200, 100, 400)).toBeLessThan(detail(sharp, dpr, 480, 200, 100, 400) * 0.6);
+  // … the half that lies on the page is exactly as sharp as before.
+  expect(detail(soft, dpr, 20, 200, 200, 400)).toBeCloseTo(detail(sharp, dpr, 20, 200, 200, 400), 5);
+});
+
 test('draw leaves GL state as it found it', async ({ page }) => {
   await open(page);
   expect((await page.evaluate(() => window.render.frame({ mode: 'outside', fold: 40, checkState: true }))).stateRestored).toBe(true);

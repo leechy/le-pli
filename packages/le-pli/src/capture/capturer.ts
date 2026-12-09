@@ -118,7 +118,8 @@ export function createCapturer(options: CapturerOptions): Capturer {
   }
 
   function configureTexture(): void {
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    // Mip levels: a sheet seen small, or out of focus, reads coarser copies (the renderer's depth of field).
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -142,6 +143,7 @@ export function createCapturer(options: CapturerOptions): Capturer {
       gl.bindTexture(gl.TEXTURE_2D, page.texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
       if (fresh) configureTexture();
+      gl.generateMipmap(gl.TEXTURE_2D);
     });
     page.size = { width: image.width, height: image.height };
   }
@@ -200,6 +202,7 @@ export function createCapturer(options: CapturerOptions): Capturer {
             freeTexture(page); page.backend = 'foreign-object'; demoted.push(page);
             continue;
           }
+          gl.bindTexture(gl.TEXTURE_2D, page.texture); gl.generateMipmap(gl.TEXTURE_2D);
         } catch (e) { console.error('le-pli: html-in-canvas capture failed', e); freeTexture(page); }
         if (known) updated.push(page);
       }

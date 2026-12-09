@@ -13,16 +13,19 @@ uniform int uShadow;         // 1: project onto the page, offset away from the l
 uniform int uMirror;         // 1: the sheet is hinged on its right edge: x is mirrored about the spine
 uniform vec3 uLamp;          // shadow: the lamp, device px from the sheet's corner (z: its height); shadows grow as they rise toward it
 uniform float uLift;         // shadow: the sheet casts it as if this much higher (sheet units): a pressed sheet still has an edge
+uniform vec2 uSize;          // the sheet's size in its own units: where each point lies when the sheet is at rest
 
 out vec2 vUv;
 out float vLight;
 out float vHeight;
+out float vMoved;            // how far this point is from its place on the sheet at rest (sheet units)
 
 void main() {
   float w = 1.0;
   vec3 p = aPosition * uScale;                       // device px, relative to the sheet's corner
   if (uMirror == 1) p.x = -p.x;
   vHeight = aPosition.z;
+  vMoved = length(aPosition.xy - aUv * uSize) + abs(aPosition.z);
   if (uShadow == 1) {
     // From the lamp through the point onto the page: the higher the point, the farther (and larger) its shadow.
     float h = p.z + uLift * uScale, k = uLamp.z / max(uLamp.z - h, uLamp.z * 0.1);
@@ -64,15 +67,20 @@ uniform sampler2D uBack;
 uniform vec4 uBackRect;
 uniform float uLift;
 uniform vec4 uShade;         // shadow: darkness at the page, darkness far above it, height (sheet units) it fades over, lamp height (sheet units)
+uniform float uFocus;        // depth of field: how fast what rises off the page goes out of focus (0: never)
 
 in vec2 vUv;
 in float vLight;
 in float vHeight;
+in float vMoved;
 out vec4 color;
+
+// The eye is focused on the page: what rises off it is seen from a coarser mip level, the higher the coarser.
+float defocus() { return uFocus > 0.0 ? log2(1.0 + max(vHeight, 0.0) * uFocus / 100.0) : 0.0; }
 
 vec3 page(sampler2D t, vec4 rect, vec2 at) {
   vec2 uv = (at - rect.xy) / rect.zw;
-  return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? uPaper : texture(t, uv).rgb;
+  return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? uPaper : texture(t, uv, defocus()).rgb;
 }
 
 void main() {
@@ -81,8 +89,10 @@ void main() {
   // Shadow mask: r the darkness this point casts (the closer to the page the darker; one layer shades as much as
   // two, the mask keeps the darkest), g its height as a fraction of the lamp's (the highest is kept), for the blur.
   if (uShadow == 1) {
-    float h = max(vHeight + uLift, 0.0);
-    color = vec4(mix(uShade.y, uShade.x, exp(-h / uShade.z)), clamp(h / uShade.w, 0.0, 0.95), 0.0, 0.0);
+    // Only a point that has moved off its place casts anything: by the spine, where the sheet is bound and does not
+    // move, there is no shadow (in full from 4 units off).
+    float h = max(vHeight + uLift, 0.0), off = clamp(vMoved / 4.0, 0.0, 1.0);
+    color = vec4(mix(uShade.y, uShade.x, exp(-h / uShade.z)) * off, clamp(h / uShade.w, 0.0, 0.95), 0.0, 0.0);
     return;
   }
   bool back = uTwoSided == 1 && !gl_FrontFacing;
@@ -146,10 +156,18 @@ void main() {
   color = vec4(acc / sum, g, 0.0, 0.0);
 }`;
 
-/** The blurred shadow mask laid over the page as black of that opacity. */
+/**
+ * The blurred shadow mask laid over the page as black of that opacity. uClip: while the whole sheet lies on its own
+ * side of the spine, its shadow stops at the spine (the blur would carry it across): x of the spine in target
+ * fractions, and the side kept (1 right, -1 left, 0 both).
+ */
 export const SHADE_FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D uSource;
+uniform vec2 uClip;
 in vec2 vUv;
 out vec4 color;
-void main() { color = vec4(0.0, 0.0, 0.0, texture(uSource, vUv).r); }`;
+void main() {
+  float keep = uClip.y == 0.0 ? 1.0 : step(0.0, (vUv.x - uClip.x) * uClip.y);
+  color = vec4(0.0, 0.0, 0.0, texture(uSource, vUv).r * keep);
+}`;
