@@ -11,6 +11,9 @@ if (params.has('var')) { const first = el.firstElementChild as HTMLElement; firs
 if (params.has('page')) el.page = Number(params.get('page'));
 if (params.has('single')) el.display = 'single';
 if (params.has('hidden')) el.style.display = 'none';
+// ?nested: the book inside another component's shadow root; ?tabwrap: inside an ancestor with a tabindex.
+if (params.has('nested')) { const host = document.createElement('div'); document.getElementById('wrap')!.append(host); host.attachShadow({ mode: 'open' }).append(el); }
+if (params.has('tabwrap')) document.getElementById('wrap')!.tabIndex = 0;
 if (params.has('interaction')) el.setAttribute('interaction', params.get('interaction')!);
 if (params.get('capture') === 'fo') el.backend = 'foreign-object';
 const clicks: string[] = [];

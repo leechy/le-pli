@@ -98,7 +98,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     const batch = type === 'move' && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     const was = book.turning;
     // What lies under the finger matters only where it comes down (and is looked up only there).
-    const over = type === 'down' ? underPoint(e.clientX, e.clientY, canvas.ownerDocument) : undefined;
+    const over = type === 'down' ? underPoint(e.clientX, e.clientY, pagesRoot(), elements) : undefined;
     const pointer: PointerKind = e.pointerType === 'mouse' || e.pointerType === 'pen' ? e.pointerType : 'touch';
     let answer: Answer = 'leave';
     for (const c of batch.length ? batch : [e]) {
@@ -120,10 +120,14 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
    * With HTML-in-Canvas the pages inside the canvas are hit-tested (pointer, selection, the text under a point) only
    * once registered, and then where their box lies (the element places it with a transform). Done at rest.
    */
-  function placePages(): void {
+  function placePages(open: (number | null)[]): void {
     const c = canvas as HTMLCanvasElement & { updateElementGeometry?(el: Element, options: object): void };
     if (typeof c.updateElementGeometry !== 'function') return;
-    for (const el of elements) if (el.parentElement && canvas.contains(el.assignedSlot ?? el)) { try { c.updateElementGeometry(el, {}); } catch { /* not a drawable child (yet) */ } }
+    // Only the open pages: the others take no pointer events anyway, and a big book would pay for all of them.
+    for (const i of open) {
+      const el = i === null ? undefined : elements[i];
+      if (el?.parentElement && canvas.contains(el.assignedSlot ?? el)) { try { c.updateElementGeometry(el, {}); } catch { /* not a drawable child (yet) */ } }
+    }
   }
   /**
    * The selection over the open pages, where the browser does not paint it (pages inside the canvas): its rectangles
@@ -139,10 +143,16 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       const box = el.getBoundingClientRect();
       if (box.width <= 0 || box.height <= 0) continue;
       const rects: Highlight['rects'] = [];
+      const whole = canvas.ownerDocument.createRange(); whole.selectNodeContents(el);
       for (let i = 0; i < sel.rangeCount; i++) {
-        const range = sel.getRangeAt(i);
+        // Only the part of the selection inside this page: a selection across pages (select all) would otherwise
+        // bring the lines of pages not shown, which lie under the open ones.
+        const range = sel.getRangeAt(i).cloneRange();
         if (!range.intersectsNode(el)) continue;
-        for (const r of range.getClientRects()) {
+        if (range.compareBoundaryPoints(Range.START_TO_START, whole) < 0) range.setStart(whole.startContainer, whole.startOffset);
+        if (range.compareBoundaryPoints(Range.END_TO_END, whole) > 0) range.setEnd(whole.endContainer, whole.endOffset);
+        // Text only: a range that holds a whole element also reports that element's box (a paragraph, the page).
+        for (const r of textRects(range)) {
           const x0 = Math.max(r.left, box.left), x1 = Math.min(r.right, box.right), y0 = Math.max(r.top, box.top), y1 = Math.min(r.bottom, box.bottom);
           if (x1 > x0 && y1 > y0) rects.push({ x: (x0 - box.left) / box.width, y: (y0 - box.top) / box.height, width: (x1 - x0) / box.width, height: (y1 - y0) / box.height });
         }
@@ -151,13 +161,39 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     }
     return out.length ? out : null;
   }
+  /** The rectangles of the text a range covers, without the boxes of elements it holds whole. */
+  function textRects(range: Range): DOMRect[] {
+    const out: DOMRect[] = [], start = range.commonAncestorContainer;
+    const walk = canvas.ownerDocument.createTreeWalker(start.nodeType === Node.TEXT_NODE ? start.parentNode! : start, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!range.intersectsNode(n)) continue;
+      const part = canvas.ownerDocument.createRange(), text = n as Text;
+      part.setStart(text, n === range.startContainer ? range.startOffset : 0);
+      part.setEnd(text, n === range.endContainer ? range.endOffset : text.length);
+      out.push(...part.getClientRects());
+    }
+    return out;
+  }
   function selectionColor(el: Element): Highlight['color'] {
     const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el, '::selection').backgroundColor);
     const a = m ? (m[4] === undefined ? 1 : Number(m[4])) : 0;
     // No colour of its own (transparent): a system-like blue, see-through.
     return m && a > 0 ? [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255, Math.min(a, 0.5)] : [0, 120 / 255, 215 / 255, 0.35];
   }
-  function onSelection(): void { if (!book.turning) view.draw(); }
+  /** Whether the last frame drew a selection: then a change anywhere may have to take it away. */
+  let highlighted = false;
+  function onSelection(): void {
+    if (book.turning) return;
+    // A selection in an input or elsewhere in the document is none of the book's business.
+    const sel = canvas.ownerDocument.getSelection(), inBook = (n: Node | null | undefined) => !!n && elements.some(el => el.contains(n));
+    if (highlighted || inBook(sel?.anchorNode) || inBook(sel?.focusNode)) view.draw();
+  }
+
+  /** The tree the pages live in: the document, or the shadow root of a component the book is inside. */
+  function pagesRoot(): Document | ShadowRoot {
+    const r = (target ?? canvas).getRootNode();
+    return r instanceof ShadowRoot && target ? r : r instanceof Document ? r : canvas.ownerDocument;
+  }
 
   /** A link or an image dragged by the mouse would start the browser's own drag (and cancel the pointer). */
   function onDrag(e: Event): void { if (fingers.size || waiting.size) e.preventDefault(); }
@@ -188,11 +224,12 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     },
     draw() {
       if (disposed || gl!.isContextLost()) return;
-      if (!book.turning) placePages();
       const { dpr, spine, page } = size;
       if (page.width <= 0 || page.height <= 0) { gl!.clearColor(0, 0, 0, 0); gl!.clear(gl!.COLOR_BUFFER_BIT); return; }
       const f = book.frame(), front = f.sheet ? layer(f.sheet.front) : null;
+      if (!book.turning) placePages([f.left, f.under]);
       const highlights = book.turning ? null : selectionOn([['left', f.left], ['under', f.under]]);
+      highlighted = !!highlights;
       renderer.draw({
         sheet: { x: Math.round(spine.x * dpr), y: Math.round(spine.y * dpr), width: Math.round(page.width * dpr), height: Math.round(page.height * dpr) },
         perspective: view.perspective, paper: view.paperColor, look: view.look, highlights,

@@ -114,3 +114,11 @@ test('changing the mode drops a waiting touch', () => {
   expect(b.touch({ type: 'move', id: 1, x: 0, y: 300, t: 40 })).toBe('leave');
   expect(b.turning).toBe(false);
 });
+
+test('a new down with the id of a touch still waiting starts afresh', () => {
+  const b = book('read');
+  // A waiting touch whose up never came (dragged off the book, taken by a popup) …
+  expect(b.touch({ type: 'down', id: 1, x: 200, y: 300, t: 0, over: 'text' })).toBe('wait');
+  // … then the same mouse comes down on a blank margin: that is a new touch, and it turns.
+  expect(b.touch({ type: 'down', id: 1, x: 380, y: 300, t: 4000, over: 'blank' })).toBe('take');
+});

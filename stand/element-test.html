@@ -1,5 +1,5 @@
 <!doctype html><meta charset=utf-8><title>element test</title>
 <style>html,body{margin:0;background:#fff} le-pli{width:800px;height:534px} le-pli-page{background:var(--c);position:relative} le-pli{--tc:#ff8000} le-pli-page.var{background:var(--tc)}</style>
-<le-pli id=book></le-pli>
-<div id=plain style="position:absolute;left:20px;top:560px;width:600px;font:20px/30px serif"><p style="margin:0;padding-left:40px">Plain words to find, <a href="#">a link</a> and <button>a button</button>.</p></div>
+<div id=wrap><le-pli id=book></le-pli></div>
+<div id=plain style="position:absolute;left:20px;top:560px;width:600px;font:20px/30px serif"><p style="margin:0;padding-left:40px">Plain words to find, <a href="#">a link</a> and <button>a button</button>.</p><input id=field value="some text to edit" style="font:20px serif"></div>
 <script type=module src="./element-test.ts"></script>

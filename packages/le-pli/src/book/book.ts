@@ -242,7 +242,11 @@ export function createBook(options: BookOptions): Book {
 
     touch(t) {
       // A new contact with the id of a cancelled one: the old contact's `up` was lost (a moved element, a lost context).
-      if (t.type === 'down') ignored.delete(t.id);
+      if (t.type === 'down') {
+        ignored.delete(t.id);
+        // So is a waiting touch's: a new down with its id is a new touch (a mouse whose up went to a popup).
+        if (pending?.id === t.id) pending = null;
+      }
       if (ignored.has(t.id)) { if (t.type === 'up' || t.type === 'cancel') ignored.delete(t.id); return 'leave'; }
       if (pending) {
         if (t.id !== pending.id) { if (t.type === 'down') ignored.add(t.id); return 'leave'; } // one finger at a time while deciding

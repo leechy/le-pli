@@ -18,7 +18,7 @@ test('underPoint finds text, a margin, a link and a button', async ({ page }) =>
     return {
       word: at(w.left + w.width / 2, w.top + w.height / 2),
       margin: at(pr.left + 10, pr.top + 15),       // the paragraph's left padding
-      below: at(pr.left + 100, pr.bottom + 20),    // under the text
+      below: at(pr.left + 500, pr.bottom + 15),    // under the text, beside the input
       link: at(a.left + a.width / 2, a.top + a.height / 2),
       button: at(b.left + b.width / 2, b.top + b.height / 2),
     };
@@ -189,4 +189,41 @@ test('a selection on a page turned away is cleared', async ({ page }) => {
   await page.mouse.up(); await turning(page);
   expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
   expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
+});
+
+for (const where of ['nested', 'tabwrap']) {
+  test(`read: a slow finger along a line does not turn (${where === 'nested' ? 'in another shadow root' : 'under an ancestor with a tabindex'})`, async ({ page }) => {
+    await open(page, `?interaction=read&${where}`);
+    const { line } = await places(page, 0);
+    await finger(page, [line.inside, line.y], [line.x, line.y], 1500);
+    expect(await page.evaluate(() => window.elTest.log)).toEqual([]);
+  });
+}
+
+test('select all: hidden pages leave no highlight on the open ones', async ({ page }) => {
+  await open(page, '?interaction=select');
+  await page.evaluate(async () => {
+    const pages = window.elTest.el.querySelectorAll('le-pli-page');
+    // A hidden page with a long first line: laid out where the left page is drawn.
+    pages[4].querySelector('p')!.textContent = 'A much longer line of words, far wider than the others';
+    window.elTest.el.page = 1; await new Promise(r => setTimeout(r, 300));
+    getSelection()!.selectAllChildren(window.elTest.el); await new Promise(r => setTimeout(r, 100));
+  });
+  // The left page (page 1) has text only up to about x 250: beyond it, at the line's height, nothing is selected.
+  expect(await blue(page, { x: 300, y: 50, width: 80, height: 30 })).toBe(0);
+  // Its own words are highlighted.
+  expect(await blue(page, { x: 40, y: 50, width: 100, height: 30 })).toBeGreaterThan(100);
+});
+
+test('a selection elsewhere in the page costs the book nothing', async ({ page }) => {
+  await open(page, '?interaction=select');
+  const calls = await page.evaluate(async () => {
+    const c = window.elTest.el.shadowRoot!.querySelector('canvas')! as HTMLCanvasElement & { updateElementGeometry?: (...a: unknown[]) => void };
+    let n = 0; const orig = c.updateElementGeometry?.bind(c); c.updateElementGeometry = (...a: unknown[]) => { n++; orig?.(...a); };
+    const field = document.getElementById('field') as HTMLInputElement; field.focus();
+    for (let i = 0; i < 5; i++) { field.setSelectionRange(i, i + 3); await new Promise(r => setTimeout(r, 20)); }
+    getSelection()!.selectAllChildren(document.querySelector('#plain p')!); await new Promise(r => setTimeout(r, 50));
+    return n;
+  });
+  expect(calls).toBe(0);
 });
