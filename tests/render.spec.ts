@@ -143,6 +143,19 @@ test('a lifted sheet goes out of focus, and only where it is lifted', async ({ p
   expect(detail(soft, dpr, 20, 200, 200, 400)).toBeCloseTo(detail(sharp, dpr, 20, 200, 200, 400), 5);
 });
 
+test('highlights are drawn over a flat page', async ({ page }) => {
+  await open(page);
+  const dpr = await page.evaluate(() => devicePixelRatio);
+  // The folded flap covers x 0..300; the page underneath shows from 300 on: mark (400, 60) 100 × 20 in half red.
+  const plain = PNG.sync.read(await frame(page, { mode: 'outside', fold: 40 }));
+  const marked = PNG.sync.read(await frame(page, { mode: 'outside', fold: 40, highlights: [{ page: 'under', rects: [{ x: 400 / 600, y: 60 / 800, width: 100 / 600, height: 20 / 800 }], color: [1, 0, 0, 0.5] }] }));
+  const was = mean(plain, dpr, 430, 65, 40, 10), now = mean(marked, dpr, 430, 65, 40, 10);
+  expect(now[0]).toBeCloseTo((was[0] + 255) / 2, -1);
+  expect(now[1]).toBeCloseTo(was[1] / 2, -1);
+  const outside = mean(marked, dpr, 430, 100, 40, 10), before = mean(plain, dpr, 430, 100, 40, 10);
+  for (let i = 0; i < 3; i++) expect(Math.abs(outside[i] - before[i])).toBeLessThan(1);
+});
+
 test('draw leaves GL state as it found it', async ({ page }) => {
   await open(page);
   expect((await page.evaluate(() => window.render.frame({ mode: 'outside', fold: 40, checkState: true }))).stateRestored).toBe(true);

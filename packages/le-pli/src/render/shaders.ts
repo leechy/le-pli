@@ -171,3 +171,10 @@ void main() {
   float keep = uClip.y == 0.0 ? 1.0 : step(0.0, (vUv.x - uClip.x) * uClip.y);
   color = vec4(0.0, 0.0, 0.0, texture(uSource, vUv).r * keep);
 }`;
+
+/** A flat colour (the selection's highlight), drawn through a scissor rectangle. */
+export const FILL_FRAGMENT = `#version 300 es
+precision highp float;
+uniform vec4 uColor;
+out vec4 color;
+void main() { color = uColor; }`;

@@ -6,7 +6,7 @@ import { supportsHtmlInCanvas } from '../capture/html-in-canvas';
 import type { PageCapture, Size } from '../capture/types';
 import type { Answer, Book, PointerKind, Touch } from '../book';
 import { underPoint } from './under';
-import { createSheetRenderer, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
+import { createSheetRenderer, type Highlight, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
 
 export interface ViewSize {
   /** The canvas's CSS size and the device pixel ratio. */
@@ -125,6 +125,40 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     if (typeof c.updateElementGeometry !== 'function') return;
     for (const el of elements) if (el.parentElement && canvas.contains(el.assignedSlot ?? el)) { try { c.updateElementGeometry(el, {}); } catch { /* not a drawable child (yet) */ } }
   }
+  /**
+   * The selection over the open pages, where the browser does not paint it (pages inside the canvas): its rectangles
+   * that fall on each page, in fractions of the page, in the page's `::selection` colour.
+   */
+  function selectionOn(open: [Highlight['page'], number | null][]): Highlight[] | null {
+    const sel = canvas.ownerDocument.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const out: Highlight[] = [];
+    for (const [side, index] of open) {
+      const el = index === null ? undefined : elements[index];
+      if (!el || !canvas.contains(el.assignedSlot ?? el)) continue; // drawn by the browser itself, or not open
+      const box = el.getBoundingClientRect();
+      if (box.width <= 0 || box.height <= 0) continue;
+      const rects: Highlight['rects'] = [];
+      for (let i = 0; i < sel.rangeCount; i++) {
+        const range = sel.getRangeAt(i);
+        if (!range.intersectsNode(el)) continue;
+        for (const r of range.getClientRects()) {
+          const x0 = Math.max(r.left, box.left), x1 = Math.min(r.right, box.right), y0 = Math.max(r.top, box.top), y1 = Math.min(r.bottom, box.bottom);
+          if (x1 > x0 && y1 > y0) rects.push({ x: (x0 - box.left) / box.width, y: (y0 - box.top) / box.height, width: (x1 - x0) / box.width, height: (y1 - y0) / box.height });
+        }
+      }
+      if (rects.length) out.push({ page: side, rects, color: selectionColor(el) });
+    }
+    return out.length ? out : null;
+  }
+  function selectionColor(el: Element): Highlight['color'] {
+    const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(el, '::selection').backgroundColor);
+    const a = m ? (m[4] === undefined ? 1 : Number(m[4])) : 0;
+    // No colour of its own (transparent): a system-like blue, see-through.
+    return m && a > 0 ? [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255, Math.min(a, 0.5)] : [0, 120 / 255, 215 / 255, 0.35];
+  }
+  function onSelection(): void { if (!book.turning) view.draw(); }
+
   /** A link or an image dragged by the mouse would start the browser's own drag (and cancel the pointer). */
   function onDrag(e: Event): void { if (fingers.size || waiting.size) e.preventDefault(); }
   const TYPES = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
@@ -158,9 +192,10 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       const { dpr, spine, page } = size;
       if (page.width <= 0 || page.height <= 0) { gl!.clearColor(0, 0, 0, 0); gl!.clear(gl!.COLOR_BUFFER_BIT); return; }
       const f = book.frame(), front = f.sheet ? layer(f.sheet.front) : null;
+      const highlights = book.turning ? null : selectionOn([['left', f.left], ['under', f.under]]);
       renderer.draw({
         sheet: { x: Math.round(spine.x * dpr), y: Math.round(spine.y * dpr), width: Math.round(page.width * dpr), height: Math.round(page.height * dpr) },
-        perspective: view.perspective, paper: view.paperColor, look: view.look,
+        perspective: view.perspective, paper: view.paperColor, look: view.look, highlights,
         left: layer(f.left), under: layer(f.under),
         top: f.sheet && front ? { layer: front, back: layer(f.sheet.back), mirror: f.sheet.mirror, mesh: book.mesh, sheetSize: book.pageSize } : null,
       });
@@ -170,9 +205,13 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       fingers.clear(); waiting.clear();
       if (!book.turning) view.draw();
     },
-    attach(t) { view.detach(); target = t; for (const type of TYPES) t.addEventListener(type, onPointer); t.addEventListener('dragstart', onDrag); },
+    attach(t) {
+      view.detach(); target = t; for (const type of TYPES) t.addEventListener(type, onPointer); t.addEventListener('dragstart', onDrag);
+      canvas.ownerDocument.addEventListener('selectionchange', onSelection);
+    },
     detach() {
       if (target) { for (const type of TYPES) target.removeEventListener(type, onPointer); target.removeEventListener('dragstart', onDrag); }
+      canvas.ownerDocument.removeEventListener('selectionchange', onSelection);
       target = null; fingers.clear(); waiting.clear();
     },
     dispose() {

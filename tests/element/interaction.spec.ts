@@ -142,3 +142,51 @@ test('leaving select clears a selection in the book', async ({ page }) => {
   await page.evaluate(() => { window.elTest.el.interaction = 'turn'; });
   expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
 });
+
+/** Selects the first line of page 0 with the mouse (select mode). */
+async function selectLine(page: Page) {
+  const { line } = await places(page, 0);
+  await page.mouse.move(line.x, line.y); await page.mouse.down(); await page.mouse.move(line.inside, line.y, { steps: 8 }); await page.mouse.up();
+  return line;
+}
+/** How many pixels with some blue the book draws inside a client rect (drawn now, read in the same task). */
+const blue = (page: Page, r: { x: number; y: number; width: number; height: number }) => page.evaluate(rect => {
+  const el = window.elTest.el, c = el.shadowRoot!.querySelector('canvas')!, gl = c.getContext('webgl2')!, cr = c.getBoundingClientRect(), dpr = devicePixelRatio;
+  (el as unknown as { perspective: number }).perspective = (el as unknown as { perspective: number }).perspective; // draw now
+  const x = Math.round((rect.x - cr.left) * dpr), w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr), y = c.height - Math.round((rect.y - cr.top) * dpr) - h;
+  const px = new Uint8Array(w * h * 4); gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  // Page 0 is pure red and its text black: neither has any blue; the highlight does.
+  let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i + 2] > 40) n++; return n;
+}, r);
+
+test('a selection is visible on the HTML-in-Canvas path', async ({ page }) => {
+  await open(page, '?interaction=select');
+  const line = await selectLine(page);
+  // Page 0 is red: the selected words show blue over it.
+  await expect.poll(() => blue(page, { x: line.x + 10, y: line.y - 10, width: 100, height: 20 })).toBeGreaterThan(200);
+});
+
+test('the highlight hides during a turn and returns', async ({ page }) => {
+  await open(page, '?interaction=select');
+  const line = await selectLine(page);
+  const area = { x: line.x + 10, y: line.y - 10, width: 100, height: 20 };
+  await expect.poll(() => blue(page, area)).toBeGreaterThan(200);
+  // From the grab zone, a little way and back: the leaf returns.
+  await page.mouse.move(795, 300); await page.mouse.down();
+  for (let i = 1; i <= 5; i++) { await page.waitForTimeout(16); await page.mouse.move(795 - i * 10, 300); }
+  expect(await page.evaluate(() => window.elTest.el.turning)).toBe(true);
+  await page.mouse.up(); await turning(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
+  await expect.poll(() => blue(page, area)).toBeGreaterThan(200);
+});
+
+test('a selection on a page turned away is cleared', async ({ page }) => {
+  await open(page, '?interaction=select');
+  await selectLine(page);
+  expect(await page.evaluate(() => getSelection()!.rangeCount)).toBe(1);
+  await page.mouse.move(795, 300); await page.mouse.down();
+  for (let i = 1; i <= 30; i++) { await page.waitForTimeout(8); await page.mouse.move(795 - i * 40, 300); }
+  await page.mouse.up(); await turning(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
+});

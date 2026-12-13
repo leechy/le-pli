@@ -1,6 +1,6 @@
 import type { Rect, Size } from '../capture/types';
 import type { PaperModel } from '../paper/model';
-import { BLUR_FRAGMENT, FRAGMENT, QUAD_VERTEX, SHADE_FRAGMENT, VERTEX } from './shaders';
+import { BLUR_FRAGMENT, FILL_FRAGMENT, FRAGMENT, QUAD_VERTEX, SHADE_FRAGMENT, VERTEX } from './shaders';
 
 /** A captured page: its texture (row 0 is the top) and where the content lies on the sheet, in fractions. */
 export interface Layer { texture: WebGLTexture; rect: Rect }
@@ -24,7 +24,11 @@ export interface Scene {
   top: { layer: Layer; mesh: PaperModel['mesh']; sheetSize: Size; back?: Layer | null; mirror?: boolean } | null;
   /** Light and shadow; any value left out takes its default (LOOK). */
   look?: Partial<Look>;
+  /** Marks over the flat pages (the selection): rectangles in fractions of the page, colour 0..1 with alpha. */
+  highlights?: Highlight[] | null;
 }
+
+export interface Highlight { page: 'left' | 'under'; rects: { x: number; y: number; width: number; height: number }[]; color: [number, number, number, number] }
 
 /** Light and shadow: a lamp of some size above the book. Lengths are in sheet units (the mesh's: CSS px for a book). */
 export interface Look {
@@ -116,7 +120,8 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`le-pli: program failed to link: ${gl.getProgramInfoLog(p)}`);
     return p;
   };
-  const blurProgram = link(blurFs), shadeProgram = link(shadeFs);
+  const fillFs = compile(gl, gl.FRAGMENT_SHADER, FILL_FRAGMENT);
+  const blurProgram = link(blurFs), shadeProgram = link(shadeFs), fillProgram = link(fillFs), fillColor = gl.getUniformLocation(fillProgram, 'uColor');
   const blurUniforms = { source: gl.getUniformLocation(blurProgram, 'uSource'), step: gl.getUniformLocation(blurProgram, 'uStep'), sigma: gl.getUniformLocation(blurProgram, 'uSigma') };
   const shadeSource = gl.getUniformLocation(shadeProgram, 'uSource'), shadeClip = gl.getUniformLocation(shadeProgram, 'uClip');
   const quad = gl.createVertexArray()!; // no attributes: the quad's corners come from gl_VertexID
@@ -168,6 +173,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
       buffer: gl.getParameter(gl.ARRAY_BUFFER_BINDING) as WebGLBuffer | null, unit: gl.getParameter(gl.ACTIVE_TEXTURE) as GLenum,
       viewport: gl.getParameter(gl.VIEWPORT) as Int32Array, frontFace: gl.getParameter(gl.FRONT_FACE) as GLenum, depthMask: gl.getParameter(gl.DEPTH_WRITEMASK) as boolean,
       cull: gl.isEnabled(gl.CULL_FACE), depth: gl.isEnabled(gl.DEPTH_TEST), blend: gl.isEnabled(gl.BLEND),
+      scissor: gl.isEnabled(gl.SCISSOR_TEST), scissorBox: gl.getParameter(gl.SCISSOR_BOX) as Int32Array,
       blendFunc: [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map(p => gl.getParameter(p) as GLenum),
       clear: gl.getParameter(gl.COLOR_CLEAR_VALUE) as Float32Array,
       framebuffer: gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null,
@@ -207,6 +213,23 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     };
     if (scene.left) drawFlat(scene.left, s.x - s.width);
     if (scene.under) drawFlat(scene.under, s.x);
+    if (scene.highlights?.length) {
+      // The selection, over the flat pages: each rectangle through a scissor, blended.
+      gl.useProgram(fillProgram); gl.bindVertexArray(quad); gl.enable(gl.BLEND); gl.enable(gl.SCISSOR_TEST);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      for (const h of scene.highlights) {
+        if (h.page === 'left' ? !scene.left : !scene.under) continue;
+        const ox = h.page === 'left' ? s.x - s.width : s.x;
+        gl.uniform4f(fillColor, h.color[0], h.color[1], h.color[2], h.color[3]);
+        for (const r of h.rects) {
+          const x0 = Math.round(ox + r.x * s.width), x1 = Math.round(ox + (r.x + r.width) * s.width);
+          const y0 = Math.round(s.y + r.y * s.height), y1 = Math.round(s.y + (r.y + r.height) * s.height);
+          if (x1 <= x0 || y1 <= y0) continue;
+          gl.scissor(x0, canvas.height - y1, x1 - x0, y1 - y0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+      }
+      gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.useProgram(program); gl.bindVertexArray(null);
+    }
 
     if (scene.top) {
       const { mesh, layer, sheetSize, back } = scene.top, mirror = scene.top.mirror ?? false;
@@ -285,6 +308,8 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     gl.blendFuncSeparate(saved.blendFunc[0], saved.blendFunc[1], saved.blendFunc[2], saved.blendFunc[3]);
     gl.clearColor(saved.clear[0], saved.clear[1], saved.clear[2], saved.clear[3]);
     gl.blendEquationSeparate(saved.equation[0], saved.equation[1]);
+    gl.scissor(saved.scissorBox[0], saved.scissorBox[1], saved.scissorBox[2], saved.scissorBox[3]);
+    if (saved.scissor) gl.enable(gl.SCISSOR_TEST); else gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, saved.framebuffer);
     for (const [flag, on] of [[gl.CULL_FACE, saved.cull], [gl.DEPTH_TEST, saved.depth], [gl.BLEND, saved.blend]] as const) if (on) gl.enable(flag); else gl.disable(flag);
   }
@@ -296,7 +321,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
       grids.length = 0; flat = sheet = undefined;
       freeMasks(); gl.deleteVertexArray(quad);
       gl.deleteProgram(program); gl.deleteShader(vs); gl.deleteShader(fs);
-      gl.deleteProgram(blurProgram); gl.deleteProgram(shadeProgram); gl.deleteShader(quadVs); gl.deleteShader(blurFs); gl.deleteShader(shadeFs);
+      gl.deleteProgram(blurProgram); gl.deleteProgram(shadeProgram); gl.deleteProgram(fillProgram); gl.deleteShader(fillFs); gl.deleteShader(quadVs); gl.deleteShader(blurFs); gl.deleteShader(shadeFs);
     },
   };
 }

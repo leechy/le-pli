@@ -70,7 +70,7 @@ export class LePliElement extends Base {
   constructor() {
     super();
     this.#book = createBook({ papers: [] });
-    this.#book.onpagechange = d => { this.#placePages(); this.#view?.draw(); this.#emit('pagechange', d); };
+    this.#book.onpagechange = d => { this.#placePages(); this.#dropHiddenSelection(); this.#view?.draw(); this.#emit('pagechange', d); };
     this.#book.onturnstart = d => { this.#layer?.classList.remove('rest'); this.#emit('turnstart', d); };
     this.#book.onturnend = d => { this.#view?.draw(); this.#layer?.classList.add('rest'); this.#emit('turnend', d); };
     upgradeProperties(this, PROPS);
@@ -230,6 +230,16 @@ export class LePliElement extends Base {
     this.#book.setPageSize(l.page);
     view.resize({ width: rect.width, height: l.height, dpr: devicePixelRatio, spine: l.spine, page: l.page });
     this.#placePages();
+  }
+
+  /** A selection in a page that is no longer open would be drawn nowhere and copied by surprise: let it go. */
+  #dropHiddenSelection(): void {
+    const sel = this.ownerDocument.getSelection(), node = sel?.anchorNode;
+    if (!sel || !node || !this.contains(node)) return;
+    const pg = (node instanceof Element ? node : node.parentElement)?.closest('le-pli-page');
+    const { left, right } = shown(spreadOf(this.#book.page, this.#book.display), this.#pages.length, this.#book.display);
+    const at = pg ? this.#pages.indexOf(pg as LePliPageElement) : -1;
+    if (at !== left && at !== right) sel.removeAllRanges();
   }
 
   #placePages(): void {
