@@ -85,3 +85,13 @@ test('pressing a page casts no shadow across the spine', async ({ page }) => {
   });
   expect(Math.max(...darker)).toBeLessThan(4);
 });
+
+test('the mode switch sets interaction', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-ui=interaction]').selectOption('select');
+  expect(await page.evaluate(() => (document.querySelector('le-pli') as HTMLElement & { interaction: string }).interaction)).toBe('select');
+  await page.goto('http://127.0.0.1:5189/book.html?interaction=read');
+  await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
+  expect(await page.evaluate(() => (document.querySelector('le-pli') as HTMLElement & { interaction: string }).interaction)).toBe('read');
+  await expect(page.locator('[data-ui=interaction]')).toHaveValue('read');
+});
