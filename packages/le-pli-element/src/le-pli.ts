@@ -96,9 +96,14 @@ export class LePliElement extends Base {
    *  'select' (touches select text; turning only from the grab zone along the pages' outer edges). */
   get interaction(): Interaction { return this.#interaction; }
   set interaction(value: Interaction) {
-    if (!INTERACTIONS.includes(value)) return;
+    if (!INTERACTIONS.includes(value) || value === this.#interaction) return;
+    const leaving = this.#interaction;
+    // What the finger was doing ends with the mode: a turn goes back, a finger is let go.
+    this.#book.cancel(); this.#view?.release();
     this.#interaction = value; this.#book.setInteraction(value);
     if (this.#mode) this.#mode.textContent = MODE_STYLE[value];
+    // Text that can no longer be selected keeps no selection (a browser may keep it, unreachable).
+    if (leaving === 'select') { const sel = this.ownerDocument.getSelection(); if (sel?.anchorNode && this.contains(sel.anchorNode)) sel.removeAllRanges(); }
   }
   /** Width of the grab zone along the pages' outer edges, CSS px. Unset: max(48, 12% of the page width). */
   get grab(): number | null { return this.#grab; }

@@ -104,3 +104,41 @@ test('interaction from an attribute', async ({ page }) => {
   await page.evaluate(() => window.elTest.el.setAttribute('interaction', 'nonsense'));
   expect(await page.evaluate(() => window.elTest.el.interaction)).toBe('read');
 });
+
+test('mode change mid-turn', async ({ page }) => {
+  await open(page);
+  const { line } = await places(page, 0);
+  await page.mouse.move(line.right, line.y); await page.mouse.down();
+  for (let i = 1; i <= 10; i++) { await page.waitForTimeout(8); await page.mouse.move(line.right - i * 20, line.y); }
+  expect(await page.evaluate(() => window.elTest.el.turning)).toBe(true);
+  await page.evaluate(() => { window.elTest.el.interaction = 'select'; });
+  expect(await page.evaluate(() => window.elTest.el.turning)).toBe(false);
+  expect(await page.evaluate(() => window.elTest.log)).toContain('turnend {"direction":"forward","leaf":0,"turned":false}');
+  await page.mouse.move(line.x - 100, line.y); await page.mouse.up();
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
+  // From here a drag over the line selects.
+  await page.mouse.move(line.x, line.y); await page.mouse.down(); await page.mouse.move(line.inside, line.y, { steps: 8 }); await page.mouse.up();
+  expect(await page.evaluate(() => getSelection()!.toString())).toContain('ords');
+});
+
+test('a waiting touch is dropped by a mode change', async ({ page }) => {
+  await open(page);
+  const { link } = await places(page, 0);
+  await page.mouse.move(link.x, link.y); await page.mouse.down();
+  await page.evaluate(() => { window.elTest.el.interaction = 'select'; });
+  for (let i = 1; i <= 20; i++) { await page.waitForTimeout(8); await page.mouse.move(link.x - i * 25, link.y); }
+  await page.mouse.up(); await page.waitForTimeout(200);
+  expect(await page.evaluate(() => [window.elTest.el.turning, window.elTest.el.page])).toEqual([false, 0]);
+  await page.mouse.click(link.x, link.y);
+  expect(await page.evaluate(() => window.elTest.clicks)).toEqual(['#ff0000']);
+});
+
+test('leaving select clears a selection in the book', async ({ page }) => {
+  await open(page, '?interaction=select');
+  const { line } = await places(page, 0);
+  await page.mouse.move(line.x, line.y); await page.mouse.down(); await page.mouse.move(line.inside, line.y, { steps: 8 }); await page.mouse.up();
+  expect(await page.evaluate(() => getSelection()!.toString())).not.toBe('');
+  await page.evaluate(() => { window.elTest.el.interaction = 'turn'; });
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
+});

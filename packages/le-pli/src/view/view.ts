@@ -24,6 +24,8 @@ export interface View {
   /** Listens for the finger on `target` (the element the pages and canvas are in). */
   attach(target: HTMLElement): void;
   detach(): void;
+  /** Lets go of every finger the view holds or waits on (the book's turn is the caller's to cancel). */
+  release(): void;
   /** Frees the GPU resources and listeners; safe to call more than once. */
   dispose(): void;
   /** Resolves when every page set so far has its first texture. */
@@ -162,6 +164,11 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
         left: layer(f.left), under: layer(f.under),
         top: f.sheet && front ? { layer: front, back: layer(f.sheet.back), mirror: f.sheet.mirror, mesh: book.mesh, sheetSize: book.pageSize } : null,
       });
+    },
+    release() {
+      for (const id of fingers) { try { target?.releasePointerCapture(id); } catch { /* already released */ } }
+      fingers.clear(); waiting.clear();
+      if (!book.turning) view.draw();
     },
     attach(t) { view.detach(); target = t; for (const type of TYPES) t.addEventListener(type, onPointer); t.addEventListener('dragstart', onDrag); },
     detach() {
