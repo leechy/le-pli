@@ -3,19 +3,24 @@
 const COLORS = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff'];
 const params = new URLSearchParams(location.search);
 const el = document.getElementById('book') as HTMLElement & Record<string, unknown>;
-const addPages = () => { for (const c of COLORS) { const p = document.createElement('le-pli-page'); p.style.setProperty('--c', c); p.innerHTML = `<p>${c}</p>`; el.append(p); } };
+// Each page: a line of text (30 px type, near the top) and a link under it.
+const addPages = () => { for (const c of COLORS) { const p = document.createElement('le-pli-page'); p.style.setProperty('--c', c); p.innerHTML = `<p style="font:30px/40px serif;margin:40px 20px 0">Words on ${c}</p><p style="margin:20px"><a href="#${c.slice(1)}" style="font:30px serif">a link</a></p>`; el.append(p); } };
 if (!params.has('late')) addPages();
 // ?var: the first page takes its colour from a custom property set on <le-pli>, not on the page.
 if (params.has('var')) { const first = el.firstElementChild as HTMLElement; first.style.removeProperty('--c'); first.className = 'var'; }
 if (params.has('page')) el.page = Number(params.get('page'));
 if (params.has('single')) el.display = 'single';
 if (params.has('hidden')) el.style.display = 'none';
+if (params.has('interaction')) el.setAttribute('interaction', params.get('interaction')!);
+if (params.get('capture') === 'fo') el.backend = 'foreign-object';
+const clicks: string[] = [];
+document.addEventListener('click', e => { const a = (e.target as Element).closest?.('a'); if (a) { e.preventDefault(); clicks.push(a.getAttribute('href')!); } });
 const log: string[] = [];
 for (const type of ['turnstart', 'turnend', 'pagechange']) el.addEventListener(type, e => log.push(`${type} ${JSON.stringify((e as CustomEvent).detail)}`));
 const children = () => [...el.children].map(c => c.outerHTML.replace(/ drawable=""/g, ''));
 const before = children();
 const { underPoint } = await import('le-pli');
-Object.assign(window, { elTest: { el, log, children, before, addPages, underPoint } });
+Object.assign(window, { elTest: { el, log, children, before, addPages, underPoint, clicks } });
 await import('le-pli-element/define');
 await customElements.whenDefined('le-pli');
 await new Promise(r => setTimeout(r, 300)); // first textures

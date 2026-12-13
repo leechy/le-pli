@@ -1,19 +1,34 @@
 // <le-pli>: a book of <le-pli-page> children that turn like paper. All the book's logic is in the core (`le-pli`):
 // this element only builds its shadow root, reads its attributes and properties, follows its size and children,
 // and turns the book's notifications into DOM events. It never writes to its children or to its own attributes.
-import { canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Look, type View } from 'le-pli';
+import { canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Interaction, type Look, type View } from 'le-pli';
 import { Base, upgradeProperties } from './base';
 import type { LePliPageElement } from './le-pli-page';
 
 const STYLE = `
-:host { display: block; position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none }
+:host { display: block; position: relative; overflow: hidden; touch-action: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
 :host([hidden]) { display: none }
 canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block }
-.pages { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none }
+.pages { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none }
+/* Without HTML-in-Canvas the real pages are shown at rest, above the canvas (it shows them only while a leaf turns). */
+.pages.rest { opacity: 1; pointer-events: auto; z-index: 1 }
+.pages ::slotted(le-pli-page:not(:state(current))) { opacity: 0 }
 ::slotted(le-pli-page) { display: block; position: absolute; left: 0; top: 0; box-sizing: border-box; overflow: hidden;
   width: var(--le-pli-page-width, 0px); height: var(--le-pli-page-height, 0px) }
+/* The open pages lie where they are drawn: the text under a finger is the text drawn there. */
+/* (A transform, not left/top: children of a canvas keep their box where it is, and a transform moves it.) */
+::slotted(le-pli-page:state(left)) { transform: translate(var(--le-pli-left-x, 0px), var(--le-pli-top, 0px)) }
+::slotted(le-pli-page:state(right)) { transform: translate(var(--le-pli-right-x, 0px), var(--le-pli-top, 0px)) }
+::slotted(le-pli-page:not(:state(current))) { pointer-events: none }
 `;
-const PROPS = ['page', 'display', 'paper', 'interaction', 'perspective', 'aspect', 'room', 'values', 'look'] as const;
+/** Per mode: selecting needs the text selectable (and the long-press menu back). */
+const MODE_STYLE: Record<Interaction, string> = {
+  turn: '', read: '',
+  select: ':host { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default }',
+};
+const INTERACTIONS: readonly Interaction[] = ['turn', 'read', 'select'];
+const PROPS = ['page', 'display', 'paper', 'interaction', 'grab', 'perspective', 'aspect', 'room', 'values', 'look', 'backend'] as const;
 const DISPLAYS: readonly Display[] = ['single', 'spread'];
 
 /** '3/4', '0.75' → 0.75; anything else → null. */
@@ -26,7 +41,7 @@ function ratio(value: string | number | null): number | null {
 }
 
 export class LePliElement extends Base {
-  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'perspective', 'aspect', 'room'];
+  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'grab', 'perspective', 'aspect', 'room'];
 
   readonly #book: Book;
   #view: View | null = null;
@@ -44,7 +59,11 @@ export class LePliElement extends Base {
   #look: Partial<Look> = {};
   #aspect = 0.75;
   #room: string | number | null = null;
-  #interaction = 'turn';
+  #interaction: Interaction = 'turn';
+  #grab: number | null = null;
+  #backend: 'auto' | 'foreign-object' = 'auto';
+  #mode: HTMLStyleElement | null = null;
+  #layer: HTMLElement | null = null;
   /** The height this element gave itself because its CSS gave it none; null while CSS decides. */
   #ownHeight: number | null = null;
 
@@ -52,8 +71,8 @@ export class LePliElement extends Base {
     super();
     this.#book = createBook({ papers: [] });
     this.#book.onpagechange = d => { this.#placePages(); this.#view?.draw(); this.#emit('pagechange', d); };
-    this.#book.onturnstart = d => this.#emit('turnstart', d);
-    this.#book.onturnend = d => { this.#view?.draw(); this.#emit('turnend', d); };
+    this.#book.onturnstart = d => { this.#layer?.classList.remove('rest'); this.#emit('turnstart', d); };
+    this.#book.onturnend = d => { this.#view?.draw(); this.#layer?.classList.add('rest'); this.#emit('turnend', d); };
     upgradeProperties(this, PROPS);
   }
 
@@ -73,8 +92,23 @@ export class LePliElement extends Base {
   get paper(): string { return this.#book.paper; }
   set paper(value: string) { if (value) this.#book.setPaper(String(value)); }
   /** 'turn' only for now ('select' and 'read' are coming). */
-  get interaction(): string { return this.#interaction; }
-  set interaction(value: string) { if (value === 'turn') this.#interaction = value; }
+  /** What a touch does: 'turn' (default, any touch can turn), 'read' (a finger along the text does not turn),
+   *  'select' (touches select text; turning only from the grab zone along the pages' outer edges). */
+  get interaction(): Interaction { return this.#interaction; }
+  set interaction(value: Interaction) {
+    if (!INTERACTIONS.includes(value)) return;
+    this.#interaction = value; this.#book.setInteraction(value);
+    if (this.#mode) this.#mode.textContent = MODE_STYLE[value];
+  }
+  /** Width of the grab zone along the pages' outer edges, CSS px. Unset: max(48, 12% of the page width). */
+  get grab(): number | null { return this.#grab; }
+  set grab(value: number | string | null) {
+    const v = value === null || value === '' ? NaN : Number(value);
+    this.#grab = Number.isFinite(v) ? Math.max(0, v) : null; this.#book.setGrab(this.#grab);
+  }
+  /** Unstable, for tests and the stand: 'foreign-object' forces the fallback capture (read when first connected). */
+  get backend(): 'auto' | 'foreign-object' { return this.#backend; }
+  set backend(value: 'auto' | 'foreign-object') { if (value === 'auto' || value === 'foreign-object') this.#backend = value; }
   /** 0 (flat) … 1. Default 0.4. */
   get perspective(): number { return this.#perspective; }
   set perspective(value: number) {
@@ -103,13 +137,15 @@ export class LePliElement extends Base {
   attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
     if (value === null) {
       if (name === 'room') this.room = null;
+      if (name === 'grab') this.grab = null;
       return; // other settings keep their value: removing an attribute does not reset what a property set
     }
     switch (name) {
       case 'page': this.page = Number(value); break;
       case 'display': this.display = value as Display; break;
       case 'paper': this.paper = value; break;
-      case 'interaction': this.interaction = value; break;
+      case 'interaction': this.interaction = value as Interaction; break;
+      case 'grab': this.grab = value; break;
       case 'perspective': this.perspective = Number(value); break;
       case 'aspect': this.aspect = value; break;
       case 'room': this.room = value; break;
@@ -120,7 +156,7 @@ export class LePliElement extends Base {
   connectedCallback(): void {
     if (!this.#root) this.#build();
     const canvas = this.#canvas!;
-    this.#view = createView({ canvas, book: this.#book });
+    this.#view = createView({ canvas, book: this.#book, backend: this.#backend });
     this.#view.perspective = this.#perspective;
     this.#view.look = this.#look;
     this.#view.attach(this);
@@ -144,12 +180,17 @@ export class LePliElement extends Base {
     const root = this.#root = this.attachShadow({ mode: 'open' });
     const style = document.createElement('style'); style.textContent = STYLE;
     this.#sizes = document.createElement('style');
+    this.#mode = document.createElement('style'); this.#mode.textContent = MODE_STYLE[this.#interaction];
     const canvas = this.#canvas = document.createElement('canvas');
     const slot = this.#slot = document.createElement('slot');
     // Where the pages are captured from is decided once: inside the canvas where the browser paints them there
-    // itself, otherwise in an unseen layer behind it (canvas children would have no layout).
-    if (canCaptureInCanvas(canvas)) { canvas.append(slot); root.append(style, this.#sizes, canvas); }
-    else { const pages = document.createElement('div'); pages.className = 'pages'; pages.append(slot); root.append(style, this.#sizes, pages, canvas); }
+    // itself, otherwise in a layer of their own, shown at rest and hidden while a leaf turns (canvas children would
+    // have no layout).
+    if (this.#backend !== 'foreign-object' && canCaptureInCanvas(canvas)) { canvas.append(slot); root.append(style, this.#sizes, this.#mode, canvas); }
+    else {
+      const pages = this.#layer = document.createElement('div'); pages.className = 'pages rest'; pages.append(slot);
+      root.append(style, this.#sizes, this.#mode, pages, canvas);
+    }
     slot.addEventListener('slotchange', () => this.#collect());
   }
 
@@ -178,7 +219,9 @@ export class LePliElement extends Base {
     const roomValue = this.#room ?? (getComputedStyle(this).getPropertyValue('--le-pli-room').trim() || 0);
     const l = layoutBook({ width: rect.width, height: auto ? null : rect.height }, { display: this.#book.display, aspect: this.#aspect, room: parseRoom(roomValue) });
     this.#ownHeight = auto ? l.height : null;
-    this.#sizes!.textContent = `:host { --le-pli-page-width: ${l.page.width}px; --le-pli-page-height: ${l.page.height}px${auto ? `; height: ${l.height}px` : ''} }`;
+    const left = this.#book.display === 'spread' ? l.spine.x - l.page.width : l.spine.x;
+    this.#sizes!.textContent = `:host { --le-pli-page-width: ${l.page.width}px; --le-pli-page-height: ${l.page.height}px; `
+      + `--le-pli-left-x: ${left}px; --le-pli-right-x: ${l.spine.x}px; --le-pli-top: ${l.spine.y}px${auto ? `; height: ${l.height}px` : ''} }`;
     this.#book.setPageSize(l.page);
     view.resize({ width: rect.width, height: l.height, dpr: devicePixelRatio, spine: l.spine, page: l.page });
     this.#placePages();

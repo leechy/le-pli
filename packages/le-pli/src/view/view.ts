@@ -114,6 +114,17 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     }
     e.preventDefault();
   }
+  /**
+   * With HTML-in-Canvas the pages inside the canvas are hit-tested (pointer, selection, the text under a point) only
+   * once registered, and then where their box lies (the element places it with a transform). Done at rest.
+   */
+  function placePages(): void {
+    const c = canvas as HTMLCanvasElement & { updateElementGeometry?(el: Element, options: object): void };
+    if (typeof c.updateElementGeometry !== 'function') return;
+    for (const el of elements) if (el.parentElement && canvas.contains(el.assignedSlot ?? el)) { try { c.updateElementGeometry(el, {}); } catch { /* not a drawable child (yet) */ } }
+  }
+  /** A link or an image dragged by the mouse would start the browser's own drag (and cancel the pointer). */
+  function onDrag(e: Event): void { if (fingers.size || waiting.size) e.preventDefault(); }
   const TYPES = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
 
   function onLost(e: Event): void { e.preventDefault(); book.cancel(); fingers.clear(); waiting.clear(); cancelAnimationFrame(frame); frame = 0; }
@@ -141,6 +152,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     },
     draw() {
       if (disposed || gl!.isContextLost()) return;
+      if (!book.turning) placePages();
       const { dpr, spine, page } = size;
       if (page.width <= 0 || page.height <= 0) { gl!.clearColor(0, 0, 0, 0); gl!.clear(gl!.COLOR_BUFFER_BIT); return; }
       const f = book.frame(), front = f.sheet ? layer(f.sheet.front) : null;
@@ -151,8 +163,11 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
         top: f.sheet && front ? { layer: front, back: layer(f.sheet.back), mirror: f.sheet.mirror, mesh: book.mesh, sheetSize: book.pageSize } : null,
       });
     },
-    attach(t) { view.detach(); target = t; for (const type of TYPES) t.addEventListener(type, onPointer); },
-    detach() { if (target) for (const type of TYPES) target.removeEventListener(type, onPointer); target = null; fingers.clear(); waiting.clear(); },
+    attach(t) { view.detach(); target = t; for (const type of TYPES) t.addEventListener(type, onPointer); t.addEventListener('dragstart', onDrag); },
+    detach() {
+      if (target) { for (const type of TYPES) target.removeEventListener(type, onPointer); target.removeEventListener('dragstart', onDrag); }
+      target = null; fingers.clear(); waiting.clear();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
