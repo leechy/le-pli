@@ -4,8 +4,19 @@ import type { Size } from '../capture/types';
 import { PAPERS, STEP, defaults, models, pointersAt, stepTime, type PaperModel, type TimedEvent } from '../paper';
 import { firstShown, leafPaper, leafSides, shown, spreadOf, type Display } from './leaves';
 
-/** A finger. CSS px: x from the spine (negative to its left), y from the top of the pages; t in ms on the caller's clock. */
-export interface Touch { type: 'down' | 'move' | 'up' | 'cancel'; id: number; x: number; y: number; t: number }
+/** What a touch is for, as the application wants it: turning pages, reading (a finger along the text), selecting. */
+export type Interaction = 'turn' | 'read' | 'select';
+/** What lies under a finger that comes down: text, something with its own behaviour (a link, a button), or nothing. */
+export type Over = 'text' | 'control' | 'blank';
+export type PointerKind = 'touch' | 'pen' | 'mouse';
+/** The book's answer to a touch: it has the leaf, it has not decided yet, or the touch is not its (it is the page's). */
+export type Answer = 'take' | 'wait' | 'leave';
+
+/**
+ * A finger. CSS px: x from the spine (negative to its left), y from the top of the pages; t in ms on the caller's
+ * clock. On `down`, what lies under it and what it is (default: blank, touch).
+ */
+export interface Touch { type: 'down' | 'move' | 'up' | 'cancel'; id: number; x: number; y: number; t: number; over?: Over; pointer?: PointerKind }
 
 /** What to draw, as page indices: a page lying left of the spine, one lying right of it, and the leaf in the air. */
 export interface Frame {
@@ -38,7 +49,14 @@ export interface Book extends BookEvents {
   setPageSize(size: Size): void;
   /** Model parameters over the paper's own (the stand's sliders); applies from the next turn. */
   setValues(values: Record<string, number>): void;
-  touch(t: Touch): void;
+  /** The interaction mode (default `turn`). Changing it drops a touch not decided yet. */
+  readonly interaction: Interaction;
+  setInteraction(mode: Interaction): void;
+  /** Width of the grab zone along the outer edges of the open pages, CSS px; null: max(48, 12% of the page width). */
+  setGrab(px: number | null): void;
+  /** The grab zones, as x ranges from the spine: where a touch always takes the leaf (in `select`, the only places). */
+  grabZone(): { left: [number, number] | null; right: [number, number] | null };
+  touch(t: Touch): Answer;
   /** Runs every fixed step due by `now` (same clock as the touches). */
   advance(now: number): void;
   frame(): Frame;
@@ -54,9 +72,17 @@ export interface BookOptions {
   /** The default paper: a name from PAPERS, or 'hard'. */
   paper?: string;
   values?: Record<string, number>;
+  interaction?: Interaction;
+  grab?: number | null;
 }
 
 const MAX_SETTLE_MS = 5000;
+/** A touch not decided yet decides once it has gone this far, CSS px. */
+const DECIDE = 12;
+/** In `read`, a touch from text that goes faster than this (page widths per second) is a flick: it turns. */
+const FLICK = 1.2;
+/** The grab zone, unless set: at least this wide (CSS px), or this fraction of the page's width. */
+const GRAB_MIN = 48, GRAB_SHARE = 0.12;
 /** Single display: a touch this close to the page's left edge, as a fraction of its width, turns back. */
 const BACK_STRIP = 0.15;
 
@@ -80,8 +106,47 @@ export function createBook(options: BookOptions): Book {
   const clamp = (p: number): number => Math.max(0, Math.min(Math.max(0, papers.length - 1), Math.round(p) || 0));
   let page = clamp(options.page ?? 0);
   const rod = models.rod(), board = models.board();
-  /** Fingers of a cancelled turn: their later moves must not start anything. */
+  /** Fingers of a cancelled turn, or left to the page: their later moves must not start anything. */
   const ignored = new Set<number>();
+  let interaction: Interaction = options.interaction ?? 'turn';
+  let grab: number | null = options.grab ?? null;
+  /** A touch the book has not decided about yet: its events so far, the leaf it would take, what it came down on. */
+  let pending: { id: number; taken: { direction: Direction; leaf: number }; events: Touch[]; over: Over } | null = null;
+
+  /** Drops a touch not decided yet: from here it is the page's. */
+  function drop(): void { if (pending) { ignored.add(pending.id); pending = null; } }
+
+  function zones(): { left: [number, number] | null; right: [number, number] | null } {
+    const w = pageSize.width;
+    if (w <= 0) return { left: null, right: null };
+    const g = Math.min(w, grab ?? Math.max(GRAB_MIN, GRAB_SHARE * w)), open = shown(spreadOf(page, display), papers.length, display);
+    if (display === 'single') return { left: page > 0 ? [0, BACK_STRIP * w] : null, right: open.right !== null ? [w - g, w] : null };
+    return { left: open.left !== null ? [-w, -w + g] : null, right: open.right !== null ? [w - g, w] : null };
+  }
+  const inZone = (x: number): boolean => { const z = zones(); return (!!z.right && x >= z.right[0] && x <= z.right[1]) || (!!z.left && x >= z.left[0] && x <= z.left[1]); };
+
+  /** Starts the turn of a leaf with a finger's first event. */
+  function begin(t: Touch, taken: { direction: Direction; leaf: number }): void {
+    const { model, values: v } = modelFor(leafPaper(taken.leaf, papers, paper, display));
+    model.reset(pageSize, v);
+    const edgeFrom = display === 'single' && taken.direction === 'backward' ? t.x : null;
+    gesture = { ...taken, model, start: t.t, steps: 0, lastEventAt: 0, events: [], active: new Set(), edgeFrom };
+    book.onturnstart?.({ ...taken });
+  }
+
+  /** Adds a finger's event to the turn in progress. */
+  function record(t: Touch): Answer {
+    const g = gesture!;
+    if (t.type === 'down') g.active.add(t.id);
+    else if (!g.active.has(t.id)) return 'leave';
+    // Never earlier than a step already run: a replay of the same events must apply it at the same step.
+    const floor = g.steps ? stepTime(g.steps) + 0.001 : 0;
+    const at = Math.max(t.t - g.start, g.lastEventAt, floor);
+    g.events.push({ t: at, id: t.id, type: t.type, x: t.x, y: t.y });
+    g.lastEventAt = at;
+    if (t.type === 'up' || t.type === 'cancel') g.active.delete(t.id);
+    return 'take';
+  }
 
   function modelFor(name: string): { model: PaperModel; values: Record<string, number> } {
     if (!known(name)) {
@@ -97,6 +162,7 @@ export function createBook(options: BookOptions): Book {
   function emitPage(previous: number, reason: 'turn' | 'set'): void { if (page !== previous) book.onpagechange?.({ page, previous, reason }); }
 
   function cancel(): void {
+    drop();
     const g = gesture;
     if (!g) return;
     gesture = null;
@@ -169,29 +235,43 @@ export function createBook(options: BookOptions): Book {
     },
     setValues(v) { values = { ...v }; },
 
+    get interaction() { return interaction; },
+    setInteraction(mode) { if (mode === interaction) return; drop(); interaction = mode; },
+    setGrab(px) { grab = px === null || !Number.isFinite(px) ? null : Math.max(0, px); },
+    grabZone: zones,
+
     touch(t) {
       // A new contact with the id of a cancelled one: the old contact's `up` was lost (a moved element, a lost context).
       if (t.type === 'down') ignored.delete(t.id);
-      if (ignored.has(t.id)) { if (t.type === 'up' || t.type === 'cancel') ignored.delete(t.id); return; }
-      if (!gesture) {
-        if (t.type !== 'down') return;
-        const taken = take(t.x, t.y);
-        if (!taken) return;
-        const { model, values: v } = modelFor(leafPaper(taken.leaf, papers, paper, display));
-        model.reset(pageSize, v);
-        const edgeFrom = display === 'single' && taken.direction === 'backward' ? t.x : null;
-        gesture = { ...taken, model, start: t.t, steps: 0, lastEventAt: 0, events: [], active: new Set(), edgeFrom };
-        book.onturnstart?.({ ...taken });
+      if (ignored.has(t.id)) { if (t.type === 'up' || t.type === 'cancel') ignored.delete(t.id); return 'leave'; }
+      if (pending) {
+        if (t.id !== pending.id) { if (t.type === 'down') ignored.add(t.id); return 'leave'; } // one finger at a time while deciding
+        const p = pending;
+        if (t.type === 'up' || t.type === 'cancel') { pending = null; return 'leave'; } // a tap: the page's
+        p.events.push(t);
+        const d0 = p.events[0], gone = Math.hypot(t.x - d0.x, t.y - d0.y);
+        if (gone < DECIDE) return 'wait';
+        // Decided: a drag from a control turns; from text (in `read`) only a flick does.
+        pending = null;
+        const flick = (gone / Math.max(1, t.t - d0.t)) * 1000 / pageSize.width >= FLICK;
+        if (p.over !== 'control' && !flick) { ignored.add(t.id); return 'leave'; }
+        begin(d0, p.taken);
+        for (const e of p.events) record(e);
+        return 'take';
       }
-      const g = gesture;
-      if (t.type === 'down') g.active.add(t.id);
-      else if (!g.active.has(t.id)) return;
-      // Never earlier than a step already run: a replay of the same events must apply it at the same step.
-      const floor = g.steps ? stepTime(g.steps) + 0.001 : 0;
-      const at = Math.max(t.t - g.start, g.lastEventAt, floor);
-      g.events.push({ t: at, id: t.id, type: t.type, x: t.x, y: t.y });
-      g.lastEventAt = at;
-      if (t.type === 'up' || t.type === 'cancel') g.active.delete(t.id);
+      if (!gesture) {
+        if (t.type !== 'down') return 'leave';
+        const taken = take(t.x, t.y);
+        if (!taken) return 'leave';
+        const over = t.over ?? 'blank', zone = inZone(t.x), reading = interaction === 'read' && t.pointer !== 'mouse';
+        // The grab zone always takes. Elsewhere: in `select` the touch is the text's; a control waits for a tap or a
+        // drag (in every mode); in `read`, text waits for a flick or the finger along the line.
+        const answer: Answer = zone ? 'take' : interaction === 'select' ? 'leave' : over === 'control' || (reading && over === 'text') ? 'wait' : 'take';
+        if (answer === 'leave') { ignored.add(t.id); return 'leave'; }
+        if (answer === 'wait') { pending = { id: t.id, taken, events: [t], over }; return 'wait'; }
+        begin(t, taken);
+      }
+      return record(t);
     },
 
     advance(now) {

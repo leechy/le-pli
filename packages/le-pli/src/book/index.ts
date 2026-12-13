@@ -1,5 +1,5 @@
 export { createBook } from './book';
-export type { Book, BookEvents, BookOptions, Direction, Frame, Touch } from './book';
+export type { Answer, Book, BookEvents, BookOptions, Direction, Frame, Interaction, Over, PointerKind, Touch } from './book';
 export { firstShown, leafCount, leafPaper, leafSides, shown, spreadOf } from './leaves';
 export type { Display } from './leaves';
 export { layoutBook, parseRoom } from './layout';
