@@ -1,0 +1,160 @@
+# What a touch does in `<le-pli>`: turning, reading, selecting — design
+
+Status: draft, 2026-12-13.
+
+## Intent
+
+Today every touch on a page of `<le-pli>` is a turn: the book takes it at once, text cannot be selected, and a child
+following a line with a finger turns the page (on a left-hand page, reading left to right is exactly the gesture
+"back"; returning to the start of the next line on a right-hand page is "forward"). The pages are real HTML, so the
+browser can select their text, follow their links and say which letter lies under a finger — the book only has to
+let it, and to know which touches are meant for the paper and which for the text.
+
+The application decides how the book behaves, with one property that every framework component carries the same
+way.
+
+## What the spike found (lab/spike-select.mjs, lab/spike-hic-dom.mjs, Chromium with HTML-in-Canvas)
+
+- A page inside the canvas (directly or slotted, as in `<le-pli>`) is hit-tested, selected by mouse, double-click
+  selects a word, links are clicked, `caretPositionFromPoint` gives the letter under a point, and the line boxes of
+  a range tell text from margin. All of it at the page's **layout** position.
+- In `<le-pli>` all pages are laid out at the canvas's top-left corner, not where they are drawn, and the host has
+  `user-select: none`: so today none of it can work.
+- With the 2D `drawElementImage` the browser paints the selection into the canvas; on our WebGL path
+  (`texElementSubImage2D`) a paint is reported but the texture comes out without the selection highlight.
+- Without HTML-in-Canvas the pages are ordinary (hidden) DOM: shown at rest, selection is the browser's own.
+
+## Goals
+
+- `interaction` on `<le-pli>` (attribute and property; reserved in the component design) takes three values:
+  - **`turn`** (default): as today — any touch on a page can turn it; text cannot be selected. Taps still reach
+    links.
+  - **`read`**: a touch that starts on text and moves slowly is reading, not turning: the page stays put and the
+    touch is the page's (links, the browser's own scrolling of nothing). Turns start from the grab zone,
+    from the margins and other places without text, or anywhere with a quick flick. Text is not selectable. Only
+    for touch and pen: a mouse is not read with, so in `read` a mouse behaves as in `turn`.
+  - **`select`**: touches belong to the text — mouse drag, double-click, long press with handles on touch, links,
+    copy. Turns start only from the grab zone (see Design).
+- At rest, the pages that lie open are laid out exactly where they are drawn and take pointer events; the ones not
+  shown take none.
+- The selection is visible at rest on both capture paths: drawn by the browser (fallback: real HTML shown at rest)
+  or by the book itself (HTML-in-Canvas: highlight rectangles drawn over the flat page).
+- A turn that starts hides the selection's highlight; the selection itself is kept and shown again when the pages
+  lie still — unless the selected page is no longer open, then it is cleared.
+
+## Non-goals (this step)
+
+- Selection across the two pages of a spread (works only if the browser does it by itself; not tested or promised).
+- A custom selection menu, persistent highlights, search, keyboard turning.
+- A full "gesture → action" map. Modes plus the grab zone's width are the whole configuration.
+
+## Anti-goals
+
+- Writing to the children a framework rendered (unchanged from the component design): positions come from CSS in
+  the shadow root (`::slotted(le-pli-page:state(left))` and so on), not from styles on the pages.
+- A `read` mode that makes turning hard for adults: a deliberate flick from the text must still turn.
+
+## Approaches considered
+
+1. **Modes plus a reading heuristic** (proposed). Three modes the application switches (a "read / select" button is
+   ordinary app UI); inside `read`, the book tells reading from turning by where the touch starts and how fast it
+   goes.
+2. **A full map of gestures to actions** (`onTap`, `onLongPress`, `onDragFromText`…). Flexible, but every framework
+   component has to carry and document it the same way, and few people would configure it well. Rejected.
+3. **No modes, all automatic.** A mouse drag that starts on text cannot be both a selection and a turn: some choice
+   has to be the application's. Rejected.
+
+## Design
+
+### Where each piece lives (the layers of the component design)
+
+- **`book` (no DOM)**: the decision. `touch({ type: 'down', … })` gains what lies under the point and what touches
+  it, given by the caller: `over: 'text' | 'control' | 'blank'`, `pointer: 'touch' | 'pen' | 'mouse'`.
+  `createBook` / `setInteraction(mode)`, `setGrab(width)`. In `turn` it behaves as now (except taps on controls,
+  below). In `read`, a down `over` text does not take the leaf at once: it watches the first `DECIDE` units (12 CSS
+  px); a move that reaches them faster than `FLICK` (1.2 page widths/s) takes the leaf from where the finger came
+  down, slower lets the touch go. A down on `blank` or in the grab zone turns as in `turn`; on a `control` it waits
+  the same way (a tap stays a tap). In `select`, only a down in the grab zone takes the leaf; any other is let go at
+  once. See "What `touch` answers" below.
+- **`view` (browser)**: asks the page what lies under a point (`caretPositionFromPoint`, `caretRangeFromPoint` where
+  only that exists; the point is over text when it lies inside one of the line boxes of the character found, with a
+  few px of slack; over a link when `closest('a')`); passes it to `book`; calls `preventDefault` and takes pointer
+  capture only for touches the book wants, so the others are the page's. It draws the selection highlight on the
+  HTML-in-Canvas path: the rectangles of `getSelection()`'s ranges that fall inside an open page, mapped onto the
+  flat page, as a translucent layer in the renderer (colour from the page's computed `::selection`, else the
+  system highlight); hidden while a leaf turns.
+- **`render`**: a list of highlight rectangles per flat page, drawn over it.
+- **`<le-pli>`**: the `interaction` attribute/property → `book.setInteraction` and `user-select` on the host (`none`
+  in `turn` and `read`, `text` in `select`); layout of the open pages where they are drawn (shadow-root CSS by
+  page state and two custom properties for the left and right page offsets); the pages not shown get
+  `pointer-events: none`. Without HTML-in-Canvas, the page layer is shown at rest (opacity 1, above the canvas) and
+  hidden again when a turn starts; the canvas draws at rest only when HTML-in-Canvas is on.
+- **The stand's book**: a switch turn / read / select in the bar.
+
+### The grab zone (new, book-level)
+
+The rod model's own edge zone (`edge`, 48 px) only shapes how a leaf already taken is held; it is not a place to
+start a turn from, and the book does not know it. This design adds a **grab zone** to the book: a strip along the
+**outer** edge of every open page — the right page's right edge (forward), the left page's left edge (backward), and
+in single display the page's right edge (forward) besides the existing back strip on its left. Width: property
+`grab` on `<le-pli>` (CSS px, default `max(48, 12% of the page width)`). It applies to paper and hard pages alike.
+In `select` it is the only place a turn starts; in `read` it is one of them.
+
+### What `touch` answers, and touches not decided yet
+
+`book.touch(t)` returns `'take' | 'wait' | 'leave'`:
+
+- **`take`**: the book has the leaf. The view calls `preventDefault` and takes pointer capture.
+- **`wait`**: not decided (a down over text in `read`, a down over a control in any mode). The book keeps the
+  touch's events; the view leaves the event alone and takes no capture. Moves stay `wait` until the touch has gone
+  `DECIDE` units. Then it is either `take` — the book starts the turn from the buffered events, its timeline
+  beginning at the original down (the model catches up within one frame), and the view takes capture from that
+  event on — or `leave`.
+- **`leave`**: the touch is the page's: the book ignores it until it lifts. A touch never changes its mind.
+
+The host keeps `touch-action: none` in every mode (the book never scrolls); long-press selection on touch does not
+depend on it (to be checked on a real phone).
+
+### What lies under a finger
+
+`over` is one of:
+
+- **`text`** — inside a line box of the character under the point (a few px of slack);
+- **`control`** — inside `a, button, input, select, textarea, label, summary, video, audio, iframe,
+  [contenteditable], [tabindex]` (links included): something with its own behaviour;
+- **`blank`** — anything else (margins, images, empty space).
+
+A down over a `control` is `wait` in **every** mode, `turn` included: a tap (lifted before `DECIDE`) is never taken
+and, with no pointer capture taken, the click reaches the control. This changes `turn` a little: today a tap on a
+link is captured by the host and does not reach the link.
+
+### The selection's life
+
+- The highlight (HTML-in-Canvas path) is drawn whenever a selection lies in an open page, in any mode, clipped to
+  each open page (a selection across the spine shows its parts on both pages; beyond that, cross-page selection is
+  whatever the browser does). It follows `selectionchange`.
+- Leaving `select` for `turn` or `read` clears the selection if it lies in the book (`user-select: none` returns).
+- A turn may start while a selection is kept (from the grab zone in `select`): its highlight hides during the turn
+  and comes back when the pages lie still, if its page is still open; otherwise the selection is cleared.
+- A framework re-rendering under a selection: the browser decides what remains; the highlight just follows.
+
+### Small rules
+
+- A long press in `select` on touch is the browser's: the book does not take it (unless in the grab zone).
+- `read`: a touch let go of is not taken later in the same gesture, even if it then moves fast.
+- `turn` keeps today's behaviour exactly (the existing tests are the guard).
+
+## Risks
+
+- **iOS** shows its callout/magnifier on long press over text; in `turn`/`read` that is suppressed by
+  `user-select: none` and `-webkit-touch-callout: none` on the host. To be checked on a real iPhone.
+- **Selection highlight colour** on HTML-in-Canvas is ours; it will differ slightly from the browser's.
+- **HTML-in-Canvas may start painting selection into WebGL** in a later Chromium: then our highlight doubles it.
+  The view checks once (select a word in a hidden probe page, compare textures) and draws its own only if needed.
+
+## Left to the builder
+
+- Values of `DECIDE`, `FLICK` and the slack around line boxes; tune on the stand.
+- How the "wants this touch" answer is threaded from `book.touch` to the view.
+- Test layout: the decision in `book` (Node tests with synthetic `over`), hit-testing and highlight in browser tests
+  on the element test page.
