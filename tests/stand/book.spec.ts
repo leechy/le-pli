@@ -27,14 +27,14 @@ test('the cover turns as a board and the pages as paper', async ({ page }) => {
     await expect.poll(() => page.evaluate(() => (document.querySelector('le-pli') as El).turning), { timeout: 8000 }).toBe(false);
   }
   expect(changes).toEqual([{ page: 1, previous: 0, reason: 'turn' }, { page: 3, previous: 1, reason: 'turn' }]);
-  await expect(page.locator('[data-ui=status]')).toHaveText('стр. 2–3 из 12');
+  await expect(page.locator('[data-ui=status]')).toHaveText('pp. 2–3 of 12');
 });
 
 test('display single from the switch', async ({ page }) => {
   await open(page);
   await page.locator('[data-ui=display]').selectOption('single');
   expect(await page.evaluate(() => (document.querySelector('le-pli') as El).display)).toBe('single');
-  await expect(page.locator('[data-ui=status]')).toHaveText('обложка');
+  await expect(page.locator('[data-ui=status]')).toHaveText('cover');
 });
 
 test('the shadow of a lifted cover fades without steps', async ({ page }) => {

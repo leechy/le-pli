@@ -36,7 +36,7 @@ if (bare) {
   scene.ongesture = g => { stand.gestures.push(g); };
   // Tests compare the scene with an untouched copy of the first page.
   const ref = document.createElement('div'); ref.id = 'ref'; document.body.append(ref);
-  makePage(ref, 'Глава третья. Бумага');
+  makePage(ref, 'Chapitre trois. Le papier');
   await document.fonts.ready;
 } else {
   stand.saved = mountUi(document.getElementById('controls')!, document.getElementById('bar')!, host, scene, store, { model, perspective: 0.4 }).saved;

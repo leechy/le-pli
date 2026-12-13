@@ -16,11 +16,11 @@ const book = makeBook(el, TEXT_PAGES), pages = book.map(p => p.el);
 // Light, shadow and focus (renderer), by their own names in the address: lightX, lightY, distance, size, blur, darkness,
 // far, fade, shadowLift, focus.
 const LOOKS = [
-  ['lightX', 'лампа ←→', -0.5, 0.5, 0.01, LOOK.light[0]], ['lightY', 'лампа ↑↓', -0.5, 0.5, 0.01, LOOK.light[1]],
-  ['distance', 'высота лампы', 300, 4000, 50, LOOK.distance], ['size', 'размер лампы', 0, 300, 5, LOOK.size],
-  ['blur', 'размытие у страницы', 0, 30, 0.5, LOOK.blur], ['darkness', 'тень у страницы', 0, 0.8, 0.01, LOOK.darkness],
-  ['far', 'тень вдали', 0, 0.8, 0.01, LOOK.far], ['fade', 'светлеет за', 20, 1000, 10, LOOK.fade],
-  ['shadowLift', 'подъём края', 0, 10, 0.5, LOOK.lift], ['focus', 'расфокус', 0, 6, 0.1, LOOK.focus],
+  ['lightX', 'lamp ←→', -0.5, 0.5, 0.01, LOOK.light[0]], ['lightY', 'lamp ↑↓', -0.5, 0.5, 0.01, LOOK.light[1]],
+  ['distance', 'lamp height', 300, 4000, 50, LOOK.distance], ['size', 'lamp size', 0, 300, 5, LOOK.size],
+  ['blur', 'blur at the page', 0, 30, 0.5, LOOK.blur], ['darkness', 'shadow at the page', 0, 0.8, 0.01, LOOK.darkness],
+  ['far', 'shadow far up', 0, 0.8, 0.01, LOOK.far], ['fade', 'fades over', 20, 1000, 10, LOOK.fade],
+  ['shadowLift', 'edge lift', 0, 10, 0.5, LOOK.lift], ['focus', 'defocus', 0, 6, 0.1, LOOK.focus],
 ] as const;
 const look: Record<string, number> = Object.fromEntries(LOOKS.map(([key, , , , , v]) => { const s = params.get(key); return [key, s !== null && Number.isFinite(Number(s)) ? Number(s) : v]; }));
 const applyLook = (): void => {
@@ -39,10 +39,10 @@ if (params.get('display') === 'single') el.display = 'single';
 new ResizeObserver(([entry]) => { const w = entry.borderBoxSize[0].inlineSize; if (w > 0) for (const p of pages) scaleType(p, w); }).observe(pages[0]);
 
 bar.innerHTML = `
-  <a href="./">← стенд</a>
-  <label>бумага <select data-ui=paper>${Object.keys(PAPERS).map(p => `<option${p === el.paper ? ' selected' : ''}>${p}</option>`).join('')}</select></label>
-  <label>вид <select data-ui=display><option value=spread>разворот</option><option value=single${el.display === 'single' ? ' selected' : ''}>одна страница</option></select></label>
-  <label>перспектива <input type=range data-ui=perspective min=0 max=1 step=0.05 value=${el.perspective}></label>
+  <a href="./">← stand</a>
+  <label>paper <select data-ui=paper>${Object.keys(PAPERS).map(p => `<option${p === el.paper ? ' selected' : ''}>${p}</option>`).join('')}</select></label>
+  <label>view <select data-ui=display><option value=spread>spread</option><option value=single${el.display === 'single' ? ' selected' : ''}>single page</option></select></label>
+  <label>perspective <input type=range data-ui=perspective min=0 max=1 step=0.05 value=${el.perspective}></label>
   <span data-ui=status></span>
   <span class=looks>${LOOKS.map(([key, label, min, max, step]) => `<label>${label} <output data-out=${key}>${look[key]}</output><input type=range data-look=${key} min=${min} max=${max} step=${step} value=${look[key]}></label>`).join('')}</span>`;
 for (const input of bar.querySelectorAll<HTMLInputElement>('[data-look]')) input.oninput = () => {
@@ -58,8 +58,8 @@ ui<HTMLInputElement>('perspective').oninput = e => { el.perspective = Number((e.
 function status(): void {
   const open = el.display === 'spread' ? [el.page % 2 ? el.page : el.page - 1, el.page % 2 ? el.page + 1 : el.page] : [el.page];
   const numbers = open.filter(i => i >= 0 && i < pages.length).map(i => book[i].number).filter(n => n > 0);
-  ui('status').textContent = el.page === 0 ? 'обложка' : el.page >= pages.length - 1 && !numbers.length ? 'задняя обложка'
-    : numbers.length ? `стр. ${numbers.join('–')} из ${TEXT_PAGES}` : 'форзац';
+  ui('status').textContent = el.page === 0 ? 'cover' : el.page >= pages.length - 1 && !numbers.length ? 'back cover'
+    : numbers.length ? `${numbers.length > 1 ? 'pp.' : 'p.'} ${numbers.join('–')} of ${TEXT_PAGES}` : 'endpaper';
 }
 el.addEventListener('pagechange', status);
 status();

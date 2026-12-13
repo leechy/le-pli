@@ -54,7 +54,7 @@ export interface StandScene {
   dispose(): void;
 }
 
-const HEADINGS = ['Глава третья. Бумага', 'Глава четвёртая. Жест', 'Глава пятая. Запись'];
+const HEADINGS = ['Chapitre trois. Le papier', 'Chapitre quatre. Le geste', 'Chapitre cinq. L’enregistrement'];
 const PAPER: [number, number, number] = [0.984, 0.965, 0.918]; // #fbf6ea, the fixture's page colour
 const MARGIN = 40; // room above and below the page for the lifted sheet
 const MAX_SETTLE_MS = 5000;

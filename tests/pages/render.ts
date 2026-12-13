@@ -17,7 +17,7 @@ function makePage(host: Element, heading?: string): HTMLElement {
   if (heading) el.querySelector('h1')!.textContent = heading;
   host.append(el); return el;
 }
-makePage(refHost).id = 'ref1'; makePage(refHost, 'Глава четвёртая').id = 'ref2';
+makePage(refHost).id = 'ref1'; makePage(refHost, 'Chapitre quatre').id = 'ref2';
 await document.fonts.ready;
 await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
 
@@ -66,7 +66,7 @@ const render = {
     }
     const dpr = devicePixelRatio;
     canvas.width = CANVAS.width * dpr; canvas.height = CANVAS.height * dpr;
-    const top = makePage(host), under = makePage(host, 'Глава четвёртая');
+    const top = makePage(host), under = makePage(host, 'Chapitre quatre');
     await Promise.all([...host.querySelectorAll('img')].map(i => (i.complete ? undefined : new Promise(r => { i.onload = i.onerror = r; }))));
     const gl = canvas.getContext('webgl2')!;
     const capturer = createCapturer({ canvas, gl });

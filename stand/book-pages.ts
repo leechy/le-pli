@@ -32,19 +32,22 @@ const CSS = `
 `;
 
 const TEXT = [
-  'Книга начинается не с первой строки, а с того, как она открывается. Корешок держит листы, а каждый лист живёт своей жизнью: его можно приподнять, подержать на весу и отпустить, и он сам решит, куда ему лечь.',
-  'Бумага помнит, как её сделали. Волокна вытянуты вдоль листа, поэтому вдоль он гнётся охотнее, чем поперёк. Тонкий газетный лист провисает под собственным весом, плотная открытка стоит почти колом.',
-  'Палец, который переворачивает страницу, почти не давит. Он скорее подталкивает край, ловит момент, когда лист сам начинает падать, и уходит вверх, чтобы не мешать. Всё остальное делают вес и упругость.',
-  'Если тянуть угол по диагонали, сгиб ложится наискосок, и страница на миг превращается в конус. У корешка она остаётся плоской, а у края закручивается тем сильнее, чем резче движение.',
-  'Медленный жест даёт плавную дугу, быстрый — рывок и хлопок. Хорошая модель листа должна различать их сама, без подсказок: тот же лист, та же рука, разная скорость, и потому разный результат.',
-  'Глаз прощает многое, но не прощает дерево. Страница, которая поворачивается вокруг корешка целиком, как дверца шкафа, выдаёт себя сразу, даже если тени и блики нарисованы безупречно.',
-  'Поэтому мы считаем не картинку, а сам лист: цепочку коротких звеньев, каждое из которых гнётся, но не растягивается. Картинка страницы просто натянута на эту цепочку, как бумага на каркас.',
-  'Перелистывать назад приходится не реже, чем вперёд. Рука тянется к левой странице, берёт её за край и несёт вправо. Движение то же самое, только в зеркале, и лист должен вести себя так же честно.',
-  'В разворот помещаются две страницы, и обе видны одновременно. Пока одна поднимается, под ней уже проступает следующая, а оборот поднятого листа становится новой левой страницей.',
-  'Хорошо свёрстанная страница не замечает, что её показывают на экране. Шрифт, поля, колонтитулы и номер в углу остаются на своих местах, как бы сильно ни выгибался лист.',
-  'Остаётся проверить всё это на настоящем пальце. Таблицы и формулы здесь бессильны: только рука скажет, тянется ли страница за ней или упрямо отстаёт.',
-  'На этом книга кончается, но лист можно перевернуть обратно и пройти весь путь ещё раз — так, как читатель возвращается к понравившемуся месту.',
+  'A book does not begin with its first line but with the way it opens. The spine holds the leaves, and each leaf has a life of its own: you can lift it, hold it in the air and let it go, and it will decide for itself where to lie.',
+  'Paper remembers how it was made. Its fibres run along the sheet, so it bends more willingly one way than the other. A thin newspaper leaf sags under its own weight; a stiff card stands almost upright.',
+  'The finger that turns a page hardly presses at all. It nudges the edge, waits for the moment the leaf starts to fall by itself, and lifts away so as not to be in the way. Weight and springiness do the rest.',
+  'Pull a corner diagonally and the fold lies at a slant; for an instant the page becomes a cone. By the spine it stays flat, while at the edge it curls the more, the sharper the movement.',
+  'A slow gesture makes a gentle arc, a quick one a snap and a flap. A good model of a sheet should tell them apart on its own: the same leaf, the same hand, a different speed, and so a different result.',
+  'The eye forgives a lot, but not wood. A page that swings about the spine in one piece, like a cupboard door, gives itself away at once, however well its shadows and highlights are drawn.',
+  'So we compute not a picture but the sheet itself: a chain of short links, each of which bends but never stretches. The picture of the page is simply drawn over that chain, like paper over a frame.',
+  'Turning back happens as often as turning forward. The hand reaches for the left page, takes it by the edge and carries it to the right. The same movement in a mirror, and the leaf should behave just as honestly.',
+  'A spread holds two pages, both in view at once. While one rises, the next shows through beneath it, and the back of the lifted leaf becomes the new left-hand page.',
+  'A well-set page does not notice it is being shown on a screen. Type, margins, running heads and the number in the corner stay where they are, however far the leaf may bend.',
+  'All of it remains to be tried with a real finger. Tables and formulas are of no help here: only the hand can tell whether the page follows it or stubbornly lags behind.',
+  'This is where the book ends, but the leaf can be turned back and the whole way walked again, as a reader returns to a passage they liked.',
 ];
+
+// The body is English; titles and headings are French, after the library's name.
+const TITLE = 'La feuille et la main', SUBTITLE = 'essai sur la page qui tourne';
 
 /** A side of a leaf: a text page (`number`), or the cover and its endpaper (`number` 0). */
 export interface BookPage { el: HTMLElement; number: number }
@@ -59,11 +62,11 @@ export function makeBook(host: Element, count: number): BookPage[] {
   }
   const pages: BookPage[] = [];
   const add = (className: string, html: string, number = 0, paper?: string): void => {
-    const el = document.createElement('le-pli-page'); el.className = `bk ${className}`; el.innerHTML = html;
+    const el = document.createElement('le-pli-page'); el.className = `bk ${className}`; el.lang = 'en'; el.innerHTML = html;
     if (paper) el.setAttribute('paper', paper);
     host.append(el); pages.push({ el, number });
   };
-  add('cover', '<h1>Лист и рука</h1><p>опыт о перелистывании</p>', 0, 'hard');
+  add('cover', `<h1 lang=fr>${TITLE}</h1><p lang=fr>${SUBTITLE}</p>`, 0, 'hard');
   add('endpaper l', '');
   for (let n = 1; n <= count; n++) add(`${n % 2 ? 'r' : 'l'}${n === 1 ? ' title' : n === count ? ' end' : ''}`, content(n, count), n);
   add('endpaper r', '');
@@ -74,16 +77,16 @@ export function makeBook(host: Element, count: number): BookPage[] {
 function content(n: number, count: number): string {
   const t = (i: number): string => TEXT[i % TEXT.length];
   const num = `<div class=num>${n}</div>`;
-  if (n === 1) return `<div style="flex:1"></div><h1>Лист и рука</h1><p class=sub style="text-indent:0">опыт о перелистывании</p><div style="flex:1.4"></div>`;
-  if (n === count) return `<p>Конец</p>`;
-  const head = `<div class=head>${n % 2 ? 'Глава ' + (n < count / 2 ? 'первая' : 'вторая') : 'Лист и рука'}</div>`;
+  if (n === 1) return `<div style="flex:1"></div><h1 lang=fr>${TITLE}</h1><p class=sub lang=fr style="text-indent:0">${SUBTITLE}</p><div style="flex:1.4"></div>`;
+  if (n === count) return `<p lang=fr>Fin</p>`;
+  const head = `<div class=head lang=fr>${n % 2 ? (n < count / 2 ? 'Chapitre premier' : 'Chapitre deux') : TITLE}</div>`;
   const i = n * 3;
   if (n === 2 || n === Math.floor(count / 2) + 1) {
-    const chapter = n === 2 ? 'Глава первая. Бумага' : 'Глава вторая. Жест';
-    return `${head}<h1>${chapter}</h1><p class=sub style="text-indent:0">в которой страница учится падать сама</p><p class=first>${t(i)}</p><p>${t(i + 1)}</p>${num}`;
+    const chapter = n === 2 ? 'Chapitre premier. Le papier' : 'Chapitre deux. Le geste';
+    return `${head}<h1 lang=fr>${chapter}</h1><p class=sub lang=fr style="text-indent:0">où la page apprend à tomber d’elle-même</p><p class=first>${t(i)}</p><p>${t(i + 1)}</p>${num}`;
   }
   if (n % 4 === 0) {
-    return `${head}<p>${t(i)}</p><figure><img src="${picUrl}" alt=""><figcaption>Рис. ${n / 4}. Лист на воображаемом цилиндре</figcaption></figure><p>${t(i + 1)}</p>${num}`;
+    return `${head}<p>${t(i)}</p><figure><img src="${picUrl}" alt=""><figcaption>Fig. ${n / 4}. A sheet on an imaginary cylinder</figcaption></figure><p>${t(i + 1)}</p>${num}`;
   }
   return `${head}<p>${t(i)}</p><p>${t(i + 1)}</p><p>${t(i + 2)}</p><p>${t(i + 3)}</p>${num}`;
 }
