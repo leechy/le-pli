@@ -4,7 +4,8 @@
 import { createCapturer } from '../capture';
 import { supportsHtmlInCanvas } from '../capture/html-in-canvas';
 import type { PageCapture, Size } from '../capture/types';
-import type { Book, Touch } from '../book';
+import type { Answer, Book, PointerKind, Touch } from '../book';
+import { underPoint } from './under';
 import { createSheetRenderer, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
 
 export interface ViewSize {
@@ -82,29 +83,40 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   }
   function schedule(): void { if (!frame) frame = requestAnimationFrame(tick); }
 
+  /** Fingers the book has not decided about yet: their events go to it, but the page keeps them. */
+  const waiting = new Set<number>();
+
   function onPointer(e: PointerEvent): void {
     if (disposed || gl!.isContextLost()) return;
     const type: Touch['type'] = e.type === 'pointerdown' ? 'down' : e.type === 'pointermove' ? 'move' : e.type === 'pointerup' ? 'up' : 'cancel';
-    if (type !== 'down' && !fingers.has(e.pointerId)) return;
+    const id = e.pointerId;
+    if (type !== 'down' && !fingers.has(id) && !waiting.has(id)) return;
     // On screen the canvas may be scaled by an ancestor's transform: back to its own CSS pixels.
     const r = canvas.getBoundingClientRect(), sx = r.width / (size.width || 1), sy = r.height / (size.height || 1);
     const batch = type === 'move' && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     const was = book.turning;
+    // What lies under the finger matters only where it comes down (and is looked up only there).
+    const over = type === 'down' ? underPoint(e.clientX, e.clientY, canvas.ownerDocument) : undefined;
+    const pointer: PointerKind = e.pointerType === 'mouse' || e.pointerType === 'pen' ? e.pointerType : 'touch';
+    let answer: Answer = 'leave';
     for (const c of batch.length ? batch : [e]) {
-      book.touch({ type, id: e.pointerId, x: (c.clientX - r.left) / sx - size.spine.x, y: (c.clientY - r.top) / sy - size.spine.y, t: c.timeStamp });
+      answer = book.touch({ type, id, x: (c.clientX - r.left) / sx - size.spine.x, y: (c.clientY - r.top) / sy - size.spine.y, t: c.timeStamp, over, pointer });
     }
-    if (type === 'down') {
-      if (!book.turning) return; // not on a page that can turn: leave the event to the page
-      fingers.add(e.pointerId);
-      try { target?.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+    if (type === 'up' || type === 'cancel') { fingers.delete(id); waiting.delete(id); if (answer === 'take') e.preventDefault(); return; }
+    if (answer === 'wait') { waiting.add(id); return; } // the page keeps the event: a tap still reaches a link
+    if (answer === 'leave') { waiting.delete(id); return; }
+    // Taken, now or on this move: the finger is the book's from here.
+    waiting.delete(id);
+    if (!fingers.has(id)) {
+      fingers.add(id);
+      try { target?.setPointerCapture(id); } catch { /* the pointer is already gone */ }
       if (!was) { view.draw(); schedule(); }
     }
-    if (type === 'up' || type === 'cancel') fingers.delete(e.pointerId);
     e.preventDefault();
   }
   const TYPES = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
 
-  function onLost(e: Event): void { e.preventDefault(); book.cancel(); fingers.clear(); cancelAnimationFrame(frame); frame = 0; }
+  function onLost(e: Event): void { e.preventDefault(); book.cancel(); fingers.clear(); waiting.clear(); cancelAnimationFrame(frame); frame = 0; }
   function onRestored(): void {
     if (disposed) return;
     capturer.dispose(); renderer.dispose(); captures.clear();
@@ -140,7 +152,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       });
     },
     attach(t) { view.detach(); target = t; for (const type of TYPES) t.addEventListener(type, onPointer); },
-    detach() { if (target) for (const type of TYPES) target.removeEventListener(type, onPointer); target = null; fingers.clear(); },
+    detach() { if (target) for (const type of TYPES) target.removeEventListener(type, onPointer); target = null; fingers.clear(); waiting.clear(); },
     dispose() {
       if (disposed) return;
       disposed = true;

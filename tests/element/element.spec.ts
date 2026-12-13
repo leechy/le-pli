@@ -6,7 +6,7 @@ test.use({ viewport: { width: 900, height: 700 } });
 // <le-pli> is 800×534 at the top-left corner: a spread of two 400×533 pages, the spine at x = 400.
 const SPINE = { x: 400, y: 0 }, PAGE = { width: 400, height: 533 };
 type El = HTMLElement & Record<string, unknown>;
-declare global { interface Window { elTest: { el: El; log: string[]; children(): string[]; before: string[]; addPages(): void } } }
+declare global { interface Window { elTest: { el: El; log: string[]; children(): string[]; before: string[]; addPages(): void; underPoint(x: number, y: number): string } } }
 
 async function open(page: Page, query = '') {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
@@ -31,7 +31,7 @@ async function pixel(page: Page, x: number, y: number): Promise<string> {
 test('six pages, a drag turns forward and fires the events in order', async ({ page }) => {
   const errors = await open(page);
   expect(await page.evaluate(() => window.elTest.el.pageCount)).toBe(6);
-  expect(await pixel(page, SPINE.x + 200, 260)).toBe('#ff0000');
+  await expect.poll(() => pixel(page, SPINE.x + 200, 260)).toBe('#ff0000'); // the first textures may take a moment
   await drag(page, 0.9, -0.7); await settled(page);
   expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
   expect(await log(page)).toEqual([
@@ -67,7 +67,7 @@ test('properties set before define survive the upgrade', async ({ page }) => {
   await open(page, '?page=3');
   expect(await page.evaluate(() => window.elTest.el.page)).toBe(3);
   expect(await page.evaluate(() => Object.prototype.hasOwnProperty.call(window.elTest.el, 'page'))).toBe(false);
-  expect(await pixel(page, SPINE.x - 200, 260)).toBe('#ffff00'); // spread 2: pages 3 and 4
+  await expect.poll(() => pixel(page, SPINE.x - 200, 260)).toBe('#ffff00'); // spread 2: pages 3 and 4
 });
 
 test('detached and attached again it still turns', async ({ page }) => {
