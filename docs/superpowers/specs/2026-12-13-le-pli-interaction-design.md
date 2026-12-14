@@ -156,7 +156,9 @@ link is captured by the host and does not reach the link.
 ### Small rules
 
 - A long press on text in `select` on touch is the browser's: the book does not take it, even at the page's edge.
-- While a turn plays on its own (a tap, `next()`), a new touch is not taken.
+- A page in the air (let go, or turning on its own after a tap or `next()`) is caught by a new touch anywhere, in
+  every mode: the touch is taken and holds the page by its free edge, which follows the finger's travel (revised
+  2026-12-14; before, such a touch was lost until the page landed).
 - `read`: a touch let go of is not taken later in the same gesture, even if it then moves fast.
 - `turn` keeps today's behaviour exactly (the existing tests are the guard).
 

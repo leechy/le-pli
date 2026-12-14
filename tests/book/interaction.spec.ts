@@ -224,3 +224,31 @@ test('single display: flip and a tap on the back strip turn back', () => {
   tap(b, 200);
   expect(b.page).toBe(1);
 });
+
+test('a page turning on its own (flip) is caught by a finger and can be taken back', () => {
+  const b = book(), log = listen(b);
+  b.flip('forward', 0);
+  let t = 0; for (; t < 200; t += 8) b.advance(t);
+  expect(b.touch({ type: 'down', id: 5, x: 200, y: 300, t })).toBe('take');
+  for (let i = 1; i <= 40; i++) { t += 8; b.touch({ type: 'move', id: 5, x: 200 + i * 4, y: 300, t }); b.advance(t); }
+  expect(b.turning).toBe(true);
+  b.touch({ type: 'up', id: 5, x: 360, y: 300, t });
+  for (let i = 0; i < 1000 && b.turning; i++) { t += 16; b.advance(t); }
+  expect(b.page).toBe(0);
+  expect(log).toEqual(['start forward']); // one turn, caught and brought back
+});
+
+test('a page let go is caught by the next finger before it lands', () => {
+  const b = book();
+  let t = 1000;
+  b.touch({ type: 'down', id: 1, x: 380, y: 300, t });
+  for (let i = 1; i <= 40; i++) { t += 8; b.touch({ type: 'move', id: 1, x: 380 - i * 9, y: 300, t }); b.advance(t); }
+  b.touch({ type: 'up', id: 1, x: 20, y: 300, t });
+  for (let i = 0; i < 6; i++) { t += 16; b.advance(t); }
+  expect(b.turning).toBe(true);
+  expect(b.touch({ type: 'down', id: 2, x: 60, y: 300, t })).toBe('take');
+  for (let i = 1; i <= 40; i++) { t += 8; b.touch({ type: 'move', id: 2, x: 60 + i * 8, y: 300, t }); b.advance(t); }
+  b.touch({ type: 'up', id: 2, x: 380, y: 300, t });
+  for (let i = 0; i < 1000 && b.turning; i++) { t += 16; b.advance(t); }
+  expect(b.page).toBe(0);
+});

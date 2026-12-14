@@ -245,6 +245,14 @@ export function createBook(options: BookOptions): Book {
     record({ type: 'up', id, x: fromModel(g, to), y, t: t + n * FLIP_SAMPLE });
   }
 
+  /** A page turning on its own, caught: the made-up hand lets go now, and what it was still to do is dropped. */
+  function unscript(g: Gesture, t: number): void {
+    const now = Math.max(t - g.start, g.steps ? stepTime(g.steps) + 0.001 : 0);
+    g.events = g.events.filter(e => e.t <= now);
+    for (const id of g.active) { g.events.push({ t: now, id, type: 'up', x: 0, y: 0 }); }
+    g.active.clear(); g.lastEventAt = now; g.scripted = false;
+  }
+
   /** The finger in the model's frame: a backward leaf is the model mirrored about the spine. */
   function toModel(g: Gesture, p: { id: number; x: number; y: number }): { id: number; x: number; y: number } {
     const x = g.direction === 'forward' ? p.x : g.edgeFrom !== null ? pageSize.width - 2 * (p.x - g.edgeFrom) : -p.x;
@@ -342,7 +350,7 @@ export function createBook(options: BookOptions): Book {
         if (answer === 'wait') { pending = { id: t.id, taken, events: [t], over }; return 'wait'; }
         begin(t, taken);
         if (tapToTurn && over === 'blank') gesture!.tap = { x: t.x, y: t.y, t: t.t };
-      } else if (gesture.scripted && t.type === 'down') { ignored.add(t.id); return 'leave'; } // it turns on its own
+      } else if (gesture.scripted && t.type === 'down') unscript(gesture, t.t); // a finger catches it
       const g = gesture!, tap = g.tap;
       if (tap && ((t.type === 'down' && g.active.size > 0) || t.type === 'cancel' || Math.hypot(t.x - tap.x, t.y - tap.y) >= DECIDE || t.t - tap.t > TAP_MS)) g.tap = null;
       // A tap let go: the page turns as a hand turns it, by the edge (the leaf has hardly moved under the tap).

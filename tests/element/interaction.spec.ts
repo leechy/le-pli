@@ -306,3 +306,17 @@ test('select: a drag from text at the very edge of the page selects', async ({ p
   expect(await page.evaluate(() => getSelection()!.toString().length)).toBeGreaterThan(3);
   expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
 });
+
+test('a page let go is caught by the next press and brought back', async ({ page }) => {
+  await open(page);
+  await page.mouse.move(790, 300); await page.mouse.down();
+  for (let i = 1; i <= 20; i++) { await page.waitForTimeout(8); await page.mouse.move(790 - i * 18, 300); }
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.elTest.el.turning)).toBe(true);
+  await page.mouse.move(450, 300); await page.mouse.down(); // still in the air: caught
+  for (let i = 1; i <= 30; i++) { await page.waitForTimeout(8); await page.mouse.move(450 + i * 11, 300); }
+  await page.mouse.up(); await turning(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
+  const starts = await page.evaluate(() => window.elTest.log.filter(l => l.startsWith('turnstart')).length);
+  expect(starts).toBe(1);
+});
