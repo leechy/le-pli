@@ -103,6 +103,8 @@ interface Gesture {
   events: TimedEvent[]; active: Set<number>;
   /** Single display, backward: where the finger came down (it is taken to hold the previous page's free edge). */
   edgeFrom: number | null;
+  /** A finger that came down beyond the leaf's free edge holds the edge: model x is this much less than its own. */
+  shift: number;
   /** While it may still be a tap: where and when the finger came down. */
   tap: { x: number; y: number; t: number } | null;
   /** Turning on its own (a flip, a tap): no finger joins it. */
@@ -140,11 +142,10 @@ export function createBook(options: BookOptions): Book {
     if (display === 'single') return { left: page > 0 ? [0, BACK_STRIP * w] : null, right: open.right !== null ? [w - g, w] : null };
     return { left: open.left !== null ? [-w, -w + g] : null, right: open.right !== null ? [w - g, w] : null };
   }
-  const inZone = (x: number): boolean => { const z = zones(); return (!!z.right && x >= z.right[0] && x <= z.right[1]) || (!!z.left && x >= z.left[0] && x <= z.left[1]); };
 
   /** Starts the turn of a leaf with a finger's first event. */
   function begin(t: Touch, taken: { direction: Direction; leaf: number }): void {
-    gesture = { ...taken, model: rod, start: 0, steps: 0, lastEventAt: 0, events: [], active: new Set(), edgeFrom: null, tap: null, scripted: false };
+    gesture = { ...taken, model: rod, start: 0, steps: 0, lastEventAt: 0, events: [], active: new Set(), edgeFrom: null, shift: 0, tap: null, scripted: false };
     restart(gesture, t);
     book.onturnstart?.({ ...taken });
   }
@@ -154,6 +155,9 @@ export function createBook(options: BookOptions): Book {
     model.reset(pageSize, v);
     Object.assign(g, { model, start: t.t, steps: 0, lastEventAt: 0, events: [], active: new Set(), tap: null });
     g.edgeFrom = display === 'single' && g.direction === 'backward' ? t.x : null;
+    g.shift = 0;
+    const x = toModel(g, t).x, edge = pageSize.width - 1;
+    if (x > edge) g.shift = x - edge;
   }
   /** Where a hand with no finger takes the leaf that way: by its free edge, halfway down. */
   function edge(direction: Direction): { x: number; y: number } {
@@ -203,21 +207,28 @@ export function createBook(options: BookOptions): Book {
   }
 
   /** Which leaf a finger coming down at (x, y) takes, if any. */
+  // Beside, above or below the pages (the caller sends only what falls on it) a finger takes the leaf on its side.
   function take(x: number, y: number): { direction: Direction; leaf: number } | null {
     const { width, height } = pageSize;
-    if (width <= 0 || height <= 0 || y < 0 || y > height || papers.length === 0) return null;
+    if (width <= 0 || height <= 0 || papers.length === 0) return null;
     const spread = spreadOf(page, display), open = shown(spread, papers.length, display);
     if (display === 'spread') {
       // Forward only when the turn leads somewhere: the last leaf of an odd count has nothing after it.
       const next = shown(spread + 1, papers.length, display);
-      if (x >= 0 && x <= width && open.right !== null && (next.left !== null || next.right !== null)) return { direction: 'forward', leaf: spread };
-      if (x < 0 && x >= -width && open.left !== null) return { direction: 'backward', leaf: spread - 1 };
+      if (x >= 0 && open.right !== null && (next.left !== null || next.right !== null)) return { direction: 'forward', leaf: spread };
+      if (x < 0 && open.left !== null) return { direction: 'backward', leaf: spread - 1 };
       return null;
     }
-    if (x < 0 || x > width) return null;
-    if (x < BACK_STRIP * width && page > 0) return { direction: 'backward', leaf: page - 1 };
+    // Single: the back strip and all left of the page turn back; above or below it, its left half does.
+    const back = x < 0 || (y >= 0 && y <= height ? x < BACK_STRIP * width : x < width / 2);
+    if (back) return page > 0 ? { direction: 'backward', leaf: page - 1 } : null;
     if (page + 1 < papers.length) return { direction: 'forward', leaf: page };
     return null;
+  }
+  /** Whether (x, y) lies off the open pages (beside, above or below them). */
+  function off(x: number, y: number): boolean {
+    const w = pageSize.width;
+    return y < 0 || y > pageSize.height || x > w || x < (display === 'single' ? 0 : -w);
   }
 
   /**
@@ -236,12 +247,12 @@ export function createBook(options: BookOptions): Book {
 
   /** The finger in the model's frame: a backward leaf is the model mirrored about the spine. */
   function toModel(g: Gesture, p: { id: number; x: number; y: number }): { id: number; x: number; y: number } {
-    if (g.direction === 'forward') return p;
-    if (g.edgeFrom !== null) return { ...p, x: pageSize.width - 2 * (p.x - g.edgeFrom) };
-    return { ...p, x: -p.x };
+    const x = g.direction === 'forward' ? p.x : g.edgeFrom !== null ? pageSize.width - 2 * (p.x - g.edgeFrom) : -p.x;
+    return { ...p, x: x - g.shift };
   }
   /** toModel's inverse, for x. */
   function fromModel(g: Gesture, x: number): number {
+    x += g.shift;
     if (g.direction === 'forward') return x;
     if (g.edgeFrom !== null) return g.edgeFrom + (pageSize.width - x) / 2;
     return -x;
@@ -321,15 +332,16 @@ export function createBook(options: BookOptions): Book {
         if (t.type !== 'down') return 'leave';
         const taken = take(t.x, t.y);
         if (!taken) return 'leave';
-        const over = t.over ?? 'blank', zone = inZone(t.x);
-        // The grab zone and blank space take. A control waits for a tap or a drag (in every mode). Text is the
-        // leaf's in `turn`, waits for a flick or the finger along the line in `read`, and is the selection's in `select`.
-        const answer: Answer = zone || over === 'blank' ? 'take' : over === 'control' ? 'wait'
+        const over = off(t.x, t.y) ? 'blank' : t.over ?? 'blank';
+        // Off the pages and on blank space the leaf is taken. A control waits for a tap or a drag (in every mode).
+        // Text comes first, even in the grab zone: it is the leaf's in `turn`, waits for a flick or the finger along
+        // the line in `read`, and is the selection's in `select`.
+        const answer: Answer = over === 'blank' ? 'take' : over === 'control' ? 'wait'
           : interaction === 'select' ? 'leave' : interaction === 'read' ? 'wait' : 'take';
         if (answer === 'leave') { ignored.add(t.id); return 'leave'; }
         if (answer === 'wait') { pending = { id: t.id, taken, events: [t], over }; return 'wait'; }
         begin(t, taken);
-        if (tapToTurn && (zone || over === 'blank')) gesture!.tap = { x: t.x, y: t.y, t: t.t };
+        if (tapToTurn && over === 'blank') gesture!.tap = { x: t.x, y: t.y, t: t.t };
       } else if (gesture.scripted && t.type === 'down') { ignored.add(t.id); return 'leave'; } // it turns on its own
       const g = gesture!, tap = g.tap;
       if (tap && ((t.type === 'down' && g.active.size > 0) || t.type === 'cancel' || Math.hypot(t.x - tap.x, t.y - tap.y) >= DECIDE || t.t - tap.t > TAP_MS)) g.tap = null;

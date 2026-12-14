@@ -276,3 +276,33 @@ test('next() and prev() turn as a hand would', async ({ page }) => {
   await turning(page);
   expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
 });
+
+test('select, single page: a mouse drag from beside the page turns and selects nothing', async ({ page }) => {
+  await open(page, '?single&page=2&interaction=select');
+  const p = (await places(page, 2)).page;
+  expect(p.left).toBeGreaterThan(60); // room beside the page
+  const drag = async (x0: number, x1: number) => {
+    await page.mouse.move(x0, p.top + 200); await page.mouse.down();
+    for (let i = 1; i <= 30; i++) { await page.waitForTimeout(8); await page.mouse.move(x0 + ((x1 - x0) * i) / 30, p.top + 200); }
+    await page.mouse.up(); await turning(page);
+  };
+  await drag(p.left - 40, p.right + 100); // from the left: back
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
+  const q = (await places(page, 1)).page;
+  await drag(q.right + 40, q.left - 100); // from the right: forward
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(2);
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
+});
+
+test('select: a drag from text at the very edge of the page selects', async ({ page }) => {
+  await open(page, '?interaction=select');
+  await page.evaluate(() => { const p = window.elTest.el.querySelector('le-pli-page p') as HTMLElement; p.style.margin = '40px 0 0 0'; p.style.textAlign = 'right'; });
+  await page.waitForTimeout(200);
+  const { line } = await places(page, 0);
+  const pg = (await places(page, 0)).page;
+  // The line now ends at the page's right edge, inside the grab zone.
+  await page.mouse.move(pg.right - 8, line.y); await page.mouse.down(); await page.mouse.move(pg.right - 200, line.y, { steps: 10 }); await page.mouse.up();
+  expect(await page.evaluate(() => getSelection()!.toString().length)).toBeGreaterThan(3);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
+});

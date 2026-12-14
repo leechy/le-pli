@@ -75,11 +75,49 @@ test('select: the grab zone and blank space take, text does not', () => {
   expect(b.page).toBe(0);
   expect(stroke(b, 200, -300, { over: 'blank' })[0]).toBe('take');
   expect(b.page).toBe(1);
-  expect(stroke(b, 390, -300, { over: 'text' })[0]).toBe('take'); // the grab zone, even over text
+  expect(stroke(b, 390, -300, { over: 'blank' })[0]).toBe('take'); // the grab zone
   expect(b.page).toBe(3);
   // Spread 2: the left page's outer 10 px turns back.
-  expect(stroke(b, -390, 300, { over: 'text' })[0]).toBe('take');
+  expect(stroke(b, -390, 300, { over: 'blank' })[0]).toBe('take');
   expect(b.page).toBe(1);
+});
+
+test('text comes first, even in the grab zone (but in turn)', () => {
+  expect(stroke(book('select'), 390, -300, { over: 'text' })).toEqual(['leave']);
+  expect(stroke(book('read'), 390, 330, { over: 'text', speed: 0.3 })).toEqual(['wait', 'leave']);
+  const b = book('turn'); stroke(b, 390, -300, { over: 'text' });
+  expect(b.page).toBe(1);
+});
+
+test('a touch beside the pages takes the leaf on that side, in every mode', () => {
+  for (const mode of ['turn', 'read', 'select'] as const) {
+    const b = book(mode, 2);
+    expect(stroke(b, 440, -300, { pointer: 'mouse' })[0], mode).toBe('take'); // right of the right page
+    expect(b.page, mode).toBe(3);
+    expect(stroke(b, -440, 300, { pointer: 'mouse' })[0], mode).toBe('take'); // left of the left page
+    expect(b.page, mode).toBe(1);
+  }
+});
+
+test('a touch above or below the pages takes the leaf on its side', () => {
+  const b = book('select', 2);
+  const at = (x: number, y: number, x1: number) => {
+    b.touch({ type: 'down', id: 1, x, y, t: 1000 });
+    let t = 1000;
+    for (let i = 1; i <= 40; i++) { t += 8; b.touch({ type: 'move', id: 1, x: x + ((x1 - x) * i) / 40, y, t }); b.advance(t); }
+    b.touch({ type: 'up', id: 1, x: x1, y, t });
+    for (let i = 0; i < 1000 && b.turning; i++) { t += 16; b.advance(t); }
+  };
+  at(300, -20, -300); expect(b.page).toBe(3);  // above the right page
+  at(-300, 640, 300); expect(b.page).toBe(1);  // below the left page
+});
+
+test('single display: beside the page, left turns back and right forward', () => {
+  const b = createBook({ papers: Array(6).fill(undefined), display: 'single', page: 2, interaction: 'select' }); b.setPageSize(PAGE);
+  expect(stroke(b, -40, 300, { pointer: 'mouse' })[0]).toBe('take');
+  expect(b.page).toBe(1);
+  expect(stroke(b, 440, -300, { pointer: 'mouse' })[0]).toBe('take');
+  expect(b.page).toBe(2);
 });
 
 test('the grab zone is max(48, 12%)', () => {

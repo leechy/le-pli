@@ -30,13 +30,13 @@ way.
   - **`turn`** (default): as today — any touch on a page can turn it; text cannot be selected. Taps still reach
     links.
   - **`read`**: a touch that starts on text and moves slowly is reading, not turning: the page stays put and the
-    touch is the page's (links, the browser's own scrolling of nothing). Turns start from the grab zone,
+    touch is the page's (links, the browser's own scrolling of nothing). Turns start off the pages,
     from the margins and other places without text, or anywhere with a quick flick. Text is not selectable. The
     same for every pointer, a mouse included (revised 2026-12-14: a mouse follows the line too).
   - **`select`**: touches on text belong to it — mouse drag, double-click, long press with handles on touch, links,
-    copy. Turns start from blank space and the grab zone (see Design; revised 2026-12-14, was the grab zone only).
+    copy. Turns start from blank space and off the pages (see Design; revised 2026-12-14, was the grab zone only).
 - With **`tapToTurn`** on (property; boolean attribute `tap-to-turn`; **off by default** — a page that turns under a
-  plain tap is a surprise), in every mode a **tap on blank space** (or in the grab zone) turns the page with the
+  plain tap is a surprise), in every mode a **tap on blank space** (on a page or off it) turns the page with the
   same animation as a hand:
   the right page forward, the left page back (single display: the back strip back, elsewhere forward). A tap is
   let go within 300 ms without going `DECIDE`. A tap on text or a control turns nothing. `<le-pli>` also gets
@@ -107,6 +107,14 @@ in single display the page's right edge (forward) besides the existing back stri
 `grab` on `<le-pli>` (CSS px, default `max(48, 12% of the page width)`). It applies to paper and hard pages alike.
 In `select` and `read` it is one of the places a turn starts, even over text.
 
+**Revised 2026-12-14: text comes first, and off the pages turns.** In `read` and `select` a down over text is the
+text's even in the grab zone (selecting up to the edge of a page must work); a control waits there too. The zone no
+longer decides anything; what turns instead is everything **off the open pages** inside the component: beside them,
+above and below. There a down takes the leaf in every mode, whatever lies under it: right of the spine forward, left
+of it back (single display: left of the page, or above/below its left half, back; the rest forward). A finger
+beyond the free edge holds the leaf by the edge (the model sees it moved onto the edge). The `grab` property is
+kept for now but has no effect besides `grabZone()`; whether to drop it is open.
+
 ### What `touch` answers, and touches not decided yet
 
 `book.touch(t)` returns `'take' | 'wait' | 'leave'`:
@@ -147,7 +155,7 @@ link is captured by the host and does not reach the link.
 
 ### Small rules
 
-- A long press on text in `select` on touch is the browser's: the book does not take it (unless in the grab zone).
+- A long press on text in `select` on touch is the browser's: the book does not take it, even at the page's edge.
 - While a turn plays on its own (a tap, `next()`), a new touch is not taken.
 - `read`: a touch let go of is not taken later in the same gesture, even if it then moves fast.
 - `turn` keeps today's behaviour exactly (the existing tests are the guard).

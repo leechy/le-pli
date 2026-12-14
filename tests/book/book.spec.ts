@@ -86,8 +86,8 @@ test('nothing to grab', () => {
   none.touch({ type: 'down', id: 1, x: 200, y: 300, t: 0 }); expect(none.turning).toBe(false);
   const b = six();
   b.touch({ type: 'down', id: 1, x: -200, y: 300, t: 0 }); expect(b.turning).toBe(false); // no left page at spread 0
-  b.touch({ type: 'down', id: 2, x: 200, y: 700, t: 0 }); expect(b.turning).toBe(false);  // below the page
-  b.touch({ type: 'down', id: 3, x: 500, y: 300, t: 0 }); expect(b.turning).toBe(false);  // right of the page
+  b.touch({ type: 'down', id: 2, x: -200, y: 700, t: 0 }); expect(b.turning).toBe(false); // below where no page is
+  b.touch({ type: 'down', id: 3, x: -500, y: 300, t: 0 }); expect(b.turning).toBe(false); // left of no page
   const flat = createBook({ papers: [undefined, undefined] });
   flat.touch({ type: 'down', id: 1, x: 0, y: 0, t: 0 }); expect(flat.turning).toBe(false); // no page size yet
 });
