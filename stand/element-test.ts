@@ -15,6 +15,7 @@ if (params.has('hidden')) el.style.display = 'none';
 if (params.has('nested')) { const host = document.createElement('div'); document.getElementById('wrap')!.append(host); host.attachShadow({ mode: 'open' }).append(el); }
 if (params.has('tabwrap')) document.getElementById('wrap')!.tabIndex = 0;
 if (params.has('interaction')) el.setAttribute('interaction', params.get('interaction')!);
+if (params.has('tap')) el.setAttribute('tap-to-turn', '');
 if (params.get('capture') === 'fo') el.backend = 'foreign-object';
 const clicks: string[] = [];
 document.addEventListener('click', e => { const a = (e.target as Element).closest?.('a'); if (a) { e.preventDefault(); clicks.push(a.getAttribute('href')!); } });

@@ -4,7 +4,7 @@
 import { createCapturer } from '../capture';
 import { supportsHtmlInCanvas } from '../capture/html-in-canvas';
 import type { PageCapture, Size } from '../capture/types';
-import type { Answer, Book, PointerKind, Touch } from '../book';
+import type { Answer, Book, Direction, PointerKind, Touch } from '../book';
 import { underPoint } from './under';
 import { createSheetRenderer, type Highlight, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
 
@@ -26,6 +26,8 @@ export interface View {
   detach(): void;
   /** Lets go of every finger the view holds or waits on (the book's turn is the caller's to cancel). */
   release(): void;
+  /** Turns a leaf with no finger (book.flip) and plays it; false when it cannot. */
+  flip(direction: Direction): boolean;
   /** Frees the GPU resources and listeners; safe to call more than once. */
   dispose(): void;
   /** Resolves when every page set so far has its first texture. */
@@ -241,6 +243,11 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       for (const id of fingers) { try { target?.releasePointerCapture(id); } catch { /* already released */ } }
       fingers.clear(); waiting.clear();
       if (!book.turning) view.draw();
+    },
+    flip(direction) {
+      if (disposed || !book.flip(direction, performance.now())) return false;
+      view.draw(); schedule();
+      return true;
     },
     attach(t) {
       view.detach(); target = t; for (const type of TYPES) t.addEventListener(type, onPointer); t.addEventListener('dragstart', onDrag);

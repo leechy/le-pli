@@ -31,10 +31,16 @@ way.
     links.
   - **`read`**: a touch that starts on text and moves slowly is reading, not turning: the page stays put and the
     touch is the page's (links, the browser's own scrolling of nothing). Turns start from the grab zone,
-    from the margins and other places without text, or anywhere with a quick flick. Text is not selectable. Only
-    for touch and pen: a mouse is not read with, so in `read` a mouse behaves as in `turn`.
-  - **`select`**: touches belong to the text — mouse drag, double-click, long press with handles on touch, links,
-    copy. Turns start only from the grab zone (see Design).
+    from the margins and other places without text, or anywhere with a quick flick. Text is not selectable. The
+    same for every pointer, a mouse included (revised 2026-12-14: a mouse follows the line too).
+  - **`select`**: touches on text belong to it — mouse drag, double-click, long press with handles on touch, links,
+    copy. Turns start from blank space and the grab zone (see Design; revised 2026-12-14, was the grab zone only).
+- With **`tapToTurn`** on (property; boolean attribute `tap-to-turn`; **off by default** — a page that turns under a
+  plain tap is a surprise), in every mode a **tap on blank space** (or in the grab zone) turns the page with the
+  same animation as a hand:
+  the right page forward, the left page back (single display: the back strip back, elsewhere forward). A tap is
+  let go within 300 ms without going `DECIDE`. A tap on text or a control turns nothing. `<le-pli>` also gets
+  `next()` and `prev()`, which turn the same way (`book.flip(direction, now)`). (Added 2026-12-14.)
 - At rest, the pages that lie open are laid out exactly where they are drawn and take pointer events; the ones not
   shown take none.
 - The selection is visible at rest on both capture paths: drawn by the browser (fallback: real HTML shown at rest)
@@ -74,8 +80,9 @@ way.
   below). In `read`, a down `over` text does not take the leaf at once: it watches the first `DECIDE` units (12 CSS
   px); a move that reaches them faster than `FLICK` (1.2 page widths/s) takes the leaf from where the finger came
   down, slower lets the touch go. A down on `blank` or in the grab zone turns as in `turn`; on a `control` it waits
-  the same way (a tap stays a tap). In `select`, only a down in the grab zone takes the leaf; any other is let go at
-  once. See "What `touch` answers" below.
+  the same way (a tap stays a tap). In `select`, a down on `blank` or in the grab zone takes the leaf, on a
+  `control` waits, on text is let go at once. With `tapToTurn`, a tap taken (blank, grab zone) is played on as a turn from the
+  leaf's edge: the hand goes past the spine in 450 ms, easing out, and lets go. See "What `touch` answers" below.
 - **`view` (browser)**: asks the page what lies under a point (`caretPositionFromPoint`, `caretRangeFromPoint` where
   only that exists; the point is over text when it lies inside one of the line boxes of the character found, with a
   few px of slack; over a link when `closest('a')`); passes it to `book`; calls `preventDefault` and takes pointer
@@ -98,7 +105,7 @@ start a turn from, and the book does not know it. This design adds a **grab zone
 **outer** edge of every open page — the right page's right edge (forward), the left page's left edge (backward), and
 in single display the page's right edge (forward) besides the existing back strip on its left. Width: property
 `grab` on `<le-pli>` (CSS px, default `max(48, 12% of the page width)`). It applies to paper and hard pages alike.
-In `select` it is the only place a turn starts; in `read` it is one of them.
+In `select` and `read` it is one of the places a turn starts, even over text.
 
 ### What `touch` answers, and touches not decided yet
 
@@ -140,7 +147,8 @@ link is captured by the host and does not reach the link.
 
 ### Small rules
 
-- A long press in `select` on touch is the browser's: the book does not take it (unless in the grab zone).
+- A long press on text in `select` on touch is the browser's: the book does not take it (unless in the grab zone).
+- While a turn plays on its own (a tap, `next()`), a new touch is not taken.
 - `read`: a touch let go of is not taken later in the same gesture, even if it then moves fast.
 - `turn` keeps today's behaviour exactly (the existing tests are the guard).
 

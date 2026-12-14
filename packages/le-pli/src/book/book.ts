@@ -54,6 +54,9 @@ export interface Book extends BookEvents {
   setInteraction(mode: Interaction): void;
   /** Width of the grab zone along the outer edges of the open pages, CSS px; null: max(48, 12% of the page width). */
   setGrab(px: number | null): void;
+  /** Whether a tap on blank space (or the grab zone) turns the page, as a hand would (default false). */
+  readonly tapToTurn: boolean;
+  setTapToTurn(on: boolean): void;
   /** The grab zones, as x ranges from the spine: where a touch always takes the leaf (in `select`, the only places). */
   grabZone(): { left: [number, number] | null; right: [number, number] | null };
   touch(t: Touch): Answer;
@@ -62,6 +65,8 @@ export interface Book extends BookEvents {
   frame(): Frame;
   /** Drops a turn in progress: the leaf goes back, `turnend` says `turned: false`. */
   cancel(): void;
+  /** Turns a leaf with no finger (a tap, a button): false when one is turning already or there is none that way. */
+  flip(direction: Direction, now: number): boolean;
 }
 
 export interface BookOptions {
@@ -74,6 +79,7 @@ export interface BookOptions {
   values?: Record<string, number>;
   interaction?: Interaction;
   grab?: number | null;
+  tapToTurn?: boolean;
 }
 
 const MAX_SETTLE_MS = 5000;
@@ -85,12 +91,22 @@ const FLICK = 1.2;
 const GRAB_MIN = 48, GRAB_SHARE = 0.12;
 /** Single display: a touch this close to the page's left edge, as a fraction of its width, turns back. */
 const BACK_STRIP = 0.15;
+/** A tap: let go this soon (ms) without going DECIDE px. On blank space (or the grab zone) it turns the page. */
+const TAP_MS = 300;
+/** A turn with no finger: the hand goes to this far past the spine (fraction of the page width) in this long (ms). */
+const FLIP_TO = 0.7, FLIP_MS = 450, FLIP_SAMPLE = 8;
+/** The id of the finger a flip makes up: no pointer has it (and not -1, which the models keep for "none"). */
+const FLIP_ID = 2 ** 31 - 1;
 
 interface Gesture {
   direction: Direction; leaf: number; model: PaperModel; start: number; steps: number; lastEventAt: number;
   events: TimedEvent[]; active: Set<number>;
   /** Single display, backward: where the finger came down (it is taken to hold the previous page's free edge). */
   edgeFrom: number | null;
+  /** While it may still be a tap: where and when the finger came down. */
+  tap: { x: number; y: number; t: number } | null;
+  /** Turning on its own (a flip, a tap): no finger joins it. */
+  scripted: boolean;
 }
 
 const warned = new Set<string>();
@@ -110,6 +126,7 @@ export function createBook(options: BookOptions): Book {
   const ignored = new Set<number>();
   let interaction: Interaction = options.interaction ?? 'turn';
   let grab: number | null = options.grab ?? null;
+  let tapToTurn = options.tapToTurn ?? false;
   /** A touch the book has not decided about yet: its events so far, the leaf it would take, what it came down on. */
   let pending: { id: number; taken: { direction: Direction; leaf: number }; events: Touch[]; over: Over } | null = null;
 
@@ -127,11 +144,26 @@ export function createBook(options: BookOptions): Book {
 
   /** Starts the turn of a leaf with a finger's first event. */
   function begin(t: Touch, taken: { direction: Direction; leaf: number }): void {
-    const { model, values: v } = modelFor(leafPaper(taken.leaf, papers, paper, display));
-    model.reset(pageSize, v);
-    const edgeFrom = display === 'single' && taken.direction === 'backward' ? t.x : null;
-    gesture = { ...taken, model, start: t.t, steps: 0, lastEventAt: 0, events: [], active: new Set(), edgeFrom };
+    gesture = { ...taken, model: rod, start: 0, steps: 0, lastEventAt: 0, events: [], active: new Set(), edgeFrom: null, tap: null, scripted: false };
+    restart(gesture, t);
     book.onturnstart?.({ ...taken });
+  }
+  /** The leaf flat again, its turn from `t` on (the same leaf: the application is told nothing new). */
+  function restart(g: Gesture, t: Touch): void {
+    const { model, values: v } = modelFor(leafPaper(g.leaf, papers, paper, display));
+    model.reset(pageSize, v);
+    Object.assign(g, { model, start: t.t, steps: 0, lastEventAt: 0, events: [], active: new Set(), tap: null });
+    g.edgeFrom = display === 'single' && g.direction === 'backward' ? t.x : null;
+  }
+  /** Where a hand with no finger takes the leaf that way: by its free edge, halfway down. */
+  function edge(direction: Direction): { x: number; y: number } {
+    const w = pageSize.width;
+    return { x: direction === 'forward' ? w - 1 : display === 'single' ? 1 : -(w - 1), y: pageSize.height / 2 };
+  }
+  /** Turns the leaf from its edge as a hand would, from `now` on. */
+  function flipFrom(g: Gesture, now: number): void {
+    const { x, y } = edge(g.direction), down: Touch = { type: 'down', id: FLIP_ID, x, y, t: now };
+    restart(g, down); record(down); script(g, FLIP_ID, x, y, now);
   }
 
   /** Adds a finger's event to the turn in progress. */
@@ -188,11 +220,31 @@ export function createBook(options: BookOptions): Book {
     return null;
   }
 
+  /**
+   * Moves the hand from (x, y) over to past the spine and lets go, from `t` on: the leaf turns as under a finger.
+   * Every event goes in now; the steps play them as time comes.
+   */
+  function script(g: Gesture, id: number, x: number, y: number, t: number): void {
+    g.scripted = true;
+    const w = pageSize.width, from = toModel(g, { id, x, y }).x, to = -FLIP_TO * w, n = Math.round(FLIP_MS / FLIP_SAMPLE);
+    for (let i = 1; i <= n; i++) {
+      const k = i / n, e = 1 - (1 - k) * (1 - k); // eases out: the hand slows to the end
+      record({ type: 'move', id, x: fromModel(g, from + (to - from) * e), y, t: t + i * FLIP_SAMPLE });
+    }
+    record({ type: 'up', id, x: fromModel(g, to), y, t: t + n * FLIP_SAMPLE });
+  }
+
   /** The finger in the model's frame: a backward leaf is the model mirrored about the spine. */
   function toModel(g: Gesture, p: { id: number; x: number; y: number }): { id: number; x: number; y: number } {
     if (g.direction === 'forward') return p;
     if (g.edgeFrom !== null) return { ...p, x: pageSize.width - 2 * (p.x - g.edgeFrom) };
     return { ...p, x: -p.x };
+  }
+  /** toModel's inverse, for x. */
+  function fromModel(g: Gesture, x: number): number {
+    if (g.direction === 'forward') return x;
+    if (g.edgeFrom !== null) return g.edgeFrom + (pageSize.width - x) / 2;
+    return -x;
   }
 
   function finish(g: Gesture): void {
@@ -239,6 +291,8 @@ export function createBook(options: BookOptions): Book {
     setInteraction(mode) { if (mode === interaction) return; drop(); interaction = mode; },
     setGrab(px) { grab = px === null || !Number.isFinite(px) ? null : Math.max(0, px); },
     grabZone: zones,
+    get tapToTurn() { return tapToTurn; },
+    setTapToTurn(on) { tapToTurn = !!on; },
 
     touch(t) {
       // A new contact with the id of a cancelled one: the old contact's `up` was lost (a moved element, a lost context).
@@ -267,14 +321,20 @@ export function createBook(options: BookOptions): Book {
         if (t.type !== 'down') return 'leave';
         const taken = take(t.x, t.y);
         if (!taken) return 'leave';
-        const over = t.over ?? 'blank', zone = inZone(t.x), reading = interaction === 'read' && t.pointer !== 'mouse';
-        // The grab zone always takes. Elsewhere: in `select` the touch is the text's; a control waits for a tap or a
-        // drag (in every mode); in `read`, text waits for a flick or the finger along the line.
-        const answer: Answer = zone ? 'take' : interaction === 'select' ? 'leave' : over === 'control' || (reading && over === 'text') ? 'wait' : 'take';
+        const over = t.over ?? 'blank', zone = inZone(t.x);
+        // The grab zone and blank space take. A control waits for a tap or a drag (in every mode). Text is the
+        // leaf's in `turn`, waits for a flick or the finger along the line in `read`, and is the selection's in `select`.
+        const answer: Answer = zone || over === 'blank' ? 'take' : over === 'control' ? 'wait'
+          : interaction === 'select' ? 'leave' : interaction === 'read' ? 'wait' : 'take';
         if (answer === 'leave') { ignored.add(t.id); return 'leave'; }
         if (answer === 'wait') { pending = { id: t.id, taken, events: [t], over }; return 'wait'; }
         begin(t, taken);
-      }
+        if (tapToTurn && (zone || over === 'blank')) gesture!.tap = { x: t.x, y: t.y, t: t.t };
+      } else if (gesture.scripted && t.type === 'down') { ignored.add(t.id); return 'leave'; } // it turns on its own
+      const g = gesture!, tap = g.tap;
+      if (tap && ((t.type === 'down' && g.active.size > 0) || t.type === 'cancel' || Math.hypot(t.x - tap.x, t.y - tap.y) >= DECIDE || t.t - tap.t > TAP_MS)) g.tap = null;
+      // A tap let go: the page turns as a hand turns it, by the edge (the leaf has hardly moved under the tap).
+      if (g.tap && t.type === 'up' && g.active.size === 1 && g.active.has(t.id)) { flipFrom(g, t.t); return 'take'; }
       return record(t);
     },
 
@@ -305,6 +365,14 @@ export function createBook(options: BookOptions): Book {
     },
 
     cancel,
+
+    flip(direction, now) {
+      if (gesture || pending || pageSize.width <= 0) return false;
+      const { x, y } = edge(direction), taken = take(x, y);
+      if (!taken || taken.direction !== direction) return false;
+      begin({ type: 'down', id: FLIP_ID, x, y, t: now }, taken); flipFrom(gesture!, now);
+      return true;
+    },
   };
   return book;
 }

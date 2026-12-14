@@ -30,7 +30,7 @@ const MODE_STYLE: Record<Interaction, string> = {
   select: ':host { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default }',
 };
 const INTERACTIONS: readonly Interaction[] = ['turn', 'read', 'select'];
-const PROPS = ['page', 'display', 'paper', 'interaction', 'grab', 'perspective', 'aspect', 'room', 'values', 'look', 'backend'] as const;
+const PROPS = ['page', 'display', 'paper', 'interaction', 'grab', 'tapToTurn', 'perspective', 'aspect', 'room', 'values', 'look', 'backend'] as const;
 const DISPLAYS: readonly Display[] = ['single', 'spread'];
 
 /** '3/4', '0.75' → 0.75; anything else → null. */
@@ -43,7 +43,7 @@ function ratio(value: string | number | null): number | null {
 }
 
 export class LePliElement extends Base {
-  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'grab', 'perspective', 'aspect', 'room'];
+  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'grab', 'tap-to-turn', 'perspective', 'aspect', 'room'];
 
   readonly #book: Book;
   #view: View | null = null;
@@ -93,9 +93,9 @@ export class LePliElement extends Base {
   /** The paper of pages that name none: newspaper, book (default), magazine, card or hard. */
   get paper(): string { return this.#book.paper; }
   set paper(value: string) { if (value) this.#book.setPaper(String(value)); }
-  /** 'turn' only for now ('select' and 'read' are coming). */
   /** What a touch does: 'turn' (default, any touch can turn), 'read' (a finger along the text does not turn),
-   *  'select' (touches select text; turning only from the grab zone along the pages' outer edges). */
+   *  'select' (touches on text select it; turning from blank space and the grab zone along the pages' outer edges).
+   *  With `tapToTurn`, a tap on blank space turns the page, in every mode. */
   get interaction(): Interaction { return this.#interaction; }
   set interaction(value: Interaction) {
     if (!INTERACTIONS.includes(value) || value === this.#interaction) return;
@@ -113,6 +113,9 @@ export class LePliElement extends Base {
     const v = value === null || value === '' ? NaN : Number(value);
     this.#grab = Number.isFinite(v) ? Math.max(0, v) : null; this.#book.setGrab(this.#grab);
   }
+  /** Whether a tap on blank space turns the page (right page forward, left back). Off by default. */
+  get tapToTurn(): boolean { return this.#book.tapToTurn; }
+  set tapToTurn(value: boolean) { this.#book.setTapToTurn(!!value); }
   /** Unstable, for tests and the stand: 'foreign-object' forces the fallback capture (read when first connected). */
   get backend(): 'auto' | 'foreign-object' { return this.#backend; }
   set backend(value: 'auto' | 'foreign-object') { if (value === 'auto' || value === 'foreign-object') this.#backend = value; }
@@ -138,6 +141,10 @@ export class LePliElement extends Base {
     this.#look = { ...(value ?? {}) };
     if (this.#view) { this.#view.look = this.#look; if (!this.#book.turning) this.#view.draw(); }
   }
+  /** Turns to the next page (spread) as a hand would; false when there is none or a page is turning. */
+  next(): boolean { return this.#view?.flip('forward') ?? false; }
+  /** Turns back a page (spread) as a hand would; false when there is none or a page is turning. */
+  prev(): boolean { return this.#view?.flip('backward') ?? false; }
   get pageCount(): number { return this.#book.pageCount; }
   get turning(): boolean { return this.#book.turning; }
 
@@ -145,6 +152,7 @@ export class LePliElement extends Base {
     if (value === null) {
       if (name === 'room') this.room = null;
       if (name === 'grab') this.grab = null;
+      if (name === 'tap-to-turn') this.tapToTurn = false; // a boolean attribute: gone is off
       return; // other settings keep their value: removing an attribute does not reset what a property set
     }
     switch (name) {
@@ -153,6 +161,7 @@ export class LePliElement extends Base {
       case 'paper': this.paper = value; break;
       case 'interaction': this.interaction = value as Interaction; break;
       case 'grab': this.grab = value; break;
+      case 'tap-to-turn': this.tapToTurn = true; break;
       case 'perspective': this.perspective = Number(value); break;
       case 'aspect': this.aspect = value; break;
       case 'room': this.room = value; break;

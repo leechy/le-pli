@@ -5,7 +5,7 @@ const STAND = 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 900, height: 700 } });
 // <le-pli> is 800×534 at the top-left corner: a spread of two 400×533 pages, the spine at x = 400.
 const SPINE = { x: 400, y: 0 }, PAGE = { width: 400, height: 533 };
-type El = HTMLElement & Record<string, unknown>;
+type El = HTMLElement & Record<string, unknown> & { next(): boolean; prev(): boolean };
 declare global { interface Window { elTest: { el: El; log: string[]; children(): string[]; before: string[]; addPages(): void; underPoint(x: number, y: number): string; clicks: string[] } } }
 
 async function open(page: Page, query = '') {

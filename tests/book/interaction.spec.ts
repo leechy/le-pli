@@ -58,10 +58,10 @@ test('read: a flick from text turns from where it came down', () => {
   expect(log[0]).toBe('start');
 });
 
-test('read: a mouse turns as in turn', () => {
+test('read: a mouse reads too', () => {
   const b = book('read');
-  expect(stroke(b, 300, -300, { over: 'text', pointer: 'mouse', speed: 0.3 })[0]).toBe('take');
-  expect(b.page).toBe(1);
+  expect(stroke(b, 300, 100, { over: 'text', pointer: 'mouse', speed: 0.3 })).toEqual(['wait', 'leave']);
+  expect(b.page).toBe(0);
 });
 
 test('read: blank takes at once', () => {
@@ -69,15 +69,17 @@ test('read: blank takes at once', () => {
   expect(stroke(b, 300, -300, { over: 'blank' })[0]).toBe('take');
 });
 
-test('select: only the grab zone takes', () => {
+test('select: the grab zone and blank space take, text does not', () => {
   const b = book('select');
   expect(stroke(b, 200, -300, { over: 'text' })).toEqual(['leave']);
   expect(b.page).toBe(0);
-  expect(stroke(b, 390, -300, { over: 'text' })[0]).toBe('take');
+  expect(stroke(b, 200, -300, { over: 'blank' })[0]).toBe('take');
   expect(b.page).toBe(1);
-  // Spread 1: the left page's outer 10 px turns back.
+  expect(stroke(b, 390, -300, { over: 'text' })[0]).toBe('take'); // the grab zone, even over text
+  expect(b.page).toBe(3);
+  // Spread 2: the left page's outer 10 px turns back.
   expect(stroke(b, -390, 300, { over: 'text' })[0]).toBe('take');
-  expect(b.page).toBe(0);
+  expect(b.page).toBe(1);
 });
 
 test('the grab zone is max(48, 12%)', () => {
@@ -121,4 +123,66 @@ test('a new down with the id of a touch still waiting starts afresh', () => {
   expect(b.touch({ type: 'down', id: 1, x: 200, y: 300, t: 0, over: 'text' })).toBe('wait');
   // … then the same mouse comes down on a blank margin: that is a new touch, and it turns.
   expect(b.touch({ type: 'down', id: 1, x: 380, y: 300, t: 4000, over: 'blank' })).toBe('take');
+});
+
+/** A tap: down and up at once, then time runs until the book is still. */
+function tap(b: Book, x: number, over: Over = 'blank'): string[] {
+  const answers = [b.touch({ type: 'down', id: 1, x, y: 300, t: 1000, over }), b.touch({ type: 'up', id: 1, x, y: 300, t: 1080 })];
+  let t = 1080; for (let i = 0; i < 1000 && b.turning; i++) { t += 16; b.advance(t); }
+  return answers;
+}
+
+test('a tap does not turn unless tapToTurn is on', () => {
+  const b = book(), log = listen(b);
+  expect(b.tapToTurn).toBe(false);
+  tap(b, 200);
+  expect(b.page).toBe(0);
+  expect(log).toEqual(['start forward']); // the leaf was taken and went back
+});
+
+test('a tap on blank space turns the page', () => {
+  const b = book(), log: string[] = []; b.setTapToTurn(true);
+  b.onturnstart = d => log.push(`start ${d.direction}`); b.onturnend = d => log.push(`end ${d.turned}`); b.onpagechange = d => log.push(`page ${d.page}`);
+  tap(b, 200);
+  expect(b.page).toBe(1);
+  expect(log).toEqual(['start forward', 'end true', 'page 1']);
+});
+
+test('a tap on the left page turns back', () => {
+  const b = book('turn', 3); b.setTapToTurn(true);
+  tap(b, -200);
+  expect(b.page).toBe(1);
+});
+
+test('a tap on text does not turn, in any mode', () => {
+  for (const mode of ['turn', 'read', 'select'] as const) {
+    const b = book(mode); b.setTapToTurn(true); tap(b, 200, 'text');
+    expect(b.page, mode).toBe(0);
+  }
+});
+
+test('a tap turns in read and select too', () => {
+  for (const mode of ['read', 'select'] as const) { const b = book(mode); b.setTapToTurn(true); tap(b, 200); expect(b.page, mode).toBe(1); }
+});
+
+test('flip turns without a finger, and not past the ends', () => {
+  const b = book();
+  expect(b.flip('backward', 0)).toBe(false); // nothing before the first page
+  expect(b.flip('forward', 0)).toBe(true);
+  for (let t = 0; t < 5000 && b.turning; t += 16) b.advance(t);
+  expect(b.page).toBe(1);
+  expect(b.flip('backward', 6000)).toBe(true);
+  for (let t = 6000; t < 11000 && b.turning; t += 16) b.advance(t);
+  expect(b.page).toBe(0);
+});
+
+test('single display: flip and a tap on the back strip turn back', () => {
+  const b = createBook({ papers: Array(6).fill(undefined), display: 'single', page: 2, tapToTurn: true }); b.setPageSize(PAGE);
+  expect(b.flip('backward', 0)).toBe(true);
+  for (let t = 0; t < 5000 && b.turning; t += 16) b.advance(t);
+  expect(b.page).toBe(1);
+  tap(b, 20);
+  expect(b.page).toBe(0);
+  tap(b, 200);
+  expect(b.page).toBe(1);
 });

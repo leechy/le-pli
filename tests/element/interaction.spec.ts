@@ -227,3 +227,52 @@ test('a selection elsewhere in the page costs the book nothing', async ({ page }
   });
   expect(calls).toBe(0);
 });
+
+for (const mode of ['turn', 'read', 'select']) {
+  test(`${mode}: with tap-to-turn, a click on blank space turns the page, a click on text does not`, async ({ page }) => {
+    await open(page, `?interaction=${mode}&tap`);
+    const { line, page: p } = await places(page, 0);
+    await page.mouse.click(line.inside, line.y); await turning(page);
+    expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
+    await page.mouse.click(p.left + p.width / 2, p.bottom - 60); await turning(page);
+    expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
+    // The left page now: a click on its blank space turns back.
+    const left = (await places(page, 1)).page;
+    await page.mouse.click(left.left + left.width / 2, left.bottom - 60); await turning(page);
+    expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
+  });
+}
+
+test('without tap-to-turn a click on blank space turns nothing', async ({ page }) => {
+  await open(page);
+  expect(await page.evaluate(() => window.elTest.el.tapToTurn)).toBe(false);
+  const { page: p } = await places(page, 0);
+  await page.mouse.click(p.left + p.width / 2, p.bottom - 60); await turning(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
+  // The attribute turns it on, and off again.
+  await page.evaluate(() => window.elTest.el.setAttribute('tap-to-turn', ''));
+  expect(await page.evaluate(() => window.elTest.el.tapToTurn)).toBe(true);
+  await page.evaluate(() => window.elTest.el.removeAttribute('tap-to-turn'));
+  expect(await page.evaluate(() => window.elTest.el.tapToTurn)).toBe(false);
+});
+
+test('select: a drag from blank space turns', async ({ page }) => {
+  await open(page, '?interaction=select');
+  const { page: p } = await places(page, 0);
+  await finger(page, [p.left + p.width / 2, p.bottom - 60], [p.left - 300, p.bottom - 60], 300, 'mouse');
+  await turning(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
+});
+
+test('next() and prev() turn as a hand would', async ({ page }) => {
+  await open(page);
+  expect(await page.evaluate(() => window.elTest.el.prev())).toBe(false);
+  expect(await page.evaluate(() => window.elTest.el.next())).toBe(true);
+  expect(await page.evaluate(() => window.elTest.el.turning)).toBe(true);
+  await turning(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
+  expect(await page.evaluate(() => window.elTest.el.prev())).toBe(true);
+  await turning(page);
+  expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
+});
