@@ -47,3 +47,24 @@ test('a broken image does not reject the capture', async ({ page }) => {
   const shot = fromDataUrl(await page.evaluate(() => window.harness.foImage({ warm: true, stage: true })));
   expect(diffRatio(shot, ref)).toBeLessThanOrEqual(0.03); // capture succeeds and lays out like the live page; WebKit differs ~1.4% around the empty figure
 });
+
+test('a box of a fractional width is captured at that width, not rounded', async ({ page }) => {
+  await open(page);
+  // Two floats that just fit a 100.4 px box: rounded down to 100 px, the second one would drop to a second line.
+  const px = await page.evaluate(async () => {
+    const path = '/packages/le-pli/src/capture/foreign-object.ts'; // served by the test's dev server
+    const { renderToImage } = await import(path) as typeof import('../packages/le-pli/src/capture/foreign-object');
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:0;top:0;width:100.4px;height:40px;background:#fff';
+    box.innerHTML = '<div style="float:left;width:50.2px;height:20px;background:#f00"></div><div style="float:left;width:50.2px;height:20px;background:#00f"></div>';
+    document.body.append(box);
+    const image = await renderToImage(box, { scale: 1, css: '' });
+    box.remove();
+    const c = document.createElement('canvas'); c.width = image.width; c.height = image.height;
+    const ctx = c.getContext('2d')!; ctx.drawImage(image, 0, 0);
+    const at = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)];
+    return { right: at(80, 10), below: at(20, 30) };
+  });
+  expect(px.right).toEqual([0, 0, 255]); // the blue one beside the red one
+  expect(px.below).toEqual([255, 255, 255]); // nothing dropped below
+});

@@ -113,13 +113,31 @@ const viewBoxScales = (): Promise<boolean> => (viewBoxProbe ??= (async () => {
   } catch { return false; }
 })());
 
+/**
+ * The element's border box in CSS pixels as laid out, ancestor transforms not counted, and not rounded:
+ * offsetWidth rounds a page 492.5 px wide to 493, and a clone laid out that much wider or narrower breaks its lines
+ * elsewhere. Falls back to offsetWidth where the computed size is no length (display: inline, contents, none).
+ */
+export function layoutSize(el: HTMLElement): { width: number; height: number } {
+  const cs = getComputedStyle(el), px = (v: string): number => parseFloat(v) || 0;
+  let width = parseFloat(cs.width), height = parseFloat(cs.height);
+  const offset = { width: el.offsetWidth, height: el.offsetHeight };
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return offset;
+  if (cs.boxSizing !== 'border-box') {
+    width += px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth);
+    height += px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth);
+  }
+  // The same box, rounded: a bigger difference means the computed size is not the box (a scrollbar, an odd display).
+  return Math.abs(width - offset.width) < 1 && Math.abs(height - offset.height) < 1 ? { width, height } : offset;
+}
+
 const links = (root: Element): HTMLElement[] => [...(root.matches('a[href]') ? [root] : []), ...root.querySelectorAll('a[href]')] as HTMLElement[];
 
 /** Renders `el` into an image of its border box × `scale`. Usable as a WebGL texture source. */
 export async function renderToImage(el: HTMLElement, opts: { scale: number; css: string }): Promise<HTMLImageElement> {
   const { scale, css } = opts;
   // Layout size, not getBoundingClientRect(): ancestor transforms must not change what is captured.
-  const width = el.offsetWidth, height = el.offsetHeight;
+  const { width, height } = layoutSize(el);
   const clone = el.cloneNode(true) as HTMLElement;
   const src = el.querySelectorAll('img'), dst = clone.querySelectorAll('img');
   await Promise.all([...src].map(async (im, i) => {
@@ -143,10 +161,11 @@ export async function renderToImage(el: HTMLElement, opts: { scale: number; css:
   const xhtml = new XMLSerializer().serializeToString(clone);
   // The stylesheet text is XML character data here: escape it, or one "&" (CSS nesting, a URL) makes the SVG undecodable.
   const style = `<style xmlns="${XHTML}">${css.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</style>`;
-  const w = width * scale, h = height * scale;
+  // Whole pixels for the image (a fractional box is not cut short: the image reaches past it by less than a pixel).
+  const w = Math.ceil(width * scale - 1e-6), h = Math.ceil(height * scale - 1e-6);
   // viewBox scaling is the most faithful, but WebKit ignores it for layered foreignObject content; CSS zoom is the closest substitute there.
   const svg = scale === 1 || await viewBoxScales()
-    ? `<svg xmlns="${SVG}" width="${w}" height="${h}" viewBox="0 0 ${width} ${height}"><foreignObject width="100%" height="100%">${style}${xhtml}</foreignObject></svg>`
+    ? `<svg xmlns="${SVG}" width="${w}" height="${h}" viewBox="0 0 ${w / scale} ${h / scale}"><foreignObject width="100%" height="100%">${style}${xhtml}</foreignObject></svg>`
     : `<svg xmlns="${SVG}" width="${w}" height="${h}"><foreignObject width="100%" height="100%">${style}<div xmlns="${XHTML}" style="width:${width}px;height:${height}px;zoom:${scale}">${xhtml}</div></foreignObject></svg>`;
   return decode(svg);
 }

@@ -1,4 +1,4 @@
-import { invalidateCss, prepareCss, renderToImage, warmUp } from './foreign-object';
+import { invalidateCss, layoutSize, prepareCss, renderToImage, warmUp } from './foreign-object';
 import { isCanvasDescendant, supportsHtmlInCanvas, uploadElement, type HicCanvas } from './html-in-canvas';
 import { computeRect } from './placement';
 import { watchElement, watchStyles } from './watch';
@@ -34,7 +34,7 @@ class Page implements PageCapture {
 
   /** Element layout size in CSS pixels (ancestor transforms do not count); also updates `rect`. */
   place(): Size {
-    const css = { width: this.el.offsetWidth, height: this.el.offsetHeight };
+    const css = layoutSize(this.el);
     this.rect = computeRect(css, this.sheet, css.width > 0 && css.height > 0 ? this.fit : 'none', this.align).rect;
     return css;
   }
