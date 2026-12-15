@@ -6,6 +6,8 @@ import { LOOK, PAPERS } from 'le-pli';
 import type { LePliElement } from 'le-pli-element';
 import { makeBook, scaleType } from './book-pages';
 import { assetsReady } from './fixture';
+import { drawSection } from './side-view';
+import type { Section } from 'le-pli';
 
 const TEXT_PAGES = 12;
 const params = new URLSearchParams(location.search);
@@ -47,6 +49,7 @@ bar.innerHTML = `
   <label>view <select data-ui=display><option value=spread>spread</option><option value=single${el.display === 'single' ? ' selected' : ''}>single page</option></select></label>
   <label>mode <select data-ui=interaction>${['turn', 'read', 'select'].map(m => `<option${m === el.interaction ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
   <label><input type=checkbox data-ui=tap${el.tapToTurn ? ' checked' : ''}> tap turns</label>
+  <label><input type=checkbox data-ui=side${params.has('side') ? ' checked' : ''}> side view</label>
   <label>perspective <input type=range data-ui=perspective min=0 max=1 step=0.05 value=${el.perspective}></label>
   <span data-ui=status></span>
   <span class=looks>${LOOKS.map(([key, label, min, max, step]) => `<label>${label} <output data-out=${key}>${look[key]}</output><input type=range data-look=${key} min=${min} max=${max} step=${step} value=${look[key]}></label>`).join('')}</span>`;
@@ -59,7 +62,51 @@ ui<HTMLSelectElement>('paper').onchange = e => { el.paper = (e.target as HTMLSel
 ui<HTMLSelectElement>('display').onchange = e => { el.display = (e.target as HTMLSelectElement).value as 'single' | 'spread'; status(); };
 ui<HTMLSelectElement>('interaction').onchange = e => { el.interaction = (e.target as HTMLSelectElement).value as 'turn' | 'read' | 'select'; };
 ui<HTMLInputElement>('tap').onchange = e => { el.tapToTurn = (e.target as HTMLInputElement).checked; };
+ui<HTMLInputElement>('side').onchange = e => { sideView((e.target as HTMLInputElement).checked); };
 ui<HTMLInputElement>('perspective').oninput = e => { el.perspective = Number((e.target as HTMLInputElement).value); };
+
+// ---- side view: the turning leaf from the page's bottom edge, the finger, and where the finger and the free edge
+// have been during the turn (?side opens it) ----
+const side = document.createElement('canvas');
+side.width = 720; side.height = 240;
+side.className = 'side'; side.hidden = true; bar.after(side);
+const fingerTrail: [number, number][] = [], edgeTrail: [number, number][] = [];
+let lastShot: { points: Float32Array; finger: Section['finger']; pageWidth: number } | null = null;
+let sideFrame = 0;
+el.addEventListener('turnstart', () => { fingerTrail.length = edgeTrail.length = 0; });
+function sideTick(): void {
+  sideFrame = requestAnimationFrame(sideTick);
+  const s = el.section;
+  if (s) {
+    const m = s.mirror ? -1 : 1, src = s.section.points, points = new Float32Array(src.length);
+    for (let i = 0; i < src.length; i += 2) { points[i] = src[i] * m; points[i + 1] = src[i + 1]; }
+    const f = s.section.finger, finger = f ? { ...f, x: f.x * m } : null;
+    if (finger) fingerTrail.push([finger.x, finger.z - finger.radius]);
+    edgeTrail.push([points[points.length - 2], points[points.length - 1]]);
+    lastShot = { points, finger, pageWidth: s.pageWidth };
+  }
+  const ctx = side.getContext('2d')!;
+  ctx.clearRect(0, 0, side.width, side.height);
+  if (!lastShot) { ctx.fillStyle = '#fbf6ea'; ctx.fillRect(0, 0, side.width, side.height); ctx.fillStyle = '#7a6a55'; ctx.fillText('turn a page', 12, 20); return; }
+  const box = { x: 0, y: 0, width: side.width, height: side.height }, w = lastShot.pageWidth;
+  drawSection(ctx, { points: lastShot.points, finger: lastShot.finger }, w, box, s ? '' : 'last turn');
+  // The same frame as drawSection: the spine in the middle, the page at 80% of the height.
+  const k = (box.width * 0.46) / w, X = (x: number) => box.width / 2 + x * k, Y = (z: number) => box.height * 0.8 - z * k;
+  const trail = (pts: [number, number][], colour: string, dash: number[]) => {
+    if (pts.length < 2) return;
+    ctx.save(); ctx.strokeStyle = colour; ctx.lineWidth = 1.2; ctx.setLineDash(dash); ctx.beginPath();
+    pts.forEach(([x, z], i) => (i ? ctx.lineTo(X(x), Y(z)) : ctx.moveTo(X(x), Y(z)))); ctx.stroke(); ctx.restore();
+  };
+  trail(edgeTrail, '#9a8a70', [4, 3]);
+  trail(fingerTrail, '#c0392b', []);
+  ctx.fillStyle = '#7a6a55'; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText('— finger (bottom of it)   - - free edge', box.width - 8, 14);
+}
+function sideView(on: boolean): void {
+  side.hidden = !on; document.body.classList.toggle('side', on);
+  if (on && !sideFrame) sideTick(); else if (!on) { cancelAnimationFrame(sideFrame); sideFrame = 0; }
+}
+sideView(params.has('side'));
 
 /** Text page numbers lying open, or the cover. */
 function status(): void {

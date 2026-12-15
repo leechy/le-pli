@@ -1,7 +1,7 @@
 // <le-pli>: a book of <le-pli-page> children that turn like paper. All the book's logic is in the core (`le-pli`):
 // this element only builds its shadow root, reads its attributes and properties, follows its size and children,
 // and turns the book's notifications into DOM events. It never writes to its children or to its own attributes.
-import { canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Interaction, type Look, type View } from 'le-pli';
+import { canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Interaction, type Look, type Section, type View } from 'le-pli';
 import { Base, upgradeProperties } from './base';
 import type { LePliPageElement } from './le-pli-page';
 
@@ -147,6 +147,11 @@ export class LePliElement extends Base {
   prev(): boolean { return this.#view?.flip('backward') ?? false; }
   get pageCount(): number { return this.#book.pageCount; }
   get turning(): boolean { return this.#book.turning; }
+  /** Unstable, for the stand: the turning leaf seen from the page's bottom edge (CSS px), or null. */
+  get section(): { section: Section; mirror: boolean; pageWidth: number } | null {
+    const section = this.#book.section, sheet = this.#book.frame().sheet;
+    return section && sheet ? { section, mirror: sheet.mirror, pageWidth: this.#book.pageSize.width } : null;
+  }
 
   attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
     if (value === null) {

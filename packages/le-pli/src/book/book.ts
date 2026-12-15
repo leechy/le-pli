@@ -1,7 +1,7 @@
 // The book as state: which pages lie open, which leaf a finger takes, the fixed-step simulation of that leaf, and
 // what the application is told. No DOM: touches come in with the caller's clock, `frame()` says what to draw.
 import type { Size } from '../capture/types';
-import { PAPERS, STEP, defaults, models, pointersAt, stepTime, type PaperModel, type TimedEvent } from '../paper';
+import { PAPERS, STEP, defaults, models, pointersAt, stepTime, type PaperModel, type Section, type TimedEvent } from '../paper';
 import { firstShown, leafPaper, leafSides, shown, spreadOf, type Display } from './leaves';
 
 /** What a touch is for, as the application wants it: turning pages, reading (a finger along the text), selecting. */
@@ -42,6 +42,8 @@ export interface Book extends BookEvents {
   readonly pageSize: Size;
   /** The turning leaf's mesh, in page units (CSS px), the spine at x = 0. */
   readonly mesh: PaperModel['mesh'];
+  /** For tools: the turning leaf's cross-section (models that have one), in the model's frame (`frame().sheet.mirror`). */
+  readonly section: Section | null;
   setPages(papers: readonly (string | undefined)[]): void;
   setPage(page: number): void;
   setDisplay(display: Display): void;
@@ -284,6 +286,7 @@ export function createBook(options: BookOptions): Book {
     get turning() { return gesture !== null; },
     get pageSize() { return { ...pageSize }; },
     get mesh() { return (gesture?.model ?? rod).mesh; },
+    get section() { return gesture?.model.section ?? null; },
     onpagechange: null, onturnstart: null, onturnend: null,
 
     setPages(next) {
