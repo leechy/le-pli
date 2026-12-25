@@ -12,10 +12,16 @@
 //              page. All the while the sheet slides out from under the finger, a little for every bit of travel.
 //   slipping — once the arch has come far enough over the finger, or its edge has slid out, the sheet comes off the finger: it springs free, and the finger comes up under it.
 //   below    — from here on the finger is a support under the sheet, at its full height at once: moved on toward
-//              the spine it lifts the page ever steeper and tips it over; taken back, it lets the page down again.
+//              the spine it lifts the page ever steeper; taken back, it lets the page down again.
+//   carried — at the spine a support is no longer enough: the page would tip off it and fall over on its own. The hand
+//             has the page there, and keeps it until the finger is lifted: over the spine, down onto the other side,
+//             or back again. The sheet rolls over round the place where the hand has it.
 //   caught — a touch that comes down while the sheet is in the air catches it by its free edge, wherever on the page
-//            the finger is: the edge goes round the spine at its distance from it, moved along the page as far as
-//            the finger moves, as a hand holds a page halfway over. Nothing jumps when it is caught.
+//            the finger is. Nothing jumps when it is caught: the edge starts from where it is, and as the finger
+//            goes on comes to be under it, on a path that is highest over the spine.
+//
+// The finger's height is a function of where it is along the way, and the way is one: up on the page's own side, down
+// on the other. It does not depend on the time, so a hand that goes back goes back the same way.
 //   edge  — a touch that begins at the free edge takes hold of the edge itself. The edge goes wherever the finger goes,
 //           up the same path; the sheet between spine and finger hangs, sags and curls over as paper does.
 //
@@ -48,7 +54,11 @@ const MIN_RADIUS = 45;      // px at thickness 1, growing with its square root: 
 const MAX_SWEEP = 1.7;      // rad (about 100°): how far along its length a sheet can turn away from the way it leaves the spine
 const EDGE_PEAK = 0.3;       // of the page width: how far the finger has come when a held edge is at its highest
 const EDGE_TURN = 0.5;       // of the page width: how far the finger has come when a held edge has been turned right over
-const EDGE_DROP = 0.3;       // of that height: how much lower it is again by the time it reaches the spine
+const EDGE_FALL = 0.55;      // of the page width from the spine: from here on a held edge is let down, over the spine and on
+const RISE_BEND = 0.2;       // … a finger on the page rises freely up to here; from here on it levels off, to be
+const RISE_TOP = -0.3;       // … at its highest here, on the other side already
+const RISE_LEAST = 0.54;     // of the lift: how high that is at the least, wherever the page was taken
+const LAND = -0.85;          // of the page width: here the hand has laid the page on the other side
 const TIP = 4000;            // px/s² at the free edge of an upright page: the binding never lets a page balance on its spine
 const SWEEP_RATE = 5;        // rad/s: the fastest a page sent across the spine is swept round it
 const SWEEP_MIN = 1.5;       // rad/s: … and the slowest: a page let go at the spine always goes over
@@ -63,22 +73,28 @@ const FLAT = 1e-7;           // a cone flatter than this (its apex further than 
 const APEX_ROOM = 40;        // how far beyond the page's top or bottom edge the cone's apex stays, at the least
 const SPINE_ZONE = 90;      // px: near the spine the support leans in, so that a page pushed to the spine goes over
 
-type Contact = 'above' | 'slipping' | 'below' | 'edge' | 'caught';
-const CATCH_EASE = 0.12;    // s: a caught edge comes onto the finger's path over this long
+type Contact = 'above' | 'slipping' | 'below' | 'carried' | 'edge' | 'caught';
+const CARRY_EASE = 0.12;    // s: the sheet comes into the hand that starts to carry it over this long
+const CARRY_SPEED = 2400;   // px/s: the hand that carries the page follows a flicking finger no faster than this
+const CATCH_TOP = 0.75;     // of the page width: how high a caught edge goes over the spine …
+const CATCH_END = 0.2;      // … and how high it still is at either end of its way
+const CATCH_BLEND = 0.25;   // of the page width: over about this much travel a caught edge comes onto that path
 
 /** Parameter values for a few kinds of paper. */
 export const PAPERS: Record<'newspaper' | 'book' | 'magazine' | 'card', Record<string, number>> = {
   newspaper: { thickness: 0.22, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 3, edge: 48 },
-  book: { thickness: 0.3, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 3, edge: 48 },
+  // The default: a good firm page.
+  book: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 2, edge: 48 },
   magazine: { thickness: 0.26, weight: 0.4, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 3, edge: 48 },
-  card: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 2, edge: 48 },
+  // Too stiff to be bent far: it comes off the finger early, straightens and goes over the spine almost flat.
+  card: { thickness: 1, weight: 0.9, slip: 40, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 6, edge: 48 },
 };
 
 class RodModel implements PaperModel {
   readonly name = 'rod';
   readonly params: ParamSpec[] = [
-    { key: 'thickness', label: 'Thickness (stiffness)', min: 0.1, max: 0.7, step: 0.01, value: PAPERS.book.thickness },
-    { key: 'weight', label: 'Weight', min: 0.1, max: 0.7, step: 0.01, value: PAPERS.book.weight },
+    { key: 'thickness', label: 'Thickness (stiffness)', min: 0.1, max: 1.2, step: 0.01, value: PAPERS.book.thickness },
+    { key: 'weight', label: 'Weight', min: 0.1, max: 1.2, step: 0.01, value: PAPERS.book.weight },
     { key: 'slip', label: 'Slips off when the hump is over the finger by, °', min: 40, max: 150, step: 5, value: PAPERS.book.slip },
     { key: 'slide', label: 'Slides out from under the finger, % of its travel', min: 0, max: 60, step: 1, value: PAPERS.book.slide },
     { key: 'lift', label: 'Finger rises as it goes, % of page width over a full sweep', min: 0, max: 120, step: 5, value: PAPERS.book.lift },
@@ -137,8 +153,12 @@ class RodModel implements PaperModel {
   private waiting = -1;     // a pointer at the edge whose direction is not known yet: held or pulled?
   private ignored = -1;     // a pointer that has hold of nothing: the sheet stays at rest while it is down
   private side: 1 | -1 = 1; // which side of the spine the sheet lies on while at rest
-  // Caught in the air: the edge's distance from the spine, where it and the finger were when caught, how long ago (s).
-  private catchR = 0; private catchX = 0; private catchZ = 0; private catchF = 0; private catchT = 0;
+  // Caught in the air: where the edge and the finger were then.
+  private catchX = 0; private catchZ = 0; private catchF = 0;
+  private catchWay = 0;     // the farthest the finger has gone from there
+  // Carried: where the point the hand took was then, and how long ago (s).
+  private carryX = 0; private carryZ = 0; private carryT = 0;
+  private carryF = 0;       // where along the way that hand is: at the finger, unless the finger was too quick for it
 
   reset(sheet: Size, values: Record<string, number>): void {
     // Paper is paper at any size on screen: the model always works on a page WIDTH wide and scales what it shows.
@@ -220,7 +240,8 @@ class RodModel implements PaperModel {
       // sent it across.
       // So has a page that already leans over to the other side (its free edge past upright), however it got there.
       const tip = Math.atan2(this.z[N], this.x[N]);
-      this.over = ((this.contact === 'slipping' || this.contact === 'below') && this.fingerX <= SPINE_ZONE) || tip > Math.PI / 2;
+      const under = this.contact === 'slipping' || this.contact === 'below' || this.contact === 'carried';
+      this.over = (under && this.fingerX <= SPINE_ZONE) || tip > Math.PI / 2;
       // The follow-through goes on at the speed the hand had, not at a speed of its own: no jolt as the finger lifts.
       this.swept = Math.max(0, this.turn); this.sweepRate = Math.min(SWEEP_RATE, Math.max(SWEEP_MIN, Math.abs(this.turning)));
       this.holder = -1; this.contact = null;
@@ -267,8 +288,34 @@ class RodModel implements PaperModel {
   private catch(p: Pointer): void {
     const { x, z } = this;
     this.holder = p.id; this.contact = 'caught'; this.held = this.sheet.width; this.pulled = false; this.over = false;
-    this.catchR = Math.hypot(x[N], z[N]); this.catchX = x[N]; this.catchZ = z[N]; this.catchF = p.x; this.catchT = 0;
+    this.catchX = x[N]; this.catchZ = z[N]; this.catchF = p.x; this.catchWay = 0;
     this.fingerX = this.fingerWas = this.last = p.x; this.fingerYWas = p.y; this.drag = 0;
+  }
+
+  /** How high the finger is at `fx` when it has the page by its edge, or pressed it (then came under it) further in. */
+  private height(fx: number, edge: boolean): number {
+    const width = this.sheet.width, from = this.grab / width, at = fx / width, come = Math.max(0, this.grab - fx) / width, land = (top: number): number =>
+      Math.cos((Math.PI / 2) * Math.min(1, (top - at) / (top - LAND))); // level at the top, then ever steeper down
+    if (edge) {
+      const fall = Math.min(EDGE_FALL, from - EDGE_PEAK);
+      return (this.v.edgeLift / 100) * width * (come < EDGE_PEAK ? Math.sin((Math.PI / 2) * (come / EDGE_PEAK)) : at > fall ? 1 : land(fall));
+    }
+    // Pressing on the sheet, the finger rises with the square of the way it has come …
+    const lift = this.v.lift / 100, bend = Math.min(RISE_BEND, from), way = from - bend;
+    if (at >= bend) return lift * width * come * come;
+    // … then goes on as steeply as it came, ever less so, up to the highest point: over the other page already.
+    const z = lift * way * way, slope = 2 * lift * way * (bend - RISE_TOP), top = Math.max(lift * RISE_LEAST, z + slope / 3);
+    if (at <= RISE_TOP) return top * width * land(RISE_TOP);
+    const t = (bend - at) / (bend - RISE_TOP), u = 1 - t;
+    return width * (z * u * u * (1 + 2 * t) + slope * t * u * u + top * t * t * (3 - 2 * t));
+  }
+
+  /** The hand takes the page that lies on the finger, at the spine: from here it carries it (see `carried`). */
+  private carry(fx: number, z0: number): void {
+    const { x, z, seg } = this;
+    let i = 1, best = Infinity;
+    for (let j = 1; j <= N; j++) { const d = Math.hypot(x[j] - fx, z[j] - z0); if (d < best) { best = d; i = j; } }
+    this.contact = 'carried'; this.held = i * seg; this.carryX = x[i]; this.carryZ = z[i]; this.carryT = 0; this.carryF = fx;
   }
 
   private substep(h: number, fx: number): void {
@@ -282,19 +329,32 @@ class RodModel implements PaperModel {
 
     // Pressing on the sheet, the finger rises with the square of the way it has come toward the spine. Holding the
     // sheet by its edge it does what a hand does with a page's edge: steeply up at once, so that the sheet hangs
-    // under it and curls the other way, then down a little on the way across.
+    // under it and curls the other way. Then it goes over the spine and down on the other side (see `height`).
     if (fx > this.grab) this.grab = fx;
-    const come = Math.max(0, this.grab - Math.abs(fx)) / width;
-    const hump = come < EDGE_PEAK ? Math.sin((Math.PI / 2) * (come / EDGE_PEAK)) : 1 - EDGE_DROP * ((come - EDGE_PEAK) / (1 - EDGE_PEAK)) ** 2;
-    let fz = this.holder < 0 ? 0 : this.contact === 'edge' ? (v.edgeLift / 100) * width * hump : (v.lift / 100) * width * come * come;
-    // Caught: the edge goes round the spine at its distance, as far along the page as the finger has gone (eased
-    // onto that path: a sheet that was still bending in the air settles into the hold).
-    let cx = fx;
-    if (this.contact === 'caught') {
-      this.catchT += h;
-      const r = this.catchR, ax = Math.max(-r, Math.min(r, this.catchX + fx - this.catchF)), az = Math.sqrt(Math.max(0, r * r - ax * ax));
-      const b = Math.min(1, this.catchT / CATCH_EASE), e = b * b * (3 - 2 * b);
-      cx = this.catchX + (ax - this.catchX) * e; fz = this.catchZ + (az - this.catchZ) * e;
+    const come = Math.max(0, this.grab - fx) / width;
+    let fz = this.holder < 0 ? 0 : this.height(fx, this.contact === 'edge');
+    if ((this.contact === 'slipping' || this.contact === 'below') && fx <= SPINE_ZONE) this.carry(fx, fz + v.finger * Math.min(1, this.rise / (v.rise / 1000)));
+    // Where the held point of the sheet goes.
+    let cx = fx, cz = fz;
+    if (this.contact === 'carried') {
+      this.carryT += h;
+      const hand = this.carryF += Math.max(-CARRY_SPEED * h, Math.min(CARRY_SPEED * h, fx - this.carryF));
+      cx = hand; cz = fz = this.height(hand, false);
+      // Under the sheet on its own side, on top of it on the other: the finger's height goes out of it on the way.
+      cz += v.finger * Math.min(1, Math.max(0, (hand + SPINE_ZONE) / (2 * SPINE_ZONE)));
+      const b = Math.min(1, this.carryT / CARRY_EASE), e = b * b * (3 - 2 * b);
+      cx = this.carryX + (cx - this.carryX) * e; cz = this.carryZ + (cz - this.carryZ) * e;
+      // The hand keeps the paper where it took it, and the sheet rolls over round it. Only when the way from the spine
+      // gets longer than the paper there is does more of it come through the hand.
+      this.held = Math.min(width, Math.max(this.held, 1.02 * Math.hypot(cx, cz)));
+    } else if (this.contact === 'caught') {
+      // Highest over the spine, flattening out toward both ends. What the edge was off this path when it was caught
+      // goes away with the finger's travel, for good: a finger that keeps still keeps the page still.
+      const bell = (at: number): number => width * (CATCH_END + (CATCH_TOP - CATCH_END) * Math.cos((Math.PI / 2) * Math.min(1, Math.abs(at) / width)) ** 2);
+      const travel = this.catchWay = Math.max(this.catchWay, Math.abs(fx - this.catchF)), off = this.catchX - this.catchF;
+      // (Sideways never faster than the finger goes, or the edge would run against it.)
+      cx = fx + off * Math.exp(-travel / Math.max(CATCH_BLEND * width, 1.2 * Math.abs(off)));
+      fz = cz = Math.max(0, bell(fx) + (this.catchZ - bell(this.catchF)) * Math.exp(-travel / (CATCH_BLEND * width)));
     }
     this.fingerZ = fz;
 
@@ -309,10 +369,10 @@ class RodModel implements PaperModel {
     }
     this.last = fx;
     // The finger has the sheet by one point: pressed from above, or gripped at the edge.
-    const onTop = this.contact === 'above' || this.contact === 'edge' || this.contact === 'caught';
+    const onTop = this.contact === 'above' || this.contact === 'edge' || this.contact === 'caught' || this.contact === 'carried';
     // A gripped edge that is brought to the spine is carried on over it, as the hand would.
     const reach = Math.min(1, Math.max(0, fx / width));
-    let tx = this.contact === 'edge' ? fx - 2 * SPINE_ZONE * (1 - reach) * (1 - reach) * (1 - reach) : cx, tz = fz;
+    let tx = this.contact === 'edge' ? fx - 2 * SPINE_ZONE * (1 - reach) * (1 - reach) * (1 - reach) : cx, tz = cz;
     // The sheet reaches only so far from its spine: a finger that goes further takes the held point to the end of
     // that reach and no further, or the paper would have to stretch.
     // (Only then: a sheet lying flat is exactly at its reach, and must not be squeezed for it — it would arch.)

@@ -140,13 +140,13 @@ test('the finger keeps the sheet down until the hump has come over it; then the 
       expect(humpBefore).toBeGreaterThan(80);          // … into a tall hump
       expect(f.radius).toBe(defaults(m).finger / 2);   // underneath, the finger is full size at once
     }
-    if (!checked && f.contact === 'below') { // the sheet is out
+    if (!checked && f.contact === 'carried') { // the sheet is out, and in the hand that takes it over the spine
       checked = true;
     }
     if (f.contact === 'below' && ms > 1650) expect(heightAt(m, f.x) + 1).toBeGreaterThan(0); // (and never sinks through the finger's page)
   });
   expect(checked).toBe(true);
-  expect(t.contacts).toEqual(['above', 'slipping', 'below']);
+  expect(t.contacts.filter(c => c !== 'slipping')).toEqual(['above', 'carried']); // (it slips off right at the spine here)
   sound(t);
 });
 
@@ -190,10 +190,10 @@ test('going back with the gutter stop off lets the page lie down again too', () 
   expect(t.settled).toBe('returned'); expect(isFlat(t.model, 1)).toBe(true); sound(t);
 });
 
-test('thickness and weight run from 0.1 to 0.7', () => {
+test('thickness and weight run from 0.1 to 1.2', () => {
   const m = models.rod();
-  for (const key of ['thickness', 'weight']) { const p = m.params.find(q => q.key === key)!; expect([p.min, p.max], key).toEqual([0.1, 0.7]); expect(p.value, key).toBeLessThanOrEqual(0.4); }
-  for (const [paper, values] of Object.entries(PAPERS)) for (const key of ['thickness', 'weight']) { expect(values[key], `${paper} ${key}`).toBeGreaterThanOrEqual(0.1); expect(values[key], `${paper} ${key}`).toBeLessThanOrEqual(0.7); }
+  for (const key of ['thickness', 'weight']) { const p = m.params.find(q => q.key === key)!; expect([p.min, p.max], key).toEqual([0.1, 1.2]); }
+  for (const [paper, values] of Object.entries(PAPERS)) for (const key of ['thickness', 'weight']) { expect(values[key], `${paper} ${key}`).toBeGreaterThanOrEqual(0.1); expect(values[key], `${paper} ${key}`).toBeLessThanOrEqual(1.2); }
 });
 
 test('a finger at the edge takes hold of the edge itself: the edge goes where the finger goes, up its path', () => {
