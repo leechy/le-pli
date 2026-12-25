@@ -80,19 +80,19 @@
   "trail": "7b513c09"
  },
  "push-slip-flip/newspaper": {
-  "steps": 272,
+  "steps": 277,
   "settled": "flipped",
-  "trail": "2aaca000"
+  "trail": "8c9440af"
  },
  "push-slip-flip/book": {
-  "steps": 267,
+  "steps": 275,
   "settled": "flipped",
-  "trail": "1896ac17"
+  "trail": "7c41213f"
  },
  "push-slip-flip/magazine": {
-  "steps": 270,
+  "steps": 277,
   "settled": "flipped",
-  "trail": "37cbb91b"
+  "trail": "8e5a328d"
  },
  "push-slip-flip/card": {
   "steps": 291,
@@ -140,19 +140,19 @@
   "trail": "d7e29f40"
  },
  "push-hold-spine/newspaper": {
-  "steps": 502,
+  "steps": 528,
   "settled": "flipped",
-  "trail": "e252de12"
+  "trail": "9088894d"
  },
  "push-hold-spine/book": {
-  "steps": 498,
+  "steps": 523,
   "settled": "flipped",
-  "trail": "4d5f641f"
+  "trail": "8330207d"
  },
  "push-hold-spine/magazine": {
-  "steps": 502,
+  "steps": 527,
   "settled": "flipped",
-  "trail": "5e345d5a"
+  "trail": "c2040243"
  },
  "push-hold-spine/card": {
   "steps": 513,

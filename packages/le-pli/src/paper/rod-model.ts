@@ -15,7 +15,7 @@
 //              the spine it lifts the page ever steeper; taken back, it lets the page down again.
 //   carried — at the spine a support is no longer enough: the page would tip off it and fall over on its own. The hand
 //             has the page there, and keeps it until the finger is lifted: over the spine, down onto the other side,
-//             or back again. The sheet rolls over round the place where the hand has it.
+//             or back again. Paper that is bent up behind it slides out through the hand.
 //   caught — a touch that comes down while the sheet is in the air catches it by its free edge, wherever on the page
 //            the finger is. Nothing jumps when it is caught: the edge starts from where it is, and as the finger
 //            goes on comes to be under it, on a path that is highest over the spine.
@@ -76,18 +76,19 @@ const SPINE_ZONE = 90;      // px: near the spine the support leans in, so that 
 type Contact = 'above' | 'slipping' | 'below' | 'carried' | 'edge' | 'caught';
 const CARRY_EASE = 0.12;    // s: the sheet comes into the hand that starts to carry it over this long
 const CARRY_SPEED = 2400;   // px/s: the hand that carries the page follows a flicking finger no faster than this
+const CARRY_SLACK = 1.6;    // the paper between spine and hand slides out until there is no more than this many times the way there
 const CATCH_TOP = 0.75;     // of the page width: how high a caught edge goes over the spine …
 const CATCH_END = 0.2;      // … and how high it still is at either end of its way
 const CATCH_BLEND = 0.25;   // of the page width: over about this much travel a caught edge comes onto that path
 
 /** Parameter values for a few kinds of paper. */
 export const PAPERS: Record<'newspaper' | 'book' | 'magazine' | 'card', Record<string, number>> = {
-  newspaper: { thickness: 0.22, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 3, edge: 48 },
+  newspaper: { thickness: 0.22, weight: 0.3, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, glide: 180, air: 3, edge: 48 },
   // The default: a good firm page.
-  book: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 2, edge: 48 },
-  magazine: { thickness: 0.26, weight: 0.4, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 3, edge: 48 },
+  book: { thickness: 0.6, weight: 0.6, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, glide: 180, air: 2, edge: 48 },
+  magazine: { thickness: 0.26, weight: 0.4, slip: 80, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, glide: 180, air: 3, edge: 48 },
   // Too stiff to be bent far: it comes off the finger early, straightens and goes over the spine almost flat.
-  card: { thickness: 1, weight: 0.9, slip: 40, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, air: 6, edge: 48 },
+  card: { thickness: 1, weight: 0.9, slip: 40, slide: 25, lift: 65, gutter: 0, edgeLift: 45, binding: 1, grip: 1, cone: 0, follow: 1, peel: 90, drag: 30, rise: 160, finger: 56, glide: 180, air: 6, edge: 48 },
 };
 
 class RodModel implements PaperModel {
@@ -108,6 +109,7 @@ class RodModel implements PaperModel {
     { key: 'gutter', label: 'Gutter stop: under a finger the page cannot lean past upright (1 on, 0 off)', min: 0, max: 1, step: 1, value: PAPERS.book.gutter },
     { key: 'rise', label: 'Finger comes up under the sheet in, ms', min: 40, max: 800, step: 10, value: PAPERS.book.rise },
     { key: 'finger', label: 'Finger height (in page units: the page is 600 wide)', min: 20, max: 120, step: 2, value: PAPERS.book.finger },
+    { key: 'glide', label: 'Bent up between spine and hand, the paper slides out through the hand in about, ms (less friction: faster)', min: 40, max: 1000, step: 20, value: PAPERS.book.glide },
     { key: 'air', label: 'Air drag', min: 0.5, max: 10, step: 0.5, value: PAPERS.book.air },
     { key: 'edge', label: 'Edge zone: a touch this near the edge takes hold of it, px', min: 0, max: 160, step: 4, value: PAPERS.book.edge },
   ];
@@ -344,9 +346,11 @@ class RodModel implements PaperModel {
       cz += v.finger * Math.min(1, Math.max(0, (hand + SPINE_ZONE) / (2 * SPINE_ZONE)));
       const b = Math.min(1, this.carryT / CARRY_EASE), e = b * b * (3 - 2 * b);
       cx = this.carryX + (cx - this.carryX) * e; cz = this.carryZ + (cz - this.carryZ) * e;
-      // The hand keeps the paper where it took it, and the sheet rolls over round it. Only when the way from the spine
-      // gets longer than the paper there is does more of it come through the hand.
-      this.held = Math.min(width, Math.max(this.held, 1.02 * Math.hypot(cx, cz)));
+      // What is bent up between spine and hand pushes out through the hand toward the free edge, the more of it the
+      // faster, until it stands as a loose bow; and the sheet never has less than the way there is long.
+      const way = Math.hypot(cx, cz), loose = way * CARRY_SLACK;
+      if (this.held > loose) this.held -= (this.held - loose) * Math.min(1, (h * 1000) / v.glide);
+      this.held = Math.min(width, Math.max(this.held, 1.02 * way));
     } else if (this.contact === 'caught') {
       // Highest over the spine, flattening out toward both ends. What the edge was off this path when it was caught
       // goes away with the finger's travel, for good: a finger that keeps still keeps the page still.

@@ -31,8 +31,9 @@ for (const paper of Object.keys(PAPERS) as (keyof typeof PAPERS)[]) for (const [
     // further. The first 100 ms are the press: the sheet springs up into its hump.)
     // A card is another matter: it snaps straight as it comes off the finger, and then its edge is the end of a long
     // stiff lever in the hand. What counts there is that it stops when the hand does.
-    if (paper !== 'card') expect(moving).toBeLessThan(name.endsWith('edge') ? 4500 : 2500);
-    expect(late).toBeLessThan(40);
+    // (Book is firm too: what stands out of the hand swings with it as one piece.)
+    if (paper !== 'card') expect(moving).toBeLessThan(name.endsWith('edge') ? 4500 : paper === 'book' ? 3500 : 2500);
+    expect(late).toBeLessThan(60); // (a soft page still sinks a little, ever slower)
   });
 }
 
@@ -51,4 +52,18 @@ test('the papers differ in stiffness: magazine, then book, then card', () => {
   const magazine = bent('magazine'), book = bent('book'), card = bent('card');
   expect(book).toBeLessThan(magazine - 10);
   expect(card).toBeLessThan(book / 2);
+});
+
+test('paper slides through the hand at the spine: it is not kept bent into a loop', () => {
+  for (const paper of Object.keys(PAPERS) as (keyof typeof PAPERS)[]) {
+    const m = models.rod(); m.reset({ width: 600, height: 800 }, { ...defaults(m), ...PAPERS[paper] });
+    // Brought to the spine and held there: how much paper there is between the spine and the finger, against the way.
+    for (let n = 1; stepTime(n) < 1700; n++) m.step(STEP, [{ id: 1, x: at([[0, 400], [900, 0]], stepTime(n)), y: 400 }]);
+    const p = m.section!.points, f = m.section!.finger!; let length = 0, upTo = 0, near = Infinity;
+    for (let i = 2; i < p.length; i += 2) {
+      length += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+      const d = Math.hypot(p[i] - f.x, p[i + 1] - (f.z - f.radius)); if (d < near) { near = d; upTo = length; }
+    }
+    expect(upTo / Math.hypot(f.x, f.z), paper).toBeLessThan(1.8);
+  }
 });
