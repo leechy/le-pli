@@ -86,6 +86,31 @@ test('pressing a page casts no shadow across the spine', async ({ page }) => {
   expect(Math.max(...darker)).toBeLessThan(4);
 });
 
+for (const [way, from, side] of [['forward', 0.96, 1], ['back', -0.96, -1]] as const) {
+  test(`a page brought over the spine casts no shadow back across it (${way})`, async ({ page }) => {
+    await open(page);
+    const darker = await page.evaluate(async ([from, side]) => {
+      const el = document.querySelector('le-pli') as HTMLElement & { page: number; perspective: number };
+      const wait = (ms: number) => new Promise(r => setTimeout(r, ms)), r = el.getBoundingClientRect(), pg = el.querySelector('le-pli-page') as HTMLElement;
+      const mid = r.left + r.width / 2, y = r.top + (r.height - pg.offsetHeight) / 2 + pg.offsetHeight * 0.5;
+      const c = el.shadowRoot!.querySelector('canvas')!, gl = c.getContext('webgl2')!, spine = Math.round(c.width / 2);
+      /** 40 device px of a canvas row next to the spine, on the side the page has left. Read in the task that drew it. */
+      const read = () => { const px = new Uint8Array(c.width * 4); gl.readPixels(0, Math.round(c.height / 2) + 40, c.width, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return Array.from({ length: 40 }, (_, k) => px[(side > 0 ? spine + 2 + k : spine - 3 - k) * 4]); };
+      // The page that comes to light on that side, as it lies there at rest.
+      el.page = side > 0 ? 7 : 3; await wait(800); el.perspective = el.perspective; const rest = read();
+      el.page = 5; await wait(800);
+      const ev = (type: string, u: number) => el.dispatchEvent(new PointerEvent(type, { clientX: mid + u * pg.offsetWidth, clientY: y, pointerId: 7, bubbles: true, pointerType: 'touch', isPrimary: true }));
+      ev('pointerdown', from); const out: number[] = [];
+      for (let i = 1; i <= 30; i++) { await wait(16); ev('pointermove', from + ((-0.7 * side - from) * i) / 30); }
+      await wait(500);
+      out.push(...await new Promise<number[]>(done => requestAnimationFrame(() => requestAnimationFrame(() => done(read())))));
+      ev('pointerup', -0.7 * side);
+      return rest.map((v, i) => v - out[i]);
+    }, [from, side] as const);
+    expect(Math.max(...darker), darker.join(' ')).toBeLessThan(4);
+  });
+}
+
 test('the mode switch sets interaction', async ({ page }) => {
   await open(page);
   await page.locator('[data-ui=interaction]').selectOption('select');

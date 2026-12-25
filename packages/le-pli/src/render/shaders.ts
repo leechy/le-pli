@@ -18,14 +18,16 @@ uniform vec2 uSize;          // the sheet's size in its own units: where each po
 out vec2 vUv;
 out float vLight;
 out float vHeight;
-out float vMoved;            // how far this point is from its place on the sheet at rest (sheet units)
+out float vMoved;            // how far this point is from where it lies at rest, on either side of the spine (sheet units)
 
 void main() {
   float w = 1.0;
   vec3 p = aPosition * uScale;                       // device px, relative to the sheet's corner
   if (uMirror == 1) p.x = -p.x;
   vHeight = aPosition.z;
-  vMoved = length(aPosition.xy - aUv * uSize) + abs(aPosition.z);
+  // Turned over, the sheet lies as quietly on the other page as it did on its own.
+  vec2 rest = aUv * uSize;
+  vMoved = min(length(aPosition.xy - rest), length(aPosition.xy - vec2(-rest.x, rest.y))) + abs(aPosition.z);
   if (uShadow == 1) {
     // From the lamp through the point onto the page: the higher the point, the farther (and larger) its shadow.
     float h = p.z + uLift * uScale, k = uLamp.z / max(uLamp.z - h, uLamp.z * 0.1);
@@ -157,18 +159,18 @@ void main() {
 }`;
 
 /**
- * The blurred shadow mask laid over the page as black of that opacity. uClip: while the whole sheet lies on its own
- * side of the spine, its shadow stops at the spine (the blur would carry it across): x of the spine in target
- * fractions, and the side kept (1 right, -1 left, 0 both).
+ * The blurred shadow mask laid over the page as black of that opacity. uClip: while the whole sheet is on one side of
+ * the spine, its shadow stops at the spine (the blur would carry it across): x of the spine in target fractions, and
+ * how much of the shadow is kept left and right of it.
  */
 export const SHADE_FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D uSource;
-uniform vec2 uClip;
+uniform vec3 uClip;
 in vec2 vUv;
 out vec4 color;
 void main() {
-  float keep = uClip.y == 0.0 ? 1.0 : step(0.0, (vUv.x - uClip.x) * uClip.y);
+  float keep = vUv.x < uClip.x ? uClip.y : uClip.z;
   color = vec4(0.0, 0.0, 0.0, texture(uSource, vUv).r * keep);
 }`;
 

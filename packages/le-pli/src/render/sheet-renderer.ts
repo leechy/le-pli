@@ -58,6 +58,8 @@ export interface SheetRenderer { draw(scene: Scene): void; dispose(): void }
 const FLOATS = 8; // position 3, uv 2, normal 3
 /** The shadow mask is this many times smaller than the canvas each way: a blurred shadow needs no fine detail. */
 const MASK = 4;
+/** Sheet units: the shadow on a side of the spine is there in full once the sheet reaches this far onto that side. */
+const CROSS = 40;
 
 function compile(gl: WebGL2RenderingContext, type: GLenum, source: string): WebGLShader {
   const shader = gl.createShader(type)!;
@@ -284,10 +286,12 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         gl.bindFramebuffer(gl.FRAMEBUFFER, saved.framebuffer); gl.viewport(0, 0, canvas.width, canvas.height);
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.useProgram(shadeProgram); gl.uniform1i(shadeSource, 0); gl.bindTexture(gl.TEXTURE_2D, a.texture);
-        // Has any of the sheet crossed the spine? (Model x is away from the spine on the sheet's own side.)
-        let crossed = false;
-        for (let i = 0; i < mesh.positions.length; i += 3) if (mesh.positions[i] < -0.5) { crossed = true; break; }
-        gl.uniform2f(shadeClip, s.x / canvas.width, crossed ? 0 : mirror ? -1 : 1);
+        // How far does the sheet reach on either side of the spine? (Model x is away from it on the sheet's own side.)
+        // A side it has nothing on gets no shadow; the shadow comes and goes there over the first CROSS units.
+        let own = 0, other = 0;
+        for (let i = 0; i < mesh.positions.length; i += 3) { own = Math.max(own, mesh.positions[i]); other = Math.max(other, -mesh.positions[i]); }
+        const near = unit(own / CROSS), far = unit(other / CROSS);
+        gl.uniform3f(shadeClip, s.x / canvas.width, mirror ? near : far, mirror ? far : near);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         // Back to the sheet's program, grid and page.
         gl.useProgram(program); gl.bindVertexArray(sheet.vao); useLayer(layer);
