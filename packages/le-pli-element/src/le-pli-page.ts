@@ -18,8 +18,19 @@ export class LePliPageElement extends Base {
   get paper(): string | null { return this.getAttribute('paper'); }
   set paper(value: string | null) { if (value === null || value === undefined) this.removeAttribute('paper'); else this.setAttribute('paper', String(value)); }
 
+  /**
+   * Set by the book. Not for applications. Whether the page's own styles make it a plain block (`:state(block)`): the
+   * book lays that one out as flow-root, which looks the same but keeps the first paragraph's margin on the page.
+   */
+  _fit(): void {
+    const states = this.#internals?.states;
+    if (!states) return;
+    try { states.delete('block'); if (getComputedStyle(this).display === 'block') states.add('block'); } catch { /* an older syntax only: skip */ }
+  }
+
   /** Set by the book. Not for applications. */
   _place(place: PagePlace): void {
+    if (place) this._fit();
     const states = this.#internals?.states;
     if (!states) return;
     for (const s of ['left', 'right', 'current'] as const) {

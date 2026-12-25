@@ -155,3 +155,21 @@ test('a page is drawn whole: its first margin and a rounded picture leave no gap
   expect(await pixel(page, SPINE.x + 8, 8)).toBe('#ff00ff');
   expect(await pixel(page, SPINE.x + 70, 200)).toBe('#888888'); // the picture itself, 20 px from the page's edge
 });
+
+for (const capture of ['', '&capture=fo']) {
+  test(`a page keeps its own layout${capture ? ' (fallback)' : ''}`, async ({ page }) => {
+    await page.goto(`${STAND}/element-test.html?layout=flex${capture}`);
+    await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
+    // Centred by the page's own flex layout: as much room above the text as below it.
+    const room = await page.evaluate(() => { const p = window.elTest.el.querySelector('le-pli-page')!, r = p.getBoundingClientRect(), a = p.firstElementChild!.getBoundingClientRect(), b = p.lastElementChild!.getBoundingClientRect(); return [a.top - 40 - r.top, r.bottom - b.bottom - 20]; });
+    expect(room[0]).toBeGreaterThan(100);
+    expect(Math.abs(room[0] - room[1])).toBeLessThan(2);
+  });
+}
+
+test('a page styled display: block leaves no gap above its first margin', async ({ page }) => {
+  await page.goto(`${STAND}/element-test.html?layout=block`);
+  await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
+  await expect.poll(() => pixel(page, SPINE.x + 200, 260)).toBe('#ff0000');
+  expect(await pixel(page, SPINE.x + 8, 8)).toBe('#ff0000');
+});

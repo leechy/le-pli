@@ -16,12 +16,14 @@ canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display
 .pages ::slotted(le-pli-page:not(:state(current))) { opacity: 0 }
 /* Where a page lies is the book's: !important, which in a shadow root wins over the page's own styles (a page
    styled position: relative would otherwise stack in flow, and its text would not be where it is drawn).
-   flow-root: inside a canvas the page is not positioned, and the first paragraph's margin would push its paper down. */
-::slotted(le-pli-page) { display: flow-root !important; position: absolute !important; left: 0 !important; top: 0 !important;
+   How the page lays out its content (display) is its own. Only a plain block becomes flow-root: inside a canvas the
+   page is not positioned, and the first paragraph's margin would push its paper down. */
+::slotted(le-pli-page) { display: flow-root; position: absolute !important; left: 0 !important; top: 0 !important;
   box-sizing: border-box; overflow: hidden; width: var(--le-pli-page-width, 0px); height: var(--le-pli-page-height, 0px) }
 /* Changes nothing to see, but Chrome (159) needs it: with a rounded picture on the page it otherwise captures the page
    shifted by the transforms below. */
 ::slotted(le-pli-page) { backface-visibility: hidden !important }
+::slotted(le-pli-page:state(block)) { display: flow-root !important }
 /* The open pages lie where they are drawn: the text under a finger is the text drawn there. */
 /* (A transform, not left/top: children of a canvas keep their box where it is, and a transform moves it.) */
 ::slotted(le-pli-page:state(left)) { transform: translate(var(--le-pli-left-x, 0px), var(--le-pli-top, 0px)) !important }
@@ -227,6 +229,7 @@ export class LePliElement extends Base {
     if (same) return; // a turn in progress is cancelled only by a real change
     for (const p of this.#pages) if (!pages.includes(p)) p._place?.(null);
     this.#pages = pages; this.#papersSeen = papers;
+    for (const p of pages) p._fit?.();
     this.#book.setPages(papers);
     this.#collected = pages.length > 0; // until there are pages, a page asked for is kept
     if (this.#collected && this.#wantPage !== null) { const want = this.#wantPage; this.#wantPage = null; this.#book.setPage(want); }

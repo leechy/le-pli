@@ -8,6 +8,9 @@ const addPages = () => { for (const c of COLORS) { const p = document.createElem
 if (!params.has('late')) addPages();
 // ?var: the first page takes its colour from a custom property set on <le-pli>, not on the page.
 if (params.has('var')) { const first = el.firstElementChild as HTMLElement; first.style.removeProperty('--c'); first.className = 'var'; }
+// ?layout=flex: the pages' own layout, their content centred; ?layout=block: a plain block, as many style sheets set.
+const layout = params.get('layout');
+if (layout) { const s = document.createElement('style'); s.textContent = `le-pli-page{display:${layout};flex-direction:column;justify-content:center}`; document.head.append(s); }
 // ?rounded: each page has a picture with rounded corners.
 if (params.has('rounded')) for (const p of el.children) p.insertAdjacentHTML('beforeend', `<img alt="" style="display:block;margin:20px;width:100px;height:60px;border-radius:12px" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='60'%3E%3Crect width='100' height='60' fill='%23888'/%3E%3C/svg%3E">`);
 if (params.has('page')) el.page = Number(params.get('page'));
