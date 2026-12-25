@@ -15,9 +15,13 @@ canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display
 .pages.rest { opacity: 1; pointer-events: auto; z-index: 1 }
 .pages ::slotted(le-pli-page:not(:state(current))) { opacity: 0 }
 /* Where a page lies is the book's: !important, which in a shadow root wins over the page's own styles (a page
-   styled position: relative would otherwise stack in flow, and its text would not be where it is drawn). */
-::slotted(le-pli-page) { display: block !important; position: absolute !important; left: 0 !important; top: 0 !important;
+   styled position: relative would otherwise stack in flow, and its text would not be where it is drawn).
+   flow-root: inside a canvas the page is not positioned, and the first paragraph's margin would push its paper down. */
+::slotted(le-pli-page) { display: flow-root !important; position: absolute !important; left: 0 !important; top: 0 !important;
   box-sizing: border-box; overflow: hidden; width: var(--le-pli-page-width, 0px); height: var(--le-pli-page-height, 0px) }
+/* Changes nothing to see, but Chrome (159) needs it: with a rounded picture on the page it otherwise captures the page
+   shifted by the transforms below. */
+::slotted(le-pli-page) { backface-visibility: hidden !important }
 /* The open pages lie where they are drawn: the text under a finger is the text drawn there. */
 /* (A transform, not left/top: children of a canvas keep their box where it is, and a transform moves it.) */
 ::slotted(le-pli-page:state(left)) { transform: translate(var(--le-pli-left-x, 0px), var(--le-pli-top, 0px)) !important }

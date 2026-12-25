@@ -146,3 +146,12 @@ test('a page sees custom properties it inherits from the book', async ({ page })
   await open(page, '?var');
   await expect.poll(() => pixel(page, SPINE.x + 200, 260), { timeout: 5000 }).toBe('#ff8000');
 });
+
+test('a page is drawn whole: its first margin and a rounded picture leave no gap', async ({ page }) => {
+  // The first paragraph has a 40 px margin; for the picture see backface-visibility in the element's CSS.
+  await page.goto(`${STAND}/element-test.html?rounded&page=3`);
+  await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
+  await expect.poll(() => pixel(page, SPINE.x + PAGE.width - 8, 500)).toBe('#ff00ff');
+  expect(await pixel(page, SPINE.x + 8, 8)).toBe('#ff00ff');
+  expect(await pixel(page, SPINE.x + 70, 200)).toBe('#888888'); // the picture itself, 20 px from the page's edge
+});
