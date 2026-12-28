@@ -171,7 +171,7 @@ test('the highlight hides during a turn and returns', async ({ page }) => {
   const line = await selectLine(page);
   const area = { x: line.x + 10, y: line.y - 10, width: 100, height: 20 };
   await expect.poll(() => blue(page, area)).toBeGreaterThan(200);
-  // From the grab zone, a little way and back: the leaf returns.
+  // From the blank margin, a little way and back: the leaf returns.
   await page.mouse.move(795, 300); await page.mouse.down();
   for (let i = 1; i <= 5; i++) { await page.waitForTimeout(16); await page.mouse.move(795 - i * 10, 300); }
   expect(await page.evaluate(() => window.elTest.el.turning)).toBe(true);
@@ -301,7 +301,7 @@ test('select: a drag from text at the very edge of the page selects', async ({ p
   await page.waitForTimeout(200);
   const { line } = await places(page, 0);
   const pg = (await places(page, 0)).page;
-  // The line now ends at the page's right edge, inside the grab zone.
+  // The line now ends at the page's right edge.
   await page.mouse.move(pg.right - 8, line.y); await page.mouse.down(); await page.mouse.move(pg.right - 200, line.y, { steps: 10 }); await page.mouse.up();
   expect(await page.evaluate(() => getSelection()!.toString().length)).toBeGreaterThan(3);
   expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);

@@ -127,7 +127,7 @@ export async function createScene(options: SceneOptions): Promise<StandScene> {
     renderer.draw({
       sheet: device, perspective, paper: PAPER,
       under: under.texture ? { texture: under.texture, rect: under.rect } : null,
-      top: { layer: { texture: top.texture, rect: top.rect }, mesh: model.mesh, sheetSize: sheet },
+      sheets: [{ layer: { texture: top.texture, rect: top.rect }, mesh: model.mesh, sheetSize: sheet }],
     });
   }
   /** Who shows the page: the canvas (during a gesture; always with HTML-in-Canvas) or the plain HTML underneath. */

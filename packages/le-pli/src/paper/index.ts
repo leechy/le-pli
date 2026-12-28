@@ -7,7 +7,7 @@ import { createRodModel } from './rod-model';
 export const models: Record<string, () => PaperModel> = { curl: createCurlModel, rod: createRodModel, board: createBoardModel };
 
 export { STEP, defaults, flatGrid } from './model';
-export type { PaperModel, ParamSpec, Pointer, Section, Settled } from './model';
+export type { PaperModel, ParamSpec, Pointer, Pose, Section, Settled } from './model';
 export { checksum, pointersAt, run, stepTime } from './timeline';
 export type { TimedEvent } from './timeline';
 export { createCurlModel } from './curl-model';

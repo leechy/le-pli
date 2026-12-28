@@ -31,7 +31,7 @@ export interface PaperModel {
   readonly name: string;
   readonly params: ParamSpec[];
   /** Flat sheet of the given size, nothing held. */
-  reset(sheet: Size, values: Record<string, number>): void;
+  reset(sheet: Size, values: Record<string, number>, pose?: Pose): void;
   /** Advance by one fixed step. `pointers` are the touches currently on the sheet, in order of first contact. */
   step(dt: number, pointers: readonly Pointer[]): void;
   /** Vertex grid, row-major, xyz per vertex in sheet units; z points at the viewer, the flat sheet is z = 0. */
@@ -51,6 +51,9 @@ export function defaults(model: PaperModel): Record<string, number> {
 }
 
 /** Fills `positions` with the flat grid for a sheet. */
+/** How the book lies: the angle between the page and the other half, radians (default π: flat open), and which the sheet lies on. */
+export interface Pose { opening?: number; /** It starts turned: lying on the other half, in the hand of the finger that comes. */ turned?: boolean }
+
 export function flatGrid(positions: Float32Array, cols: number, rows: number, sheet: Size): void {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const i = (r * cols + c) * 3;

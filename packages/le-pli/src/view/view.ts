@@ -6,7 +6,7 @@ import { supportsHtmlInCanvas } from '../capture/html-in-canvas';
 import type { PageCapture, Size } from '../capture/types';
 import type { Answer, Book, Direction, PointerKind, Touch } from '../book';
 import { underPoint } from './under';
-import { createSheetRenderer, type Highlight, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
+import { SHOW_THROUGH, createSheetRenderer, type Highlight, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
 
 export interface ViewSize {
   /** The canvas's CSS size and the device pixel ratio. */
@@ -35,8 +35,23 @@ export interface View {
   perspective: number;
   /** Shown outside a page's content and mixed into a back that shows the front through. 0..1. */
   paperColor: [number, number, number];
+  /** How much of what is printed on a page shows through its blank back, 0..1. */
+  showThrough: number;
   /** Light and shadow over the defaults (LOOK). */
   look: Partial<Look>;
+}
+
+/** A flat page raised about the spine by `degrees`, in strips: perspective is worked out at the vertices. */
+const STRIPS = 33;
+let raisedMesh: { key: string; mesh: { cols: number; rows: number; positions: Float32Array } } | null = null;
+function raised(page: Size, degrees: number): { cols: number; rows: number; positions: Float32Array } {
+  const key = `${page.width} ${page.height} ${degrees}`;
+  if (raisedMesh?.key !== key) {
+    const positions = new Float32Array(STRIPS * 2 * 3), a = (degrees * Math.PI) / 180;
+    for (let r = 0; r < 2; r++) for (let c = 0; c < STRIPS; c++) { const u = (c * page.width) / (STRIPS - 1); positions.set([u * Math.cos(a), r * page.height, u * Math.sin(a)], (r * STRIPS + c) * 3); }
+    raisedMesh = { key, mesh: { cols: STRIPS, rows: 2, positions } };
+  }
+  return raisedMesh.mesh;
 }
 
 /** Whether pages should go inside the canvas: the browser captures them there itself (HTML-in-Canvas). */
@@ -114,21 +129,21 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     if (!fingers.has(id)) {
       fingers.add(id);
       try { target?.setPointerCapture(id); } catch { /* the pointer is already gone */ }
-      if (!was) { view.draw(); schedule(); }
+      view.draw();
     }
+    if (!was && book.turning) schedule(); // (a finger the book has may start the turn only on a later move)
     e.preventDefault();
   }
   /**
    * With HTML-in-Canvas the pages inside the canvas are hit-tested (pointer, selection, the text under a point) only
-   * once registered, and then where their box lies (the element places it with a transform). Done at rest.
+   * once the browser is told where they are drawn. Done at rest, for the open pages: the others take no pointer events.
    */
-  function placePages(open: (number | null)[]): void {
-    const c = canvas as HTMLCanvasElement & { updateElementGeometry?(el: Element, options: object): void };
+  function placePages(left: number | null, right: number | null): void {
+    const c = canvas as HTMLCanvasElement & { updateElementGeometry?(el: Element, options: { canvasTransform: DOMMatrix }): void };
     if (typeof c.updateElementGeometry !== 'function') return;
-    // Only the open pages: the others take no pointer events anyway, and a big book would pay for all of them.
-    for (const i of open) {
+    for (const [i, x] of [[left, size.spine.x - size.page.width], [right, size.spine.x]] as const) {
       const el = i === null ? undefined : elements[i];
-      if (el?.parentElement && canvas.contains(el.assignedSlot ?? el)) { try { c.updateElementGeometry(el, {}); } catch { /* not a drawable child (yet) */ } }
+      if (el?.parentElement && canvas.contains(el.assignedSlot ?? el)) { try { c.updateElementGeometry(el, { canvasTransform: new DOMMatrix().translate(x, size.spine.y) }); } catch { /* not a drawable child (yet) */ } }
     }
   }
   /**
@@ -214,6 +229,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   const view: View = {
     perspective: 0.4,
     paperColor: [0.984, 0.965, 0.918],
+    showThrough: SHOW_THROUGH,
     look: {},
     get ready() { return Promise.all([...captures.values()].map(c => c.ready)).then(() => undefined); },
     setPages(next) { elements = [...next]; capture(); view.draw(); },
@@ -228,15 +244,19 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       if (disposed || gl!.isContextLost()) return;
       const { dpr, spine, page } = size;
       if (page.width <= 0 || page.height <= 0) { gl!.clearColor(0, 0, 0, 0); gl!.clear(gl!.COLOR_BUFFER_BIT); return; }
-      const f = book.frame(), front = f.sheet ? layer(f.sheet.front) : null;
-      if (!book.turning) placePages([f.left, f.under]);
+      const f = book.frame(), front = f.sheet ? layer(f.sheet.front) : null, standing = layer(f.standing ?? null);
+      if (!book.turning) placePages(f.left, f.under);
       const highlights = book.turning ? null : selectionOn([['left', f.left], ['under', f.under]]);
       highlighted = !!highlights;
       renderer.draw({
         sheet: { x: Math.round(spine.x * dpr), y: Math.round(spine.y * dpr), width: Math.round(page.width * dpr), height: Math.round(page.height * dpr) },
-        perspective: view.perspective, paper: view.paperColor, look: view.look, highlights,
+        perspective: view.perspective, paper: view.paperColor, showThrough: view.showThrough, look: view.look, highlights,
         left: layer(f.left), under: layer(f.under),
-        top: f.sheet && front ? { layer: front, back: layer(f.sheet.back), mirror: f.sheet.mirror, mesh: book.mesh, sheetSize: book.pageSize } : null,
+        // From the back to the front: the page that stands on the other half, then the one in the hand.
+        sheets: [
+          ...(standing ? [{ layer: standing, mesh: raised(page, book.opening), sheetSize: page }] : []),
+          ...(f.sheet && front ? [{ layer: front, back: layer(f.sheet.back), mirror: f.sheet.mirror, mesh: book.mesh, sheetSize: book.pageSize }] : []),
+        ],
       });
     },
     release() {

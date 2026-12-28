@@ -74,10 +74,10 @@ try {
     const base = { sheet: { x: 0, y: 0, width: canvas.width, height: canvas.height }, perspective: 1, paper: [0.98, 0.96, 0.9] as [number, number, number] };
     const mesh = (z: number) => ({ cols: 2, rows: 2, positions: new Float32Array([0, 0, z, SHEET.width, 0, z, 0, SHEET.height, z, SHEET.width, SHEET.height, z]) });
     const drawn: Record<string, unknown> = {};
-    renderer.draw({ ...base, under: layer, top: null }); drawn.under = describeCanvas(gl);
-    renderer.draw({ ...base, under: null, top: { layer, mesh: mesh(0), sheetSize: SHEET } }); drawn.flat = describeCanvas(gl);
-    renderer.draw({ ...base, under: null, top: { layer, mesh: mesh(2), sheetSize: SHEET } }); drawn.lifted = describeCanvas(gl);
-    renderer.draw({ ...base, under: layer, top: null }); // leave the page on the canvas, to look at
+    renderer.draw({ ...base, under: layer }); drawn.under = describeCanvas(gl);
+    renderer.draw({ ...base, under: null, sheets: [{ layer, mesh: mesh(0), sheetSize: SHEET }] }); drawn.flat = describeCanvas(gl);
+    renderer.draw({ ...base, under: null, sheets: [{ layer, mesh: mesh(2), sheetSize: SHEET }] }); drawn.lifted = describeCanvas(gl);
+    renderer.draw({ ...base, under: layer }); // leave the page on the canvas, to look at
     results.drawn = drawn;
   } catch (e) { results.drawn = { error: e instanceof Error ? e.message.slice(0, 300) : String(e) }; }
   // The same page through the other way of capturing (ordinary HTML outside the canvas), to compare the two.

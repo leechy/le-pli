@@ -2,7 +2,7 @@
 export * from './capture';
 export * from './paper';
 export { createSheetRenderer } from './render/sheet-renderer';
-export { LOOK } from './render/sheet-renderer';
+export { LOOK, SHOW_THROUGH } from './render/sheet-renderer';
 export type { Highlight, Layer, Look, Scene, SheetRenderer } from './render/sheet-renderer';
 export * from './book';
 export * from './view';

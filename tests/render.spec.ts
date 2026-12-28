@@ -87,7 +87,7 @@ for (const dpr of [1, 2]) {
 
         test('the back side is the front seen through the paper: mirrored and paler', async ({ page }) => {
       await open(page);
-      const ref1 = PNG.sync.read(await page.locator('#ref1').screenshot()), f = PNG.sync.read(await frame(page, { mode: 'outside', fold: 40, perspective: 0 }));
+      const ref1 = PNG.sync.read(await page.locator('#ref1').screenshot()), f = PNG.sync.read(await frame(page, { mode: 'outside', fold: 40, perspective: 0, showThrough: 0.5 }));
       // The flap covers x 0..300; at x it shows the material point 600 − x. Compare a block of the heading area.
       const got = mean(f, dpr, 60, 40, 180, 60), front = mean(ref1, dpr, 600 - 60 - 180, 40, 180, 60);
       const expected = front.map((v, i) => (v + PAPER[i] * 255) / 2);

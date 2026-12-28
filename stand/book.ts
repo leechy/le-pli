@@ -30,7 +30,7 @@ const applyLook = (): void => {
 };
 applyLook();
 const values: Record<string, number> = {};
-for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
+for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
 el.values = values;
 el.paper = params.get('paper') ?? 'book';
 el.perspective = Number(params.get('perspective') ?? 0.4);
@@ -38,6 +38,8 @@ if (params.get('display') === 'single') el.display = 'single';
 const mode = params.get('interaction');
 if (mode === 'turn' || mode === 'read' || mode === 'select') el.interaction = mode;
 el.tapToTurn = params.has('tap');
+if (params.has('opening')) el.opening = Number(params.get('opening'));
+if (params.has('show')) el.showThrough = Number(params.get('show'));
 
 // The type follows the page's width, which the component sets: watch one page and scale them all.
 // The border box: the padding is in em, so the content box would move with the very type it sets.
@@ -50,6 +52,8 @@ bar.innerHTML = `
   <label>mode <select data-ui=interaction>${['turn', 'read', 'select'].map(m => `<option${m === el.interaction ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
   <label><input type=checkbox data-ui=tap${el.tapToTurn ? ' checked' : ''}> tap turns</label>
   <label><input type=checkbox data-ui=side${params.has('side') ? ' checked' : ''}> side view</label>
+  <label>single page: other half at <output data-out=opening>${el.opening}°</output><input type=range data-ui=opening min=90 max=180 step=1 value=${el.opening}></label>
+  <label>shows through <output data-out=show>${el.showThrough}</output><input type=range data-ui=show min=0 max=1 step=0.05 value=${el.showThrough}></label>
   <label>perspective <input type=range data-ui=perspective min=0 max=1 step=0.05 value=${el.perspective}></label>
   <span data-ui=status></span>
   <span class=looks>${LOOKS.map(([key, label, min, max, step]) => `<label>${label} <output data-out=${key}>${look[key]}</output><input type=range data-look=${key} min=${min} max=${max} step=${step} value=${look[key]}></label>`).join('')}</span>`;
@@ -63,6 +67,8 @@ ui<HTMLSelectElement>('display').onchange = e => { el.display = (e.target as HTM
 ui<HTMLSelectElement>('interaction').onchange = e => { el.interaction = (e.target as HTMLSelectElement).value as 'turn' | 'read' | 'select'; };
 ui<HTMLInputElement>('tap').onchange = e => { el.tapToTurn = (e.target as HTMLInputElement).checked; };
 ui<HTMLInputElement>('side').onchange = e => { sideView((e.target as HTMLInputElement).checked); };
+ui<HTMLInputElement>('opening').oninput = e => { el.opening = Number((e.target as HTMLInputElement).value); bar.querySelector('[data-out=opening]')!.textContent = `${el.opening}°`; };
+ui<HTMLInputElement>('show').oninput = e => { el.showThrough = Number((e.target as HTMLInputElement).value); bar.querySelector('[data-out=show]')!.textContent = String(el.showThrough); };
 ui<HTMLInputElement>('perspective').oninput = e => { el.perspective = Number((e.target as HTMLInputElement).value); };
 
 // ---- side view: the turning leaf from the page's bottom edge, the finger, and where the finger and the free edge
@@ -97,6 +103,9 @@ function sideTick(): void {
     ctx.save(); ctx.strokeStyle = colour; ctx.lineWidth = 1.2; ctx.setLineDash(dash); ctx.beginPath();
     pts.forEach(([x, z], i) => (i ? ctx.lineTo(X(x), Y(z)) : ctx.moveTo(X(x), Y(z)))); ctx.stroke(); ctx.restore();
   };
+  if (el.display === 'single' && el.opening < 180) { // the half of the book that is not shown
+    const a = (el.opening * Math.PI) / 180; ctx.save(); ctx.strokeStyle = '#c9b99a'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(Math.cos(a) * w), Y(Math.sin(a) * w)); ctx.stroke(); ctx.restore();
+  }
   trail(edgeTrail, '#9a8a70', [4, 3]);
   trail(fingerTrail, '#c0392b', []);
   ctx.fillStyle = '#7a6a55'; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'right';

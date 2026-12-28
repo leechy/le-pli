@@ -1,7 +1,7 @@
 // <le-pli>: a book of <le-pli-page> children that turn like paper. All the book's logic is in the core (`le-pli`):
 // this element only builds its shadow root, reads its attributes and properties, follows its size and children,
 // and turns the book's notifications into DOM events. It never writes to its children or to its own attributes.
-import { canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Interaction, type Look, type Section, type View } from 'le-pli';
+import { SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Interaction, type Look, type Section, type View } from 'le-pli';
 import { Base, upgradeProperties } from './base';
 import type { LePliPageElement } from './le-pli-page';
 
@@ -20,14 +20,11 @@ canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display
    page is not positioned, and the first paragraph's margin would push its paper down. */
 ::slotted(le-pli-page) { display: flow-root; position: absolute !important; left: 0 !important; top: 0 !important;
   box-sizing: border-box; overflow: hidden; width: var(--le-pli-page-width, 0px); height: var(--le-pli-page-height, 0px) }
-/* Changes nothing to see, but Chrome (159) needs it: with a rounded picture on the page it otherwise captures the page
-   shifted by the transforms below. */
-::slotted(le-pli-page) { backface-visibility: hidden !important }
 ::slotted(le-pli-page:state(block)) { display: flow-root !important }
-/* The open pages lie where they are drawn: the text under a finger is the text drawn there. */
-/* (A transform, not left/top: children of a canvas keep their box where it is, and a transform moves it.) */
-::slotted(le-pli-page:state(left)) { transform: translate(var(--le-pli-left-x, 0px), var(--le-pli-top, 0px)) !important }
-::slotted(le-pli-page:state(right)) { transform: translate(var(--le-pli-right-x, 0px), var(--le-pli-top, 0px)) !important }
+/* The open pages lie where they are drawn: the text under a finger is the text drawn there. (Pages inside the canvas are
+   told so by the view: a CSS transform would get into their picture.) */
+.pages ::slotted(le-pli-page:state(left)) { transform: translate(var(--le-pli-left-x, 0px), var(--le-pli-top, 0px)) !important }
+.pages ::slotted(le-pli-page:state(right)) { transform: translate(var(--le-pli-right-x, 0px), var(--le-pli-top, 0px)) !important }
 ::slotted(le-pli-page:not(:state(current))) { pointer-events: none }
 `;
 /** Per mode: selecting needs the text selectable (and the long-press menu back). */
@@ -36,7 +33,7 @@ const MODE_STYLE: Record<Interaction, string> = {
   select: ':host { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default }',
 };
 const INTERACTIONS: readonly Interaction[] = ['turn', 'read', 'select'];
-const PROPS = ['page', 'display', 'paper', 'interaction', 'grab', 'tapToTurn', 'perspective', 'aspect', 'room', 'values', 'look', 'backend'] as const;
+const PROPS = ['page', 'display', 'paper', 'interaction', 'tapToTurn', 'opening', 'showThrough', 'perspective', 'aspect', 'room', 'values', 'look', 'backend'] as const;
 const DISPLAYS: readonly Display[] = ['single', 'spread'];
 
 /** '3/4', '0.75' → 0.75; anything else → null. */
@@ -49,7 +46,7 @@ function ratio(value: string | number | null): number | null {
 }
 
 export class LePliElement extends Base {
-  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'grab', 'tap-to-turn', 'perspective', 'aspect', 'room'];
+  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'tap-to-turn', 'opening', 'show-through', 'perspective', 'aspect', 'room'];
 
   readonly #book: Book;
   #view: View | null = null;
@@ -68,7 +65,7 @@ export class LePliElement extends Base {
   #aspect = 0.75;
   #room: string | number | null = null;
   #interaction: Interaction = 'turn';
-  #grab: number | null = null;
+  #showThrough = SHOW_THROUGH;
   #backend: 'auto' | 'foreign-object' = 'auto';
   #mode: HTMLStyleElement | null = null;
   #layer: HTMLElement | null = null;
@@ -100,7 +97,7 @@ export class LePliElement extends Base {
   get paper(): string { return this.#book.paper; }
   set paper(value: string) { if (value) this.#book.setPaper(String(value)); }
   /** What a touch does: 'turn' (default, any touch can turn), 'read' (a finger along the text does not turn),
-   *  'select' (touches on text select it; turning from blank space and the grab zone along the pages' outer edges).
+   *  'select' (touches on text select it; turning from blank space and from beside the pages).
    *  With `tapToTurn`, a tap on blank space turns the page, in every mode. */
   get interaction(): Interaction { return this.#interaction; }
   set interaction(value: Interaction) {
@@ -113,15 +110,20 @@ export class LePliElement extends Base {
     // Text that can no longer be selected keeps no selection (a browser may keep it, unreachable).
     if (leaving === 'select') { const sel = this.ownerDocument.getSelection(); if (sel?.anchorNode && this.contains(sel.anchorNode)) sel.removeAllRanges(); }
   }
-  /** Width of the grab zone along the pages' outer edges, CSS px. Unset: max(48, 12% of the page width). */
-  get grab(): number | null { return this.#grab; }
-  set grab(value: number | string | null) {
-    const v = value === null || value === '' ? NaN : Number(value);
-    this.#grab = Number.isFinite(v) ? Math.max(0, v) : null; this.#book.setGrab(this.#grab);
-  }
   /** Whether a tap on blank space turns the page (right page forward, left back). Off by default. */
   get tapToTurn(): boolean { return this.#book.tapToTurn; }
   set tapToTurn(value: boolean) { this.#book.setTapToTurn(!!value); }
+  /** Single page: the angle the half of the book that is not shown stands at to the page, degrees, 90 to 180 (flat, the default).
+   *  Raised, the page turned last stays standing on it. */
+  get opening(): number { return this.#book.opening; }
+  set opening(value: number) { this.#book.setOpening(Number(value)); if (!this.#book.turning) this.#view?.draw(); }
+  /** How much of what is printed on a page shows through its blank back (single page), 0 (opaque) to 1. */
+  get showThrough(): number { return this.#showThrough; }
+  set showThrough(value: number) {
+    const v = Number(value); if (!Number.isFinite(v)) return;
+    this.#showThrough = Math.max(0, Math.min(1, v));
+    if (this.#view) { this.#view.showThrough = this.#showThrough; if (!this.#book.turning) this.#view.draw(); }
+  }
   /** Unstable, for tests and the stand: 'foreign-object' forces the fallback capture (read when first connected). */
   get backend(): 'auto' | 'foreign-object' { return this.#backend; }
   set backend(value: 'auto' | 'foreign-object') { if (value === 'auto' || value === 'foreign-object') this.#backend = value; }
@@ -162,7 +164,8 @@ export class LePliElement extends Base {
   attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
     if (value === null) {
       if (name === 'room') this.room = null;
-      if (name === 'grab') this.grab = null;
+      if (name === 'opening') this.opening = 180;
+      if (name === 'show-through') this.showThrough = SHOW_THROUGH;
       if (name === 'tap-to-turn') this.tapToTurn = false; // a boolean attribute: gone is off
       return; // other settings keep their value: removing an attribute does not reset what a property set
     }
@@ -171,7 +174,8 @@ export class LePliElement extends Base {
       case 'display': this.display = value as Display; break;
       case 'paper': this.paper = value; break;
       case 'interaction': this.interaction = value as Interaction; break;
-      case 'grab': this.grab = value; break;
+      case 'show-through': this.showThrough = Number(value); break;
+      case 'opening': this.opening = Number(value); break;
       case 'tap-to-turn': this.tapToTurn = true; break;
       case 'perspective': this.perspective = Number(value); break;
       case 'aspect': this.aspect = value; break;
@@ -186,6 +190,7 @@ export class LePliElement extends Base {
     this.#view = createView({ canvas, book: this.#book, backend: this.#backend });
     this.#view.perspective = this.#perspective;
     this.#view.look = this.#look;
+    this.#view.showThrough = this.#showThrough;
     this.#view.attach(this);
     this.#resize = new ResizeObserver(() => this.#layout());
     this.#resize.observe(this);

@@ -173,3 +173,35 @@ test('a page styled display: block leaves no gap above its first margin', async 
   await expect.poll(() => pixel(page, SPINE.x + 200, 260)).toBe('#ff0000');
   expect(await pixel(page, SPINE.x + 8, 8)).toBe('#ff0000');
 });
+
+for (const capture of ['', '&capture=fo']) {
+  test(`one page: the page turned last stands beside it, showing through as told${capture ? ' (fallback)' : ''}`, async ({ page }) => {
+    await page.goto(`${STAND}/element-test.html?single&page=2${capture}`);
+    await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
+    const spine = await page.evaluate(() => { const r = window.elTest.el.querySelectorAll('le-pli-page')[2].getBoundingClientRect(); return Math.round(r.left); });
+    const beside = () => pixel(page, spine - 40, 300), rgb = async () => { const c = await beside(); return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); };
+    await expect.poll(() => pixel(page, spine + 100, 300)).toBe('#0000ff');
+    const flat = await beside(); // the book lies flat: nothing there
+    await page.evaluate(() => { window.elTest.el.setAttribute('opening', '105'); window.elTest.el.setAttribute('show-through', '1'); });
+    await expect.poll(beside).not.toBe(flat);
+    const all = await rgb(); expect(all[1]).toBeGreaterThan(all[0] + 100); // page 1 is green, printed right through
+    await page.evaluate(() => { window.elTest.el.showThrough = 0; });
+    const none = await rgb(); expect(Math.max(...none) - Math.min(...none)).toBeLessThan(40); // opaque: the paper only
+    await page.evaluate(() => { window.elTest.el.page = 0; });
+    await expect.poll(beside).toBe(flat); // the first page: nothing has been turned
+  });
+}
+
+test.describe('@2x', () => {
+  test.use({ deviceScaleFactor: 2 });
+  test('one page is drawn whole wherever it lies', async ({ page }) => {
+    // Chrome used to take a page into its texture together with the CSS transform that placed it: a black strip.
+    await page.goto(`${STAND}/element-test.html?single&page=2&rounded`);
+    await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
+    for (const width of [640, 653, 727]) {
+      const box = await page.evaluate(w => { const e = window.elTest.el; e.style.width = `${w}px`; return new Promise<number[]>(r => setTimeout(() => { const b = e.querySelectorAll('le-pli-page')[2].getBoundingClientRect(); r([b.left, b.right, b.bottom]); }, 250)); }, width);
+      const shot = PNG.sync.read(await page.screenshot()), at = (x: number, y: number) => { const i = (Math.round(y * 2) * shot.width + Math.round(x * 2)) * 4; return [...shot.data.slice(i, i + 3)]; };
+      for (const [x, y] of [[box[0] + 6, 6], [box[0] + 6, box[2] - 8], [box[1] - 8, box[2] - 8]]) expect(at(x, y), `${width} px wide, at ${x}, ${y}`).toEqual([0, 0, 255]);
+    }
+  });
+});

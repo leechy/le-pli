@@ -69,20 +69,20 @@ test('read: blank takes at once', () => {
   expect(stroke(b, 300, -300, { over: 'blank' })[0]).toBe('take');
 });
 
-test('select: the grab zone and blank space take, text does not', () => {
+test('select: blank space takes, text does not', () => {
   const b = book('select');
   expect(stroke(b, 200, -300, { over: 'text' })).toEqual(['leave']);
   expect(b.page).toBe(0);
   expect(stroke(b, 200, -300, { over: 'blank' })[0]).toBe('take');
   expect(b.page).toBe(1);
-  expect(stroke(b, 390, -300, { over: 'blank' })[0]).toBe('take'); // the grab zone
+  expect(stroke(b, 390, -300, { over: 'blank' })[0]).toBe('take'); // at the very edge
   expect(b.page).toBe(3);
   // Spread 2: the left page's outer 10 px turns back.
   expect(stroke(b, -390, 300, { over: 'blank' })[0]).toBe('take');
   expect(b.page).toBe(1);
 });
 
-test('text comes first, even in the grab zone (but in turn)', () => {
+test('text comes first, even at the very edge (but in turn)', () => {
   expect(stroke(book('select'), 390, -300, { over: 'text' })).toEqual(['leave']);
   expect(stroke(book('read'), 390, 330, { over: 'text', speed: 0.3 })).toEqual(['wait', 'leave']);
   const b = book('turn'); stroke(b, 390, -300, { over: 'text' });
@@ -118,22 +118,6 @@ test('single display: beside the page, left turns back and right forward', () =>
   expect(b.page).toBe(1);
   expect(stroke(b, 440, -300, { pointer: 'mouse' })[0]).toBe('take');
   expect(b.page).toBe(2);
-});
-
-test('the grab zone is max(48, 12%)', () => {
-  const b = book(); b.setPage(1);
-  expect(b.grabZone()).toEqual({ left: [-400, -352], right: [352, 400] });
-  b.setPageSize({ width: 300, height: 450 });
-  expect(b.grabZone()).toEqual({ left: [-300, -252], right: [252, 300] });
-  b.setPageSize({ width: 600, height: 900 });
-  expect(b.grabZone().right).toEqual([528, 600]);
-});
-
-test('setGrab overrides it', () => {
-  const b = book(); b.setGrab(20);
-  expect(b.grabZone().right).toEqual([380, 400]);
-  b.setGrab(null);
-  expect(b.grabZone().right).toEqual([352, 400]);
 });
 
 test('a touch let go stays let go', () => {

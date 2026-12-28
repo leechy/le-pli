@@ -52,7 +52,7 @@ way.
 
 - Selection across the two pages of a spread (works only if the browser does it by itself; not tested or promised).
 - A custom selection menu, persistent highlights, search, keyboard turning.
-- A full "gesture → action" map. Modes plus the grab zone's width are the whole configuration.
+- A full "gesture → action" map. Modes (and `tapToTurn`) are the whole configuration.
 
 ## Anti-goals
 
@@ -76,7 +76,7 @@ way.
 
 - **`book` (no DOM)**: the decision. `touch({ type: 'down', … })` gains what lies under the point and what touches
   it, given by the caller: `over: 'text' | 'control' | 'blank'`, `pointer: 'touch' | 'pen' | 'mouse'`.
-  `createBook` / `setInteraction(mode)`, `setGrab(width)`. In `turn` it behaves as now (except taps on controls,
+  `createBook` / `setInteraction(mode)`. In `turn` it behaves as now (except taps on controls,
   below). In `read`, a down `over` text does not take the leaf at once: it watches the first `DECIDE` units (12 CSS
   px); a move that reaches them faster than `FLICK` (1.2 page widths/s) takes the leaf from where the finger came
   down, slower lets the touch go. A down on `blank` or in the grab zone turns as in `turn`; on a `control` it waits
@@ -98,7 +98,7 @@ way.
   hidden again when a turn starts; the canvas draws at rest only when HTML-in-Canvas is on.
 - **The stand's book**: a switch turn / read / select in the bar.
 
-### The grab zone (new, book-level)
+### The grab zone (dropped, see the revision below)
 
 The rod model's own edge zone (`edge`, 48 px) only shapes how a leaf already taken is held; it is not a place to
 start a turn from, and the book does not know it. This design adds a **grab zone** to the book: a strip along the
@@ -113,7 +113,7 @@ longer decides anything; what turns instead is everything **off the open pages**
 above and below. There a down takes the leaf in every mode, whatever lies under it: right of the spine forward, left
 of it back (single display: left of the page, or above/below its left half, back; the rest forward). A finger
 beyond the free edge holds the leaf by the edge (the model sees it moved onto the edge). The `grab` property is
-kept for now but has no effect besides `grabZone()`; whether to drop it is open.
+dropped (2026-12-26), with `setGrab` and `grabZone()`: they had no effect any more.
 
 ### What `touch` answers, and touches not decided yet
 
@@ -176,3 +176,21 @@ link is captured by the host and does not reach the link.
 - How the "wants this touch" answer is threaded from `book.touch` to the view.
 - Test layout: the decision in `book` (Node tests with synthetic `over`), hit-testing and highlight in browser tests
   on the element test page.
+
+## One page shown (added 2026-12-28)
+
+- **`opening`** (90..180°, default 180): the half of the book that is not shown stands at this angle to the page. A
+  leaf leans on it instead of crossing a page nobody sees, and the page turned last stays standing on it. It is drawn on
+  the canvas like any sheet, so there is no seam between the turn and the rest; at rest nothing is redrawn.
+- **`showThrough`** (0..1, default 0.2): how much of a page's print shows through its blank back.
+- **Which way:** the first quarter of the page takes the previous page, the last quarter this one; between them the
+  finger's way says (6 px): left turns on, right brings the previous page down. Where there is no page that way, the
+  quarter waits for the way as well.
+
+### What a jump over many pages (`goToPage(n)`) will need
+
+- The renderer takes a list of sheets (`Scene.sheets`, back to front) with one shadow for all: a bundle of leaves in the
+  air is more of the same. The book still has one leaf in the hand; a jump needs several at once, each with its model.
+- A jump over hundreds of pages shows a few leaves, not hundreds: those that leave, those that arrive, and paper between.
+- **Before that:** every page of the book is captured at once. Measured at 534×668 CSS px, @2x: 100 pages take 836 MB of
+  textures and block Chrome for 1.7 s. Only the pages around the open one, and those a jump lands on, may be captured.

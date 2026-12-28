@@ -2,7 +2,7 @@
 // The finger carries the point it took: the edge's shadow on the page stays under the finger. Let go, the board
 // keeps its spin and falls to whichever side its weight is on, and comes to rest with a small bounce.
 import type { Size } from '../capture/types';
-import { flatGrid, type PaperModel, type ParamSpec, type Pointer, type Settled } from './model';
+import { flatGrid, type PaperModel, type ParamSpec, type Pose, type Pointer, type Settled } from './model';
 
 const COLS = 25, ROWS = 33;
 const MIN_REACH = 20;      // a touch at the spine still turns the board, as if taken this far from it
@@ -23,20 +23,25 @@ class BoardModel implements PaperModel {
   private v: Record<string, number> = {};
   private angle = 0;   // 0: lying on the right, π: lying on the left
   private spin = 0;
+  private turned = false; // it started on the other half
+  private open = Math.PI; // the angle the other half of the book stands at
   private held: { id: number; reach: number } | null = null;
 
-  reset(sheet: Size, values: Record<string, number>): void {
+  reset(sheet: Size, values: Record<string, number>, pose: Pose = {}): void {
     this.sheet = sheet; this.v = values;
-    this.angle = 0; this.spin = 0; this.held = null; this.settled = null;
-    flatGrid(this.mesh.positions, COLS, ROWS, sheet);
+    this.open = pose.opening ?? Math.PI; this.turned = !!pose.turned;
+    this.angle = pose.turned ? this.open : 0; this.spin = 0; this.held = null; this.settled = null;
+    if (pose.turned) this.publish(); else flatGrid(this.mesh.positions, COLS, ROWS, sheet);
   }
 
   step(dt: number, pointers: readonly Pointer[]): void {
     const finger = this.held ? pointers.find(p => p.id === this.held!.id) : pointers[0];
     if (finger) {
       // The reach is fixed at the first touch: farther out, the same travel turns the board less.
-      this.held ??= { id: finger.id, reach: Math.max(MIN_REACH, Math.min(this.sheet.width, finger.x)) };
-      const wanted = Math.acos(Math.max(-1, Math.min(1, finger.x / this.held.reach)));
+      this.held ??= { id: finger.id, reach: this.turned ? this.sheet.width : Math.max(MIN_REACH, Math.min(this.sheet.width, finger.x)) };
+      // (With the other half raised, the finger has brought the board all the way there when it is at the spine.)
+      const turn = Math.acos(Math.max(-1, Math.min(1, finger.x / this.held.reach)));
+      const wanted = this.open < Math.PI ? Math.min(this.open, (turn * this.open) / (Math.PI / 2)) : turn;
       const before = this.angle;
       this.angle += (wanted - this.angle) * (1 - Math.exp(-dt / FOLLOW_TIME));
       this.spin += ((this.angle - before) / dt - this.spin) * (1 - Math.exp(-dt / SPIN_TIME));
@@ -44,9 +49,9 @@ class BoardModel implements PaperModel {
     } else {
       this.held = null;
       if (this.settled) return;
-      this.spin += (-this.v.fall * Math.cos(this.angle) - this.v.air * this.spin) * dt;
+      this.spin += (-this.v.fall * Math.cos((this.angle * Math.PI) / this.open) - this.v.air * this.spin) * dt;
       this.angle += this.spin * dt;
-      for (const [side, down] of [[0, -1], [Math.PI, 1]] as const) {
+      for (const [side, down] of [[0, -1], [this.open, 1]] as const) {
         if ((this.angle - side) * down < 0) continue;
         this.angle = side; this.spin = -this.spin * this.v.bounce;
         if (Math.abs(this.spin) < REST_SPIN) { this.spin = 0; this.settled = side === 0 ? 'returned' : 'flipped'; }
@@ -58,8 +63,8 @@ class BoardModel implements PaperModel {
   private publish(): void {
     const p = this.mesh.positions, { width, height } = this.sheet;
     // Exact at rest: flat means z = 0 and x on the grid, on either side.
-    const c = this.settled === 'returned' ? 1 : this.settled === 'flipped' ? -1 : Math.cos(this.angle);
-    const s = this.settled ? 0 : Math.sin(this.angle);
+    const c = this.settled === 'returned' ? 1 : this.settled === 'flipped' ? Math.cos(this.open) : Math.cos(this.angle);
+    const s = this.settled === 'returned' ? 0 : this.settled === 'flipped' ? (this.open < Math.PI ? Math.sin(this.open) : 0) : Math.sin(this.angle);
     for (let r = 0; r < ROWS; r++) for (let col = 0; col < COLS; col++) {
       const i = (r * COLS + col) * 3, u = (col * width) / (COLS - 1);
       p[i] = u * c; p[i + 1] = (r * height) / (ROWS - 1); p[i + 2] = u * s;

@@ -69,6 +69,7 @@ uniform sampler2D uBack;
 uniform vec4 uBackRect;
 uniform float uLift;
 uniform vec4 uShade;         // shadow: darkness at the page, darkness far above it, height (sheet units) it fades over, lamp height (sheet units)
+uniform float uShow;         // how much of the front shows through the back, 0..1
 uniform float uFocus;        // depth of field: how fast what rises off the page goes out of focus (0: never)
 
 in vec2 vUv;
@@ -117,7 +118,7 @@ void main() {
     c = inside ? texelFetch(uTexture, texel, 0).rgb : uPaper;
   } else c = page(uTexture, uRect, at);
   // The sheet is wound clockwise on screen, so with frontFace(CW) its face is "front" (CCW when mirrored).
-  if (back) c = mix(c, uPaper, 0.5);
+  if (back) c = mix(uPaper, c, uShow);
   color = vec4(c * vLight, 1.0);
 }`;
 
