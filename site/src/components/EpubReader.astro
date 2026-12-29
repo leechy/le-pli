@@ -1,0 +1,150 @@
+---
+// The "bring your own parser" example: fills the example's book from an EPUB. It opens the sample that ships
+// with the site, and any file the visitor chooses. The file is read here, in the browser, and sent nowhere.
+import { t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const messages = {
+  pages: t(locale, 'epub.pages'),
+  'not-zip': t(locale, 'epub.notEpub'),
+  'no-container': t(locale, 'epub.notEpub'),
+  'no-package': t(locale, 'epub.notEpub'),
+  empty: t(locale, 'epub.empty'),
+  'too-large': t(locale, 'epub.tooLarge'),
+  failed: t(locale, 'epub.failed'),
+};
+---
+<div class="epub" data-epub data-messages={JSON.stringify(messages)}>
+  <label class="control choose">
+    <span>{t(locale, 'epub.open')}</span>
+    <input type="file" accept=".epub,application/epub+zip" data-epub-file />
+  </label>
+  <p class="status mono" role="status" data-epub-status>{t(locale, 'epub.loading')}</p>
+  <p class="note">{t(locale, 'epub.private')}</p>
+</div>
+
+<style>
+  .epub { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+  .choose {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--line);
+    color: var(--fg);
+  }
+  .choose:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* The real input covers the label, so it is what gets clicked and focused; only its look is hidden. */
+  .choose input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
+  .status { font-size: 13px; color: var(--muted); min-block-size: 1.6em; }
+  .note { font-size: 14px; color: var(--muted); max-inline-size: 520px; }
+  /* The element pages are measured in: laid out like a page, off screen. */
+  :global(.chapter.measure) {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: -200vw;
+    visibility: hidden;
+    overflow: hidden;
+  }
+</style>
+
+<script>
+  import { makeLive } from '../lib/live-book';
+  import { EpubError, MAX_BYTES, readEpub, type Block, type Epub } from '../lib/epub';
+  import { paginate, renderPage } from '../lib/paginate';
+
+  const PAGE_CLASS = 'chapter';
+  const root = document.querySelector<HTMLElement>('[data-epub]');
+  const frame = document.querySelector<HTMLElement>('[data-example-book]');
+  const book = frame?.querySelector<HTMLElement & { page: number }>('le-pli');
+
+  if (root && frame && book) {
+    const input = root.querySelector<HTMLInputElement>('[data-epub-file]')!;
+    const status = root.querySelector<HTMLElement>('[data-epub-status]')!;
+    const messages = JSON.parse(root.dataset.messages!) as Record<string, string>;
+    const say = (text: string) => { status.textContent = text; };
+
+    const measure = document.createElement('div');
+    measure.className = `${PAGE_CLASS} measure`;
+    measure.setAttribute('aria-hidden', 'true');
+    document.body.append(measure);
+
+    let epub: Epub | null = null;
+    let pages: Block[][] = [];
+    let size = '';
+
+    /** The size of one page of the book as it is laid out now, or null while it has none. */
+    const pageSize = (): { width: number; height: number } | null => {
+      const first = book.querySelector<HTMLElement>('le-pli-page');
+      const width = first?.clientWidth ?? 0, height = first?.clientHeight ?? 0;
+      return width > 0 && height > 0 ? { width, height } : null;
+    };
+
+    /** Cuts the open book to the current page size; `keep` is a block the reader should still see afterwards. */
+    function layout(keep?: Block): void {
+      const box = pageSize();
+      if (!epub || !box) return;
+      size = `${box.width}x${box.height}`;
+      measure.style.width = `${box.width}px`;
+      measure.style.height = `${box.height}px`;
+      pages = epub.chapters.flatMap((chapter) => paginate(chapter.blocks, measure));
+      book!.replaceChildren(...pages.map((blocks) => renderPage(blocks, document, PAGE_CLASS)));
+      watchPage();
+      book!.page = Math.max(0, keep ? pages.findIndex((p) => p.includes(keep)) : 0);
+      say(messages.pages.replace('{title}', epub.title).replace('{n}', String(pages.length)));
+    }
+
+    async function show(data: ArrayBuffer): Promise<void> {
+      try {
+        const next = await readEpub(data);
+        epub = next;
+        layout();
+      } catch (error) {
+        // The book that was open stays open.
+        say(messages[error instanceof EpubError ? error.reason : 'failed']);
+      }
+    }
+
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (file.size > MAX_BYTES) say(messages['too-large']);
+      else await show(await file.arrayBuffer());
+      input.value = ''; // the same file can be chosen again
+    });
+
+    // When the size of a page changes, cut the book again around what was being read. That happens when the
+    // window or the display changes, and once at the start: the book is cut first at whatever size its pages
+    // have, and the library gives them their real size a moment later. It is a page that is watched, not the
+    // book: the book's own box can stay the same while its pages change.
+    let timer: number | undefined;
+    const sizes = new ResizeObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const box = pageSize();
+        if (epub && box && `${box.width}x${box.height}` !== size) layout(pages[book.page]?.[0]);
+      }, 120);
+    });
+    function watchPage(): void {
+      sizes.disconnect();
+      sizes.observe(book!);
+      const first = book!.querySelector('le-pli-page');
+      if (first) sizes.observe(first);
+    }
+    watchPage();
+
+    void (async () => {
+      await makeLive(frame); // live or flat, the pages have a size once this settles
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      try {
+        const response = await fetch('/examples/parser/sample.epub');
+        if (!response.ok) throw new Error(String(response.status));
+        await show(await response.arrayBuffer());
+      } catch {
+        say(messages.failed);
+      }
+    })();
+  }
+</script>

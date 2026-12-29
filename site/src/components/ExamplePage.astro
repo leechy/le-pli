@@ -3,6 +3,7 @@
 import Base from '../layouts/Base.astro';
 import ExampleBook from './ExampleBook.astro';
 import SourcePanel from './SourcePanel.astro';
+import EpubReader from './EpubReader.astro';
 import { examples, type Example } from '../data/examples';
 import { localePath, t, type Locale } from '../i18n';
 
@@ -25,7 +26,7 @@ const href = (e: Example) => localePath(locale, `/examples/${e.slug}/`);
   </section>
   <section class="wrap">
     <ExampleBook example={example} />
-    <slot name="extra" />
+    {example.extra === 'epub' && <EpubReader locale={locale} />}
   </section>
   <section class="wrap code">
     <SourcePanel example={example} locale={locale} />

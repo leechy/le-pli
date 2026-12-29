@@ -55,7 +55,8 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
     font-family: 'Mulish Variable', system-ui, sans-serif;
     background: var(--paper);
     color: var(--ink);
-    padding: 9% 10%;
+    /* In em, not %: a percentage is a share of the book's width in the page, of the page's in its picture. */
+    padding: 2.6em 2.8em;
     display: flex;
     flex-direction: column;
     gap: 0.8em;

@@ -1,0 +1,18 @@
+.chapter {
+  box-sizing: border-box;
+  /* In em, not %: the page is measured, and a percentage would be a share of the whole book's width. */
+  padding: 2.6em 2.8em;
+  background: #f6efe2;
+  color: #3a3129;
+  font: 15px/1.55 Georgia, 'Times New Roman', serif;
+}
+.chapter h2 {
+  margin: 0 0 0.7em;
+  font-family: inherit;
+  font-size: 1.7em;
+  font-weight: normal;
+  line-height: 1.1;
+}
+.chapter p {
+  margin: 0 0 0.75em;
+}

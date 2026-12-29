@@ -1,0 +1,44 @@
+import 'le-pli-element/define';
+// Any parser will do. These two are the small ones this site uses:
+// readEpub() returns chapters of plain text, paginate() cuts them to fit a page.
+import { readEpub } from './epub';
+import { paginate, renderPage } from './paginate';
+
+const book = document.querySelector('le-pli');
+
+// An element laid out exactly like one page, to measure what fits.
+const measure = document.createElement('div');
+measure.className = 'chapter measure';
+document.body.append(measure);
+
+async function show(file) {
+  const epub = await readEpub(await file.arrayBuffer());
+
+  const first = book.querySelector('le-pli-page');
+  measure.style.width = first.clientWidth + 'px';
+  measure.style.height = first.clientHeight + 'px';
+
+  const pages = epub.chapters.flatMap((chapter) => paginate(chapter.blocks, measure));
+  book.replaceChildren(...pages.map((blocks) => renderPage(blocks, document, 'chapter')));
+  book.page = 0;
+}
+
+show(await (await fetch('/examples/parser/sample.epub')).blob());
+
+<le-pli display="spread" paper="book">
+  <le-pli-page class="chapter"><p>…</p></le-pli-page>
+</le-pli>
+
+<style>
+  .chapter {
+    box-sizing: border-box;
+    padding: 2.6em 2.8em;
+    background: #f6efe2;
+    color: #3a3129;
+    font: 15px/1.55 Georgia, 'Times New Roman', serif;
+  }
+  .chapter h2 { margin: 0 0 0.7em; font-size: 1.7em; font-weight: normal; line-height: 1.1; }
+  .chapter p { margin: 0 0 0.75em; }
+  /* Off screen, and never taller than a page. */
+  .measure { position: absolute; visibility: hidden; overflow: hidden; }
+</style>

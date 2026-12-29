@@ -80,6 +80,15 @@ export const en = {
   'ex.covers.lead': 'Hard covers that swing like board, endpapers glued inside them, and soft pages in between. The book starts closed.',
   'ex.backgrounds.lead': 'A page is an element, and its background is whatever CSS can draw: a colour, a gradient, a pattern, a picture. Each side of a sheet has its own.',
   'ex.album.lead': 'Wide pages of pictures in different arrangements, on card stock. The last two pages are a menu and a price list: any markup is a page.',
+  'ex.parser.lead': 'le-pli turns pages; it does not read books. Here a small reader opens an EPUB, cuts its text to fit the page, and hands le-pli the pages.',
+  'epub.open': 'Open your own EPUB',
+  'epub.loading': 'Opening the sample book…',
+  'epub.pages': '{title}: {n} pages',
+  'epub.notEpub': 'That file is not an EPUB this reader can open.',
+  'epub.empty': 'That EPUB has no text this reader can show.',
+  'epub.tooLarge': 'That file is too large: the limit is 20 MB.',
+  'epub.failed': 'The book could not be opened.',
+  'epub.private': 'Your file is read here, in your browser, and is sent nowhere. Only its headings and paragraphs are used.',
 };
 
 export type Key = keyof typeof en;

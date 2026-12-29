@@ -6,6 +6,8 @@
 // several examples can share a page (the home page's cards), and a captured page does not see its ancestors.
 // The site's own heading and paragraph styles reach into a page, so an example states its heading font and its
 // margins itself; that also keeps the shown source true wherever it is pasted.
+// Page padding is in em, never %: a percentage is a share of the parent's width, which is the whole book for a
+// page as it is laid out but the page itself in the picture le-pli takes of it, so the two would differ.
 import type { Key } from '../i18n/en';
 
 export interface Example {
@@ -24,6 +26,7 @@ export const examples: Example[] = [
   { slug: 'covers', attrs: { display: 'spread', paper: 'book' }, titleKey: 'cap.covers.title', leadKey: 'ex.covers.lead' },
   { slug: 'backgrounds', attrs: { display: 'spread', paper: 'magazine', page: '1' }, titleKey: 'cap.backgrounds.title', leadKey: 'ex.backgrounds.lead' },
   { slug: 'album', attrs: { display: 'spread', paper: 'card', aspect: '4/3' }, titleKey: 'cap.album.title', leadKey: 'ex.album.lead' },
+  { slug: 'parser', attrs: { display: 'spread', paper: 'book' }, titleKey: 'cap.parser.title', leadKey: 'ex.parser.lead', extra: 'epub' },
 ];
 
 const raw = import.meta.glob<string>('../examples/*/*.{html,css,txt}', { query: '?raw', import: 'default', eager: true });

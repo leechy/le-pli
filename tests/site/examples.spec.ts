@@ -174,3 +174,13 @@ test('the album SVGs carry no script, no text and no embedded images', async () 
   expect(files.length).toBe(6);
   for (const f of files) expect(readFileSync(dir + f, 'utf8'), f).not.toMatch(/<script|<text|<image|<foreignObject|href=|on\w+=/i);
 });
+
+test('no example pads its pages in percentages', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = 'site/src/examples/';
+  for (const slug of readdirSync(dir)) {
+    const css = readFileSync(`${dir}${slug}/book.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css, slug).not.toMatch(/padding[^;]*%/);
+  }
+  expect(readdirSync(dir).length).toBe(6);
+});
