@@ -1,5 +1,9 @@
 import { defineConfig } from 'astro/config';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+
+// The one list of languages; src/i18n reads the same file.
+const localeTable = JSON.parse(readFileSync(new URL('./src/i18n/locales.json', import.meta.url), 'utf8'));
 
 const lib = (path) => fileURLToPath(new URL(`../packages/${path}`, import.meta.url));
 
@@ -8,6 +12,11 @@ const lib = (path) => fileURLToPath(new URL(`../packages/${path}`, import.meta.u
 export default defineConfig({
   // The toolbar reads localStorage on its own; off, so that the page under test runs only the site's code.
   devToolbar: { enabled: false },
+  i18n: {
+    locales: localeTable.map((l) => l.code),
+    defaultLocale: 'en',
+    routing: { prefixDefaultLocale: false },
+  },
   vite: {
     resolve: {
       alias: [

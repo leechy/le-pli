@@ -1,24 +1,4 @@
 ---
-import Base from '../layouts/Base.astro';
+import HomePage from '../components/HomePage.astro';
 ---
-<Base>
-  <section class="wrap">
-    <h1>Pages that turn like paper</h1>
-    <p>Your pages stay ordinary HTML.</p>
-  </section>
-  <le-pli display="spread" paper="book">
-    <le-pli-page>One</le-pli-page>
-    <le-pli-page>Two</le-pli-page>
-    <le-pli-page>Three</le-pli-page>
-  </le-pli>
-</Base>
-
-<style>
-  h1 { font-size: clamp(52px, 8vw, 112px); }
-  le-pli { display: block; width: min(100%, 900px); margin: 40px auto; }
-  le-pli-page { background: var(--paper); color: var(--ink); padding: 24px; box-sizing: border-box; }
-</style>
-
-<script>
-  import 'le-pli-element/define';
-</script>
+<HomePage locale="en" />

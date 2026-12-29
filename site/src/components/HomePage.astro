@@ -1,0 +1,41 @@
+---
+// The home page body, shared by every language's index page so they never differ in structure.
+import Base from '../layouts/Base.astro';
+import { t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+---
+<Base locale={locale} title={t(locale, 'home.title')}>
+  <section class="wrap hero">
+    <div class="eyebrow">{t(locale, 'home.eyebrow')}</div>
+    <h1>{t(locale, 'home.headline')}</h1>
+    <p class="lead">{t(locale, 'home.lead')}</p>
+  </section>
+  <le-pli display="spread" paper="book">
+    <le-pli-page>One</le-pli-page>
+    <le-pli-page>Two</le-pli-page>
+    <le-pli-page>Three</le-pli-page>
+  </le-pli>
+</Base>
+
+<style>
+  .hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 24px;
+    padding-block-start: 56px;
+  }
+  h1 { font-size: clamp(52px, 8vw, 112px); max-inline-size: 980px; }
+  .lead { max-inline-size: 620px; font-size: 19px; line-height: 1.55; color: var(--muted); }
+  le-pli { display: block; width: min(100%, 900px); margin: 40px auto; }
+  le-pli-page { background: var(--paper); color: var(--ink); padding: 24px; box-sizing: border-box; }
+</style>
+
+<script>
+  import 'le-pli-element/define';
+</script>

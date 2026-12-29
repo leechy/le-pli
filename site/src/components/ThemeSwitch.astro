@@ -1,8 +1,15 @@
 ---
+import { t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const labels = { auto: t(locale, 'theme.auto'), light: t(locale, 'theme.light'), dark: t(locale, 'theme.dark') };
 // One quiet icon button. It steps auto → light → dark; the icon shows the current theme.
 // Which icon shows is decided in CSS from <html data-theme>, so it is right before any script runs.
 ---
-<button class="quiet theme-switch" type="button" data-theme-switch aria-label="Theme: follows your system" title="Theme: follows your system">
+<button class="quiet theme-switch" type="button" data-theme-switch data-labels={JSON.stringify(labels)} aria-label={labels.auto} title={labels.auto}>
   <svg class="icon-auto" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
     <circle cx="9" cy="9" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5" />
     <path d="M9 1.75a7.25 7.25 0 0 1 0 14.5Z" fill="currentColor" />
@@ -26,13 +33,8 @@
 <script>
   import { applyTheme, nextTheme, readTheme, type Theme } from '../lib/theme';
 
-  const LABEL: Record<Theme, string> = {
-    auto: 'Theme: follows your system',
-    light: 'Theme: light',
-    dark: 'Theme: dark',
-  };
-
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-theme-switch]')) {
+    const LABEL = JSON.parse(button.dataset.labels!) as Record<Theme, string>;
     let theme = readTheme();
     const show = () => {
       button.setAttribute('aria-label', LABEL[theme]);

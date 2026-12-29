@@ -1,0 +1,70 @@
+---
+import { localeTable, localePath, splitPath, t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const { path } = splitPath(Astro.url.pathname);
+---
+<span class="language" data-language>
+  <button class="quiet code" type="button" data-language-switch aria-haspopup="menu" aria-expanded="false" aria-label={`${t(locale, 'language.label')}: ${localeTable.find((l) => l.code === locale)?.name}`}>
+    {locale.toUpperCase()}
+  </button>
+  <span class="menu" role="menu" hidden>
+    {localeTable.map((l) => (
+      <a role="menuitem" href={localePath(l.code as Locale, path)} data-lang={l.code} lang={l.code} aria-current={l.code === locale ? 'true' : undefined}>{l.name}</a>
+    ))}
+  </span>
+</span>
+
+<style>
+  .language { position: relative; display: inline-flex; }
+  .code { font-size: 14px; font-weight: 600; letter-spacing: 0.04em; padding-inline: 10px; }
+  .menu {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-end: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 150px;
+    padding: 6px;
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .menu[hidden] { display: none; }
+  .menu a {
+    display: flex;
+    align-items: center;
+    min-block-size: 44px;
+    padding-inline: 12px;
+    border-radius: 8px;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .menu a:hover { color: var(--fg); }
+  .menu a[aria-current="true"] { background: var(--sel); color: var(--fg); font-weight: 600; }
+</style>
+
+<script>
+  import { write } from '../lib/store';
+  import { LANG_KEY } from '../i18n';
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-language]')) {
+    const button = root.querySelector<HTMLButtonElement>('[data-language-switch]')!;
+    const menu = root.querySelector<HTMLElement>('[role="menu"]')!;
+    const open = (on: boolean) => {
+      menu.hidden = !on;
+      button.setAttribute('aria-expanded', String(on));
+    };
+    button.addEventListener('click', () => open(menu.hidden));
+    document.addEventListener('click', (e) => { if (!root.contains(e.target as Node)) open(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') open(false); });
+    // Remember the choice before the link is followed.
+    for (const link of menu.querySelectorAll<HTMLAnchorElement>('a[data-lang]')) {
+      link.addEventListener('click', () => write(LANG_KEY, link.dataset.lang!));
+    }
+  }
+</script>

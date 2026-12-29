@@ -1,23 +1,29 @@
 ---
 import ThemeSwitch from './ThemeSwitch.astro';
+import LanguageSwitch from './LanguageSwitch.astro';
+import { localePath, splitPath, t, type Locale } from '../i18n';
 
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
 const links = [
-  { href: '/examples/', label: 'Examples' },
-  { href: '/guide/', label: 'Guide' },
-  { href: '/reference/', label: 'Reference' },
-  { href: '/lab/', label: 'Paper lab' },
+  { path: '/examples/', label: t(locale, 'nav.examples') },
+  { path: '/guide/', label: t(locale, 'nav.guide') },
+  { path: '/reference/', label: t(locale, 'nav.reference') },
+  { path: '/lab/', label: t(locale, 'nav.lab') },
 ];
-const here = Astro.url.pathname;
+const here = splitPath(Astro.url.pathname).path;
 ---
 <header class="wrap site-header">
-  <a class="wordmark" href="/">le-pli</a>
-  <nav aria-label="Site">
+  <a class="wordmark" href={localePath(locale, '/')}>le-pli</a>
+  <nav aria-label={t(locale, 'nav.label')}>
     {links.map((l) => (
-      <a class="only-wide" data-nav href={l.href} aria-current={here.startsWith(l.href) ? 'page' : undefined}>{l.label}</a>
+      <a class="only-wide" data-nav href={localePath(locale, l.path)} aria-current={here.startsWith(l.path) ? 'page' : undefined}>{l.label}</a>
     ))}
     <span class="tools">
-      <slot name="language" />
-      <ThemeSwitch />
+      <LanguageSwitch locale={locale} />
+      <ThemeSwitch locale={locale} />
     </span>
     <a class="github" data-github href="https://github.com/leechy/le-pli">GitHub</a>
   </nav>
