@@ -1,0 +1,104 @@
+---
+// The picture in a capability card. A drawing; and for a mouse, when the card is near the screen, a small live
+// book made of the first pages of that card's example. Touch screens keep the drawing: a book in a scrolling
+// page is a place where scrolling gets stuck, until le-pli lets vertical gestures through.
+import CapabilityDrawing from './CapabilityDrawing.astro';
+import { exampleBySlug, exampleFiles } from '../data/examples';
+
+interface Props {
+  slug: string;
+}
+const { slug } = Astro.props;
+const example = exampleBySlug(slug);
+// The parser example's book is built by script from a file; its card stays a drawing.
+const live = example && !example.extra;
+const PAGES = 4;
+const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice(0, PAGES).join('') : '';
+---
+<div class="card-book" data-card-book>
+  <div class="drawing"><CapabilityDrawing slug={slug} /></div>
+  {live && (
+    <template data-book>
+      <div class="stage book-frame flat flat-spread" style={`inline-size: ${example.attrs.display === 'single' ? 300 : 640}px`}>
+        <le-pli {...example.attrs} page="1" set:html={pages} />
+      </div>
+    </template>
+  )}
+</div>
+
+<style>
+  .card-book { position: relative; aspect-ratio: 28 / 15; overflow: hidden; }
+  .card-book.live { z-index: 1; } /* above the card's whole-card link, so the book takes its own pointer */
+  .card-book.live .drawing { visibility: hidden; }
+  /* Until the book is live and fitted, only the drawing shows: no flash of unscaled pages. */
+  .card-book:not(.live) :global(.stage) { visibility: hidden; }
+  /* The book is laid out at a readable size and scaled down to the card: its pages keep their own type sizes. */
+  .card-book :global(.stage) {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    transform-origin: 0 0;
+  }
+  .card-book :global(le-pli) { display: block; inline-size: 100%; --le-pli-room: 14px 6px; }
+</style>
+
+<script>
+  import { makeLive } from '../lib/live-book';
+
+  const mouse = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  type Book = HTMLElement & { next(): boolean; page: number; pageCount: number; turning: boolean };
+
+  const holders = [...document.querySelectorAll<HTMLElement>('[data-card-book]')].filter((h) => h.querySelector('template[data-book]'));
+
+  function fit(holder: HTMLElement, stage: HTMLElement): void {
+    const width = stage.offsetWidth, height = stage.offsetHeight;
+    if (!width || !height) return; // not laid out yet; the observer calls again
+    const scale = Math.min(holder.clientWidth / width, holder.clientHeight / height);
+    // Centred in the card, whichever side limits it.
+    const x = (holder.clientWidth - width * scale) / 2, y = (holder.clientHeight - height * scale) / 2;
+    stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+  }
+
+  async function open(holder: HTMLElement): Promise<void> {
+    if (holder.querySelector('.stage')) return;
+    const template = holder.querySelector<HTMLTemplateElement>('template[data-book]')!;
+    const stage = (template.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
+    holder.append(stage);
+    const book = (await makeLive(stage)) as Book | null;
+    if (!book || !stage.isConnected) return stage.remove(); // not live here, or the card left meanwhile
+    // A book that is given its `aspect` as an attribute and is attached after the library has loaded comes up
+    // with no height (seen with le-pli at this commit); setting the property again lays it out.
+    const aspect = book.getAttribute('aspect');
+    if (aspect) (book as Book & { aspect: string | number }).aspect = aspect;
+    holder.classList.add('live');
+    fit(holder, stage);
+    new ResizeObserver(() => fit(holder, stage)).observe(stage);
+  }
+
+  function close(holder: HTMLElement): void {
+    holder.querySelector('.stage')?.remove(); // disconnecting <le-pli> frees its canvas
+    holder.classList.remove('live');
+  }
+
+  const near = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const holder = entry.target as HTMLElement;
+      if (entry.isIntersecting && mouse.matches && !calm.matches) void open(holder);
+      else close(holder);
+    }
+  }, { rootMargin: '200px' });
+  for (const holder of holders) {
+    near.observe(holder);
+    // Coming to a card turns its book one leaf; from the last page it goes back to the first.
+    holder.closest('[data-capability]')?.addEventListener('pointerenter', () => {
+      const book = holder.querySelector<Book>('le-pli');
+      if (!book || book.turning || !book.pageCount) return;
+      if (!book.next()) book.page = 0;
+    });
+  }
+  // A mouse plugged in or out, or the motion setting changed: look again.
+  const again = () => { for (const holder of holders) { near.unobserve(holder); close(holder); near.observe(holder); } };
+  mouse.addEventListener('change', again);
+  calm.addEventListener('change', again);
+</script>

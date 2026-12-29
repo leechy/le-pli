@@ -1,0 +1,105 @@
+import { test, expect } from '@playwright/test';
+import { gotoHome } from '../helpers/site';
+
+const wide = { width: 1360, height: 900 };
+
+test('with a mouse, a card on screen holds a live book', async ({ page }) => {
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  const card = page.locator('[data-capability]').first();
+  await card.scrollIntoViewIfNeeded();
+  await expect.poll(() => card.locator('le-pli').evaluate((el: any) => el.pageCount ?? 0).catch(() => 0)).toBeGreaterThan(1);
+  await expect(card.locator('[data-card-book] svg')).toBeHidden();
+});
+
+test('books exist only for cards near the screen', async ({ page }) => {
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  await page.waitForTimeout(500);
+  expect(await page.locator('[data-card-book] le-pli').count()).toBe(0); // the grid is below the first screen
+  await page.locator('[data-capability]').first().scrollIntoViewIfNeeded();
+  await expect.poll(() => page.locator('[data-card-book] le-pli').count()).toBeGreaterThan(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(() => page.locator('[data-card-book] le-pli').count()).toBe(0);
+  await expect(page.locator('[data-card-book] svg').first()).toBeAttached();
+});
+
+test('on a touch screen the cards stay drawings', async ({ browser }) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await gotoHome(page);
+  await page.locator('[data-capability]').first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(800);
+  expect(await page.locator('[data-card-book] le-pli').count()).toBe(0);
+  await expect(page.locator('[data-card-book] svg').first()).toBeVisible();
+  await ctx.close();
+});
+
+test('with reduced motion the cards stay drawings', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  await page.locator('[data-capability]').first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(800);
+  expect(await page.locator('[data-card-book] le-pli').count()).toBe(0);
+});
+
+test('hovering a card turns its book', async ({ page }) => {
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  const card = page.locator('[data-capability]').first();
+  await card.scrollIntoViewIfNeeded();
+  const b = card.locator('le-pli');
+  await expect.poll(() => b.evaluate((el: any) => el.pageCount ?? 0).catch(() => 0)).toBeGreaterThan(1);
+  const before = await b.evaluate((el: any) => el.page);
+  await page.mouse.move(5, 5);
+  await card.locator('h3').hover();
+  await expect.poll(() => b.evaluate((el: any) => el.page), { timeout: 15000 }).not.toBe(before);
+});
+
+test('the card title is still a link to the example', async ({ page }) => {
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  const card = page.locator('[data-capability]').first();
+  await card.scrollIntoViewIfNeeded();
+  await expect.poll(() => card.locator('le-pli').count()).toBe(1);
+  await card.locator('h3 a').click();
+  await expect(page).toHaveURL(/\/examples\/spread\/$/);
+});
+
+test('the parser card keeps its drawing', async ({ page }) => {
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  const card = page.locator('[data-capability]').nth(5);
+  await card.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(800);
+  expect(await card.locator('le-pli').count()).toBe(0);
+  await expect(card.locator('svg')).toBeVisible();
+});
+
+test('a card book never widens its card', async ({ page }) => {
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  const card = page.locator('[data-capability]').first();
+  await card.scrollIntoViewIfNeeded();
+  await expect.poll(() => card.locator('le-pli').count()).toBe(1);
+  const c = (await card.boundingBox())!, b = (await card.locator('le-pli').boundingBox())!;
+  expect(b.x).toBeGreaterThanOrEqual(c.x);
+  expect(b.x + b.width).toBeLessThanOrEqual(c.x + c.width + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1360);
+});
+
+test('every live card book has a size and sits inside its card', async ({ page }) => {
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  await page.locator('[data-capability]').nth(3).scrollIntoViewIfNeeded();
+  const books = page.locator('[data-card-book] le-pli');
+  await expect.poll(() => books.count()).toBe(5);
+  await expect.poll(async () => {
+    const boxes = await books.evaluateAll((els) => els.map((el) => {
+      const b = el.getBoundingClientRect(), c = el.closest('[data-card-book]')!.getBoundingClientRect();
+      return b.width > 60 && b.height > 60 && b.left >= c.left - 1 && b.right <= c.right + 1 && b.top >= c.top - 1 && b.bottom <= c.bottom + 1;
+    }));
+    return boxes;
+  }, { timeout: 10000 }).toEqual([true, true, true, true, true]);
+});

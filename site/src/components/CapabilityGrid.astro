@@ -1,5 +1,6 @@
 ---
-import CapabilityDrawing from './CapabilityDrawing.astro';
+import CardBook from './CardBook.astro';
+import { examples, exampleFiles } from '../data/examples';
 import { capabilities } from '../data/capabilities';
 import { localePath, t, type Locale } from '../i18n';
 
@@ -11,12 +12,14 @@ const { locale } = Astro.props;
 <div class="grid">
   {capabilities.map((c) => (
     <article class="card" data-capability>
-      <CapabilityDrawing slug={c.slug} />
+      <CardBook slug={c.slug} />
       <h3><a href={localePath(locale, `/examples/${c.slug}/`)}>{t(locale, c.titleKey)}</a></h3>
       <p>{t(locale, c.textKey)}</p>
     </article>
   ))}
 </div>
+{/* The page styles of the examples whose first pages the cards show. Each selects by its own page class. */}
+{examples.filter((e) => !e.extra).map((e) => <style is:inline set:html={exampleFiles(e.slug).css}></style>)}
 
 <style>
   .grid {
