@@ -1,0 +1,27 @@
+---
+import '../styles/tokens.css';
+
+interface Props {
+  title?: string;
+}
+const { title = 'le-pli' } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <!-- Before the first paint, so a stored theme never flashes the other one. It cannot import: it repeats
+         what src/lib/theme.ts does when reading. -->
+    <script is:inline>
+      try {
+        var t = localStorage.getItem('le-pli-theme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

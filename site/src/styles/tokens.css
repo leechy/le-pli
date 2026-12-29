@@ -1,0 +1,66 @@
+/* The fifteen colour tokens (docs/superpowers/specs/2026-12-29-site-design.md, "Palette").
+   Light is the base; dark applies when the visitor chose it, or when nothing is chosen and the system is dark. */
+:root {
+  color-scheme: light;
+  --bg: #F2ECE1;
+  --bg2: #FBF7EF;
+  --fg: #1E1913;
+  --muted: #665B4D;
+  --line: #D6CBB9;
+  --accent: #A8401F;
+  --on-accent: #FFF8EE;
+  --sel: #E4D9C7;
+  --paper: #FFFDF8;
+  --paper2: #E7DDCB;
+  --ink: #3A3129;
+  --rule: #D2C6B2;
+  --code: #FBF7EF;
+  --glow: rgba(255, 255, 255, .7);
+  --shade: rgba(70, 48, 24, .3);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #17130F;
+  --bg2: #1F1A15;
+  --fg: #F1E9DC;
+  --muted: #B3A795;
+  --line: #352D25;
+  --accent: #EC8163;
+  --on-accent: #17130F;
+  --sel: #3A3128;
+  --paper: #F6EFE2;
+  --paper2: #E4D9C6;
+  --ink: #3A3129;
+  --rule: #CBBEA8;
+  --code: #120F0C;
+  --glow: rgba(255, 214, 160, .16);
+  --shade: rgba(0, 0, 0, .55);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #17130F;
+    --bg2: #1F1A15;
+    --fg: #F1E9DC;
+    --muted: #B3A795;
+    --line: #352D25;
+    --accent: #EC8163;
+    --on-accent: #17130F;
+    --sel: #3A3128;
+    --paper: #F6EFE2;
+    --paper2: #E4D9C6;
+    --ink: #3A3129;
+    --rule: #CBBEA8;
+    --code: #120F0C;
+    --glow: rgba(255, 214, 160, .16);
+    --shade: rgba(0, 0, 0, .55);
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}

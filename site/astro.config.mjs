@@ -6,6 +6,8 @@ const lib = (path) => fileURLToPath(new URL(`../packages/${path}`, import.meta.u
 // The site builds against the library's sources, so it is always in step with the commit it sits in.
 // Longest alias first: Vite takes the first match.
 export default defineConfig({
+  // The toolbar reads localStorage on its own; off, so that the page under test runs only the site's code.
+  devToolbar: { enabled: false },
   vite: {
     resolve: {
       alias: [
