@@ -5,7 +5,7 @@ const STAND = 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 900, height: 700 } });
 // <le-pli> is 800×534 at the top-left corner: a spread of two 400×533 pages, the spine at x = 400.
 const SPINE = { x: 400, y: 0 }, PAGE = { width: 400, height: 533 };
-type El = HTMLElement & Record<string, unknown> & { next(): boolean; prev(): boolean };
+type El = HTMLElement & Record<string, unknown> & { next(): boolean; prev(): boolean; goToPage(page: number, options?: object): boolean };
 declare global { interface Window { elTest: { el: El; log: string[]; children(): string[]; before: string[]; addPages(): void; underPoint(x: number, y: number): string; clicks: string[] } } }
 
 async function open(page: Page, query = '') {
@@ -204,4 +204,21 @@ test.describe('@2x', () => {
       for (const [x, y] of [[box[0] + 6, 6], [box[0] + 6, box[2] - 8], [box[1] - 8, box[2] - 8]]) expect(at(x, y), `${width} px wide, at ${x}, ${y}`).toEqual([0, 0, 255]);
     }
   });
+});
+
+for (const capture of ['', '&capture=fo']) test(`goToPage leafs through to a far page, with only the pages nearby kept${capture}`, async ({ page }) => {
+  const errors = await open(page, `?many=120${capture}`);
+  // Which pages have a picture shows from outside only as `drawable` (pages painted by the browser).
+  const kept = () => page.evaluate(() => document.querySelectorAll('le-pli-page[drawable]').length);
+  await expect.poll(() => pixel(page, SPINE.x + 200, 260)).toBe('#ff0000');
+  if (!capture) { expect(await kept()).toBeGreaterThan(3); expect(await kept()).toBeLessThan(14); }
+  expect(await page.evaluate(() => window.elTest.el.goToPage(86, { finger: { x: 0.9, y: 0.8 }, bend: 0.5 }))).toBe(true);
+  expect(await page.evaluate(() => window.elTest.el.turning)).toBe(true); await settled(page);
+  expect(await log(page)).toEqual(['turnstart {"direction":"forward","leaf":0}', 'turnend {"direction":"forward","leaf":0,"turned":true}', 'pagechange {"page":86,"previous":0,"reason":"jump"}']);
+  await expect.poll(() => pixel(page, SPINE.x + 200, 260)).toBe('#0000ff'); await expect.poll(() => pixel(page, SPINE.x - 200, 260)).toBe('#00ff00');
+  if (!capture) await expect.poll(kept).toBeLessThan(14);
+  // And a page nobody was near, at once.
+  await page.evaluate(() => { window.elTest.el.page = 21; });
+  await expect.poll(() => pixel(page, SPINE.x - 200, 260)).toBe('#ffff00');
+  expect(errors).toEqual([]);
 });

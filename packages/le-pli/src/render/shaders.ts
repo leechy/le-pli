@@ -99,14 +99,16 @@ void main() {
     return;
   }
   bool back = uTwoSided == 1 && !gl_FrontFacing;
-  // vUv.x runs from the spine outwards. A page lying left of the spine has its texture's x the other way round,
+  // A pixel on the very edge is sampled a hair beyond it: that is still the page, not the paper around its content.
+  vec2 on = clamp(vUv, 0.0, 1.0);
+  // on.x runs from the spine outwards. A page lying left of the spine has its texture's x the other way round,
   // and so does the back of a sheet that lies right of it.
   if (back && uHasBack == 1) {
-    vec2 at = vec2(uMirror == 1 ? vUv.x : 1.0 - vUv.x, vUv.y);
+    vec2 at = vec2(uMirror == 1 ? on.x : 1.0 - on.x, on.y);
     color = vec4(page(uBack, uBackRect, at) * vLight, 1.0);
     return;
   }
-  vec2 at = vec2(uMirror == 1 ? 1.0 - vUv.x : vUv.x, vUv.y);
+  vec2 at = vec2(uMirror == 1 ? 1.0 - on.x : on.x, on.y);
   vec2 uv = (at - uRect.xy) / uRect.zw;
   vec3 c;
   ivec2 size = textureSize(uTexture, 0);

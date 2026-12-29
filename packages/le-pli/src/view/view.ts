@@ -4,7 +4,7 @@
 import { createCapturer } from '../capture';
 import { supportsHtmlInCanvas } from '../capture/html-in-canvas';
 import type { PageCapture, Size } from '../capture/types';
-import type { Answer, Book, Direction, PointerKind, Touch } from '../book';
+import type { Answer, Book, Direction, JumpOptions, PointerKind, Touch } from '../book';
 import { underPoint } from './under';
 import { LOOK_RAISED, SHOW_THROUGH, createSheetRenderer, type Highlight, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
 
@@ -28,9 +28,11 @@ export interface View {
   release(): void;
   /** Turns a leaf with no finger (book.flip) and plays it; false when it cannot. */
   flip(direction: Direction): boolean;
+  /** Leafs through to a page (book.goToPage) and plays it; false when it cannot. */
+  goToPage(page: number, options?: JumpOptions): boolean;
   /** Frees the GPU resources and listeners; safe to call more than once. */
   dispose(): void;
-  /** Resolves when every page set so far has its first texture. */
+  /** Resolves when the pages around the open one have their first textures (the others are captured when they are needed). */
   readonly ready: Promise<void>;
   perspective: number;
   /** Shown outside a page's content and mixed into a back that shows the front through. 0..1. */
@@ -40,6 +42,9 @@ export interface View {
   /** Light and shadow over the defaults (LOOK). */
   look: Partial<Look>;
 }
+
+/** Pages captured at a time: painted by the browser they hold up its frames, drawn through an image they mostly wait. */
+const PAINTED_AT_ONCE = 2, DRAWN_AT_ONCE = 10;
 
 /** A flat page raised about the spine by `degrees`, in strips: perspective is worked out at the vertices. */
 const STRIPS = 33;
@@ -72,26 +77,61 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   let target: HTMLElement | null = null, frame = 0, disposed = false;
   const fingers = new Set<number>();
 
-  /** (Re)registers every page at the current page size and drops the ones that are gone. */
-  function capture(): void {
-    const keep = new Set(elements);
-    for (const [el, c] of captures) if (!keep.has(el)) { c.release(); captures.delete(el); }
+  // ---- pictures of the pages ----
+  // Only of those the book needs (book.needs): a long book would fill the graphics memory, and hold the browser up at the start.
+  /** What was asked for last, and the round of captures it began: a newer one takes over from an older. */
+  let needed: number[] = [], neededKey = '', round = 0, loading: Promise<void> = Promise.resolve(), busy = false;
+  const inCanvas = supportsHtmlInCanvas(gl) && backend !== 'foreign-object';
+
+  function take(index: number): Promise<void> {
+    const el = elements[index]; if (!el) return Promise.resolve();
+    const fresh = !captures.has(el), c = capturer.add(el, { index, sheet: size.page });
+    captures.set(el, c);
+    c.onupdate = () => { if (!book.turning) view.draw(); };
+    return fresh ? c.ready.then(() => { if (!disposed && !book.turning && open().includes(index)) view.draw(); }) : c.ready;
+  }
+  /** Sees to it that the pages the book needs now are captured, in its order. */
+  function follow(): void {
     if (size.page.width <= 0 || size.page.height <= 0) return; // nothing to capture at: wait for a size
-    for (const [index, el] of elements.entries()) {
-      const c = capturer.add(el, { index, sheet: size.page });
-      c.onupdate = () => { if (!book.turning) view.draw(); };
-      captures.set(el, c);
+    needed = book.needs(); const key = needed.join();
+    if (key !== neededKey) {
+      neededKey = key; const mine = ++round, left = needed.filter(i => elements[i] && !captures.get(elements[i])?.texture);
+      const worker = async (): Promise<void> => { while (left.length && mine === round && !disposed) await take(left.shift()!); };
+      busy = left.length > 0;
+      loading = Promise.all(Array.from({ length: inCanvas ? PAINTED_AT_ONCE : DRAWN_AT_ONCE }, worker)).then(() => {
+        if (mine !== round || disposed) return;
+        busy = false; if (skipped && !book.turning) view.draw();
+      });
     }
-    capturer.onaftercapture = () => { if (!book.turning) view.draw(); };
-    // onupdate reports later captures only: draw once the first textures are in.
-    void Promise.all([...captures.values()].map(c => c.ready)).then(() => { if (!disposed && !book.turning) view.draw(); });
+    if (book.turning) return; // (a page let go of now may still be in the air)
+    const keep = new Set(needed.map(i => elements[i]));
+    for (const [el, c] of captures) if (!keep.has(el)) { c.release(); captures.delete(el); }
+  }
+  /** The pages or their size have changed: those captured are registered anew, those gone are dropped. */
+  function capture(): void {
+    const at = new Map(elements.map((el, i) => [el, i]));
+    for (const [el, c] of captures) if (!at.has(el)) { c.release(); captures.delete(el); }
+    if (size.page.width > 0 && size.page.height > 0) for (const el of captures.keys()) void take(at.get(el)!);
+    neededKey = ''; follow();
   }
 
+  /** The pages seen at rest. */
+  const open = (): number[] => { const f = book.frame(); return [f.left, f.under, f.standing, f.standingBack].filter(p => p !== null && p !== undefined); };
+  const picture = (page: number): Layer | null => { const el = elements[page], c = el && captures.get(el); return c?.texture ? { texture: c.texture, rect: c.rect } : null; };
+  /**
+   * A page's picture. One that is not there yet goes by in the air as the nearest that is (of the same side of its leaf):
+   * nobody can read it, and an empty one would show.
+   */
   const layer = (page: number | null): Layer | null => {
     if (page === null) return null;
-    const el = elements[page], c = el && captures.get(el);
-    return c?.texture ? { texture: c.texture, rect: c.rect } : null;
+    const own = picture(page); if (own || !book.turning) return own;
+    let best = -1; const same = book.display === 'spread' ? 2 : 1;
+    elements.forEach((_, i) => { if ((i - page) % same === 0 && (best < 0 || Math.abs(i - page) < Math.abs(best - page)) && picture(i)) best = i; });
+    return best < 0 ? null : picture(best);
   };
+  /** At rest with an open page still to be captured (the book was set to a far one): what was drawn last stays meanwhile. */
+  const early = (): boolean => !book.turning && busy && open().some(p => elements[p] && !picture(p));
+  let skipped = false;
 
   function tick(): void {
     frame = 0;
@@ -218,7 +258,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   function onLost(e: Event): void { e.preventDefault(); book.cancel(); fingers.clear(); waiting.clear(); cancelAnimationFrame(frame); frame = 0; }
   function onRestored(): void {
     if (disposed) return;
-    capturer.dispose(); renderer.dispose(); captures.clear();
+    capturer.dispose(); renderer.dispose(); captures.clear(); round++;
     capturer = createCapturer({ canvas, gl: gl!, backend }); renderer = createSheetRenderer(gl!);
     capture(); view.draw();
   }
@@ -230,7 +270,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     paperColor: [0.984, 0.965, 0.918],
     showThrough: SHOW_THROUGH,
     look: {},
-    get ready() { return Promise.all([...captures.values()].map(c => c.ready)).then(() => undefined); },
+    get ready() { return (async () => { let seen; do { seen = loading; await seen; } while (seen !== loading); })(); },
     setPages(next) { elements = [...next]; capture(); view.draw(); },
     resize(next) {
       const pageChanged = next.page.width !== size.page.width || next.page.height !== size.page.height;
@@ -244,7 +284,10 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       const { dpr, spine, page } = size;
       if (page.width <= 0 || page.height <= 0) { gl!.clearColor(0, 0, 0, 0); gl!.clear(gl!.COLOR_BUFFER_BIT); return; }
       book.perspective = view.perspective;
-      const f = book.frame(), front = f.sheet ? layer(f.sheet.front) : null, standing = layer(f.standing ?? null);
+      follow();
+      if ((skipped = early())) return;
+      const f = book.frame();
+      const front = f.sheet ? layer(f.sheet.front) : null, standing = layer(f.standing ?? null);
       if (!book.turning) placePages(f.left, f.under);
       const highlights = book.turning ? null : selectionOn([['left', f.left], ['under', f.under]]);
       highlighted = !!highlights;
@@ -268,6 +311,11 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     flip(direction) {
       if (disposed || !book.flip(direction, performance.now())) return false;
       view.draw(); schedule();
+      return true;
+    },
+    goToPage(page, options) {
+      if (disposed || !book.goToPage(page, performance.now(), options)) return false;
+      view.draw(); if (book.turning) schedule();
       return true;
     },
     attach(t) {

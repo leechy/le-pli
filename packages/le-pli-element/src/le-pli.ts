@@ -1,7 +1,7 @@
 // <le-pli>: a book of <le-pli-page> children that turn like paper. All the book's logic is in the core (`le-pli`):
 // this element only builds its shadow root, reads its attributes and properties, follows its size and children,
 // and turns the book's notifications into DOM events. It never writes to its children or to its own attributes.
-import { SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Interaction, type Look, type Section, type View } from 'le-pli';
+import { SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Interaction, type JumpOptions, type Look, type Section, type View } from 'le-pli';
 import { Base, upgradeProperties } from './base';
 import type { LePliPageElement } from './le-pli-page';
 
@@ -154,6 +154,17 @@ export class LePliElement extends Base {
   next(): boolean { return this.#view?.flip('forward') ?? false; }
   /** Turns back a page (spread) as a hand would; false when there is none or a page is turning. */
   prev(): boolean { return this.#view?.flip('backward') ?? false; }
+  /**
+   * Leafs through to a page (0-based), however far, in about a second. `finger`: where the thumb holds the paper back, in
+   * fractions of the page (x from the spine, y from the top); left out, somewhere on its lower part, never the same twice.
+   * `bend`: how much the leaves curl, 0 to 1.2 (default 0.6, with one page shown 0.4). While a page or another jump is in
+   * the air it waits for that. False when the book is there already or a finger holds a page. `page = n` jumps with no
+   * animation.
+   */
+  goToPage(page: number, options: JumpOptions = {}): boolean {
+    if (this.#collected && this.#view) return this.#view.goToPage(Number(page), options);
+    this.page = page; return false;
+  }
   get pageCount(): number { return this.#book.pageCount; }
   get turning(): boolean { return this.#book.turning; }
   /** Unstable, for the stand: the turning leaf seen from the page's bottom edge (CSS px), or null. */

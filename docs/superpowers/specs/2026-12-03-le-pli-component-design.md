@@ -173,7 +173,7 @@ Read-only properties: `pageCount`, `turning` (a leaf is moving).
 
 Events (detail in brackets):
 
-- `pagechange` `{ page, previous, reason: 'turn' | 'set' }` — after a leaf has settled turned, or `page` was set.
+- `pagechange` `{ page, previous, reason: 'turn' | 'set' | 'jump' }` — after a leaf has settled turned, `page` was set, or `goToPage` arrived.
 - `turnstart` `{ direction: 'forward' | 'backward', leaf }` — a touch has taken a leaf.
 - `turnend` `{ direction, leaf, turned: boolean }` — the leaf has come to rest.
 

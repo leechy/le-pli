@@ -193,29 +193,28 @@ link is captured by the host and does not reach the link.
   is no stop of its own, it is the back of the cover.
 - **In the hand** the paper keeps sliding as on a spread: what is slack beyond a loose bow goes out through the fingers.
 
-### How a jump looks (decided 2026-12-29; the sketch is `stand/jump.html`, not in the library yet)
+### A jump over many pages: `goToPage(page, { finger, bend })` (2026-12-29)
 
 - **A stream:** the leaves go over one after another, hurrying in the middle. A few pages: all of them. Many: at most 12,
-  the first two, the last and some real ones between, evenly. 1 to 1.3 s however far. (A sheaf and a thumb riffle were
-  tried and dropped.) Drawn curves, not the paper model.
-- **The finger:** where the paper is held back, in fractions of the page. Given by the caller, or by default somewhere on
-  the lower part of the page, different every time, as are the rhythm and the hold.
-- **`bend`:** how much the leaves curl; 0.6 on a spread, 0.4 with one page shown.
-- **No waiting:** the open page's neighbours are kept captured, the rest are captured in flight; one that is not there yet
-  flies by as its nearest neighbour. A first frame of up to about 80 ms is accepted.
-- Still to do: jumps from and onto a hard cover.
+  the first two, the last and some real ones between, evenly. 1 to 1.3 s however far, a little more with a cover.
+  (A sheaf and a thumb riffle were tried and dropped; the trial is `stand/jump.html`.) Drawn curves, not the paper model.
+- **`finger`:** where the paper is held back, in fractions of the page (x from the spine, y from the top). By default
+  somewhere on the lower part of the page, different every time, as are the rhythm and the hold.
+- **`bend`:** how much the leaves curl, 0 to 1.2; 0.6 on a spread, 0.4 with one page shown.
+- **A cover** turns as a board, with room before and after it so that no paper goes through it.
+- **For the application** it is one turn: `turnstart`, `turnend`, then `pagechange` with reason `jump`. Asked for again on
+  the way, it goes there next (the last one asked for counts). Touches on the way are left alone. What interrupts a jump
+  (a resize, `page = n`) finds the book at its end. `page = n` still jumps with no animation.
+- **Memory:** only the pages around the open one (five on either side) have textures; on a jump, those it shows, in the
+  order they are seen. One that is not there yet flies by as its nearest neighbour. (Before: every page of the book, 836 MB
+  for 100 pages.) Of pages the browser paints itself only those that changed are taken again.
 
 ### Later
 
-- **Turning by itself** (proposed, not agreed in detail): a made-up hand on the real paper model, its place, path and speed
-  different each time or given; an interval; a touch stops it.
+- **A hand from code:** `next()` and `prev()` take the hand's place, path and speed. **Turning by itself** is built on that
+  in a file of its own, not in the library's core (few need it): a place and path different each time or given, an
+  interval, a touch stops it.
+- **Scrolling the site over the book:** vertical swipes, by touch above all, may be let through to the page's own scrolling.
+  Details to be discussed.
 - **Shadows** (between leaves in the air, and in general) wait until after the framework components. They live in the
-  renderer alone; `look` is the only part of them in the public API.
-
-### What a jump over many pages (`goToPage(n)`) will need
-
-- The renderer takes a list of sheets (`Scene.sheets`, back to front) with one shadow for all: a bundle of leaves in the
-  air is more of the same. The book still has one leaf in the hand; a jump needs several at once, each with its model.
-- A jump over hundreds of pages shows a few leaves, not hundreds: those that leave, those that arrive, and paper between.
-- **Before that:** every page of the book is captured at once. Measured at 534×668 CSS px, @2x: 100 pages take 836 MB of
-  textures and block Chrome for 1.7 s. Only the pages around the open one, and those a jump lands on, may be captured.
+  renderer alone; `look` is the only part of them in the public API, and may change.

@@ -2,6 +2,7 @@
 // what the application is told. No DOM: touches come in with the caller's clock, `frame()` says what to draw.
 import type { Size } from '../capture/types';
 import { PAPERS, STEP, defaults, models, pointersAt, stepTime, type PaperModel, type Section, type TimedEvent } from '../paper';
+import { JUMP_BEND, createJump, jumpLeaves, type Jump, type JumpLeaf, type JumpOptions } from './jump';
 import { firstShown, leafPaper, leafSides, shown, spreadOf, type Display } from './leaves';
 
 /** What a touch is for, as the application wants it: turning pages, reading (a finger along the text), selecting. */
@@ -24,7 +25,7 @@ export interface Frame {
   under: number | null;
   /** `front` faces up where the leaf lay before the turn; `mirror`: it lay left of the spine. Its mesh is `book.mesh`. */
   sheet: { front: number; back: number | null; mirror: boolean } | null;
-  /** Leaves on their way to their side while the next one is already being turned, the first of them first. */
+  /** Leaves on their way to their side while the next one is already being turned, the first of them first; or those of a jump, back to front. */
   trailing?: { front: number; back: number | null; mirror: boolean; mesh: PaperModel['mesh'] }[];
   /** Single display, the other half raised: the page turned last, standing on it, `opening` degrees from this one. */
   standing?: number;
@@ -34,7 +35,7 @@ export interface Frame {
 
 export type Direction = 'forward' | 'backward';
 export interface BookEvents {
-  onpagechange?: ((d: { page: number; previous: number; reason: 'turn' | 'set' }) => void) | null;
+  onpagechange?: ((d: { page: number; previous: number; reason: 'turn' | 'set' | 'jump' }) => void) | null;
   onturnstart?: ((d: { direction: Direction; leaf: number }) => void) | null;
   onturnend?: ((d: { direction: Direction; leaf: number; turned: boolean }) => void) | null;
 }
@@ -83,6 +84,15 @@ export interface Book extends BookEvents {
   cancel(): void;
   /** Turns a leaf with no finger (a tap, a button): false when one is turning already or there is none that way. */
   flip(direction: Direction, now: number): boolean;
+  /**
+   * Leafs through to a page, however far, in about a second: a stream of leaves, at most a dozen of them. While a page is
+   * in the air, or another jump is under way, it waits for that; the last page asked for counts. For the application it
+   * is one turn (`turnstart`, `turnend`), and touches on the way are left alone. False when a finger holds a page, or the
+   * book is there already.
+   */
+  goToPage(page: number, now: number, options?: JumpOptions): boolean;
+  /** The pages worth having pictures of, those needed first first: around the open ones, and on a jump all it shows. */
+  needs(): number[];
 }
 
 export interface BookOptions {
@@ -117,6 +127,8 @@ const FLIP_TO = 0.7, FLIP_MS = 450, RAISED_FLIP_MS = 300, LIFTED_FLIP_MS = 170, 
 const FLIP_ID = 2 ** 31 - 1;
 /** A leaf let go of for the next one gets to its side this many times faster, and within this long (ms); so many at once. */
 const HURRY = 3, HURRY_MS = 260, HURRY_MOST = 4;
+/** This many pages on either side of the open one are kept at hand: two leaves turned in a row, both ways. */
+const AROUND = 5;
 /** A finger this near the leaf in the air, CSS px, is on it. */
 const NEAR = 24;
 
@@ -179,6 +191,10 @@ export function createBook(options: BookOptions): Book {
   /** A touch the book has not decided about yet: its events so far, the leaf it would take, what it came down on. */
   // (`held`: the finger is the book's, only which leaf it takes is open.)
   let pending: { id: number; taken: { direction: Direction; leaf: number } | 'aim'; events: Touch[]; over: Over; held: boolean; tap: boolean } | null = null;
+
+  /** A jump on its way, from its first step on; and the one to make as soon as nothing is in the air. */
+  let jump: { play: Jump; leaves: JumpLeaf[]; to: number; forward: boolean; start: number; from: Frame; there: Frame; leaf: number } | null = null;
+  let queued: { page: number; options: JumpOptions } | null = null;
 
   /** Drops a touch not decided yet: from here it is the page's. */
   function drop(): void { if (pending) { ignored.add(pending.id); pending = null; } }
@@ -246,10 +262,58 @@ export function createBook(options: BookOptions): Book {
     return { model, values: own };
   }
 
-  function emitPage(previous: number, reason: 'turn' | 'set'): void { if (page !== previous) book.onpagechange?.({ page, previous, reason }); }
+  function emitPage(previous: number, reason: 'turn' | 'set' | 'jump'): void { if (page !== previous) book.onpagechange?.({ page, previous, reason }); }
 
+  /** The leaves of a jump from page a to page b, those shown, in the order they go. */
+  function leavesTo(a: number, b: number): { leaf: number; sides: JumpLeaf }[] {
+    const forward = b > a, all: number[] = [];
+    if (display === 'single') { for (let p: number | null = Math.min(a, b); p !== null && p < Math.max(a, b); p = beside(p, 1)) all.push(p); }
+    else for (let l = Math.min(spreadOf(a, display), spreadOf(b, display)); l < Math.max(spreadOf(a, display), spreadOf(b, display)); l++) all.push(l);
+    if (!forward) all.reverse();
+    return jumpLeaves(all.length).map(i => {
+      const leaf = all[i], { front, back } = leafSides(leaf, papers.length, display);
+      return { leaf, sides: { front, back: display === 'single' ? backOf(front) : back, hard: leafPaper(leaf, papers, paper, display) === 'hard' } };
+    });
+  }
+  function startJump(to: number, options: JumpOptions, now: number): void {
+    const shownLeaves = leavesTo(page, to), leaves = shownLeaves.map(l => l.sides), forward = to > page, from = restAt(page);
+    const angle = ((display === 'single' ? opening : 180) * Math.PI) / 180;
+    const play = createJump({ leaves, forward, angle, page: pageSize, bend: options.bend ?? JUMP_BEND[display], finger: options.finger });
+    jump = { play, leaves, to, forward, start: now, from, there: restAt(to), leaf: shownLeaves[0].leaf };
+    book.onturnstart?.({ direction: forward ? 'forward' : 'backward', leaf: jump.leaf });
+  }
+  /** The jump is over: all of it down, or something else wants the book. */
+  function endJump(): void {
+    const { to, forward, leaf } = jump!, previous = page;
+    jump = null;
+    book.onturnend?.({ direction: forward ? 'forward' : 'backward', leaf, turned: true });
+    page = to; emitPage(previous, 'jump');
+  }
+  function jumpFrame({ play, leaves, forward, from, there }: NonNullable<typeof jump>): Frame {
+    // The side the leaves go from shows the next of them, after the last the page the jump goes to; the other side the
+    // one that came down last.
+    const next = play.waiting >= 0 ? leaves[play.waiting] : null, down = play.landed >= 0 ? leaves[play.landed] : null;
+    const f: Frame = { left: null, under: forward ? (next ? next.front : there.under) : down ? down.front : from.under, sheet: null };
+    const over = forward ? down : next, base = forward ? from : there;
+    if (display === 'spread') f.left = over ? over.back : base.left;
+    else if (opening < 180) {
+      const standing = over ? over.front : base.standing, glued = over ? over.back ?? undefined : base.standingBack;
+      if (standing !== undefined) f.standing = standing;
+      if (glued !== undefined) f.standingBack = glued;
+    }
+    f.trailing = play.flying.map(({ leaf, mesh }) => ({ front: leaves[leaf].front, back: leaves[leaf].back, mirror: false, mesh }));
+    return f;
+  }
+
+  /** Whatever is in the air is dropped. A turn has not happened; a jump, being nobody's hand, is simply at its end. */
   function cancel(): void {
+    const next = queued; queued = null;
     drop();
+    if (jump) endJump();
+    cancelTurn();
+    if (next) { const previous = page; page = stop(next.page); emitPage(previous, 'jump'); }
+  }
+  function cancelTurn(): void {
     for (const t of trailing) free.push(t.g.model);
     trailing = [];
     const g = gesture;
@@ -378,8 +442,10 @@ export function createBook(options: BookOptions): Book {
   }
 
   /** What to draw, but for the leaves that still go to their side. */
-  function plain(): Frame {
-    const count = papers.length, spread = spreadOf(page, display), open = shown(spread, count, display), g = gesture;
+  function plain(): Frame { return restAt(page, gesture); }
+  /** … with the book at page `page`, and the leaf of `g` in the air. */
+  function restAt(page: number, g: Gesture | null = null): Frame {
+    const count = papers.length, spread = spreadOf(page, display), open = shown(spread, count, display);
     const leaning = display === 'single' && opening < 180 ? beside(g?.direction === 'backward' ? g.leaf : page, -1) : null; // (the one before is in the hand)
     const glued = leaning === null ? null : backOf(leaning), standing = leaning === null ? {} : { standing: leaning, ...(glued === null ? {} : { standingBack: glued }) };
     if (!g) return { left: open.left, under: open.right, sheet: null, ...standing };
@@ -394,13 +460,22 @@ export function createBook(options: BookOptions): Book {
       : { left: shown(spread - 1, count, display).left, under: open.right, sheet: { front: sides.back ?? sides.front, back: sides.front, mirror: true } };
   }
 
+  /** With nothing in the air: off to page `to`. */
+  function goTo(to: number, options: JumpOptions, now: number): boolean {
+    to = stop(to);
+    if (to === page) return false;
+    if (spreadOf(to, display) !== spreadOf(page, display)) startJump(to, options, now);
+    else { const previous = page; page = to; emitPage(previous, 'jump'); } // the other page of the open spread
+    return true;
+  }
+
   const book: Book = {
     perspective: 0,
     get page() { return page; },
     get display() { return display; },
     get paper() { return paper; },
     get pageCount() { return papers.length; },
-    get turning() { return gesture !== null || trailing.length > 0; },
+    get turning() { return gesture !== null || trailing.length > 0 || jump !== null || queued !== null; },
     get pageSize() { return { ...pageSize }; },
     get mesh() { return (gesture?.model ?? rod).mesh; },
     get section() { return gesture?.model.section ?? null; },
@@ -412,7 +487,7 @@ export function createBook(options: BookOptions): Book {
       const previous = page; page = stop(page); emitPage(previous, 'set');
     },
     setPage(p) {
-      cancel();
+      queued = null; cancel();
       const previous = page; page = stop(p); emitPage(previous, 'set');
     },
     setDisplay(d) { if (d === display) return; cancel(); display = d; const previous = page; page = stop(page); emitPage(previous, 'set'); },
@@ -441,6 +516,7 @@ export function createBook(options: BookOptions): Book {
         if (pending?.id === t.id) pending = null;
       }
       if (ignored.has(t.id)) { if (t.type === 'up' || t.type === 'cancel') ignored.delete(t.id); return 'leave'; }
+      if (jump || queued) { if (t.type === 'down') { ignored.add(t.id); return 'leave'; } if (!gesture) return 'leave'; }
       if (pending) {
         if (t.id !== pending.id) { if (t.type === 'down') ignored.add(t.id); return 'leave'; } // one finger at a time while deciding
         const p = pending;
@@ -517,6 +593,15 @@ export function createBook(options: BookOptions): Book {
         for (; t.done < due && !(t.g.model.settled && t.done > 1); t.done++) t.g.model.step(STEP, t.g.scripted ? pointersAt(t.g.events, stepTime(++t.g.steps)).map(p => toModel(t.g, p)) : []);
         if (t.done > 1 && t.g.model.settled || now - t.from > HURRY_MS) { trailing.splice(trailing.indexOf(t), 1); free.push(t.g.model); }
       }
+      if (jump) {
+        const t = now - jump.start;
+        if (t < jump.play.total) { jump.play.at(Math.max(0, t)); return; }
+        endJump();
+      }
+      if (queued && !gesture && !trailing.length) {
+        const { page: to, options } = queued; queued = null;
+        if (!goTo(to, options, now)) return;
+      }
       const g = gesture;
       if (!g) return;
       const due = Math.floor((now - g.start) / (STEP * 1000));
@@ -529,6 +614,7 @@ export function createBook(options: BookOptions): Book {
     },
 
     frame() {
+      if (jump) return jumpFrame(jump);
       const f = plain();
       if (!trailing.length) return f;
       // Until the first of them is down, what lay on the side they go to still lies there.
@@ -541,11 +627,32 @@ export function createBook(options: BookOptions): Book {
     cancel,
 
     flip(direction, now) {
-      if ((gesture && !flying(gesture)) || pending || pageSize.width <= 0) return false;
+      if (jump || queued || (gesture && !flying(gesture)) || pending || pageSize.width <= 0) return false;
       const { x, y } = edge(direction), taken = take(x, y);
       if (!taken || taken === 'aim' || taken.direction !== direction) return false;
       begin({ type: 'down', id: FLIP_ID, x, y, t: now }, taken); flipFrom(gesture!, now);
       return true;
+    },
+
+    goToPage(to, now, options = {}) {
+      if (!Number.isFinite(to) || papers.length === 0 || pageSize.width <= 0) return false;
+      if (pending || (gesture && !flying(gesture))) return false;
+      if (jump || gesture || trailing.length) { queued = { page: to, options }; return true; }
+      return goTo(to, options, now);
+    },
+
+    needs() {
+      const out = new Set<number>(), add = (p: number | null | undefined): void => { if (p !== null && p !== undefined && p >= 0 && p < papers.length) out.add(p); };
+      const near = (at: number): void => {
+        const { left, right } = shown(spreadOf(at, display), papers.length, display); add(right); add(left);
+        for (let i = 1; i <= AROUND; i++) { add(at + i); add(at - i); }
+      };
+      if (!jump) { near(page); return [...out]; }
+      // Those it starts with are at hand already (they were around); then the first few leaves, where it ends, the rest.
+      const { leaves, forward, from, there } = jump, sides = leaves.flatMap(l => (forward ? [l.front, l.back] : [l.back, l.front]));
+      for (const f of [from, there]) { if (f === there) sides.slice(0, 8).forEach(add); add(f.under); add(f.left); add(f.standing); add(f.standingBack); }
+      sides.forEach(add);
+      return [...out];
     },
   };
   return book;

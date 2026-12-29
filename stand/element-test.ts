@@ -5,6 +5,8 @@ const params = new URLSearchParams(location.search);
 const el = document.getElementById('book') as HTMLElement & Record<string, unknown>;
 // Each page: a line of text (30 px type, near the top) and a link under it.
 const addPages = () => { for (const c of COLORS) { const p = document.createElement('le-pli-page'); p.style.setProperty('--c', c); p.innerHTML = `<p style="font:30px/40px serif;margin:40px 20px 0">Words on ${c}</p><p style="margin:20px"><a href="#${c.slice(1)}" style="font:30px serif">a link</a></p>`; el.append(p); } };
+// ?many=100: that many pages, their colours over and over.
+if (params.has('many')) while (COLORS.length < Number(params.get('many'))) COLORS.push(COLORS[COLORS.length - 6]);
 if (!params.has('late')) addPages();
 // ?var: the first page takes its colour from a custom property set on <le-pli>, not on the page.
 if (params.has('var')) { const first = el.firstElementChild as HTMLElement; first.style.removeProperty('--c'); first.className = 'var'; }

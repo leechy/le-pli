@@ -9,8 +9,9 @@ import { assetsReady } from './fixture';
 import { drawSection } from './side-view';
 import type { Look, Section } from 'le-pli';
 
-const TEXT_PAGES = 12;
 const params = new URLSearchParams(location.search);
+// ?pages=200: a longer book (an even number of text pages).
+const TEXT_PAGES = Math.max(4, Math.min(1000, 2 * Math.round(Number(params.get('pages') ?? 12) / 2) || 12));
 const bar = document.getElementById('bar')!;
 const el = document.querySelector('le-pli') as LePliElement;
 
@@ -36,7 +37,7 @@ const applyLook = (): void => {
 };
 applyLook();
 const values: Record<string, number> = {};
-for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
+for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', 'pages', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
 el.values = values;
 el.paper = params.get('paper') ?? 'book';
 el.perspective = Number(params.get('perspective') ?? 0.4);
@@ -61,6 +62,8 @@ bar.innerHTML = `
   <label>single page: other half at <output data-out=opening>${el.opening}°</output><input type=range data-ui=opening min=90 max=180 step=1 value=${el.opening}></label>
   <label>shows through <output data-out=show>${el.showThrough}</output><input type=range data-ui=show min=0 max=1 step=0.05 value=${el.showThrough}></label>
   <label>perspective <input type=range data-ui=perspective min=0 max=1 step=0.05 value=${el.perspective}></label>
+  <form data-ui=goto><label>go to page <input name=page type=number min=0 max=${pages.length - 1} value=${pages.length - 1} style="width:4.5em"></label> <button>go</button></form>
+  <label>bend <output data-out=bend>auto</output><input type=range data-ui=bend min=0 max=1.2 step=0.05 value=0.6></label>
   <span data-ui=status></span>
   <span class=looks>${LOOKS.map(([key, label, min, max, step]) => `<label>${label} <output data-out=${key}>${look[key]}</output><input type=range data-look=${key} min=${min} max=${max} step=${step} value=${look[key]}></label>`).join('')}</span>`;
 for (const input of bar.querySelectorAll<HTMLInputElement>('[data-look]')) input.oninput = () => {
@@ -71,6 +74,9 @@ const ui = <T extends HTMLElement>(name: string): T => bar.querySelector<T>(`[da
 ui<HTMLSelectElement>('paper').onchange = e => { el.paper = (e.target as HTMLSelectElement).value; };
 ui<HTMLSelectElement>('display').onchange = e => { el.display = (e.target as HTMLSelectElement).value as 'single' | 'spread'; status(); };
 ui<HTMLSelectElement>('interaction').onchange = e => { el.interaction = (e.target as HTMLSelectElement).value as 'turn' | 'read' | 'select'; };
+let bend: number | undefined;
+ui<HTMLInputElement>('bend').oninput = e => { bend = Number((e.target as HTMLInputElement).value); bar.querySelector('[data-out=bend]')!.textContent = String(bend); };
+ui<HTMLFormElement>('goto').onsubmit = e => { e.preventDefault(); el.goToPage(Number(new FormData(e.target as HTMLFormElement).get('page')), { bend }); };
 ui<HTMLInputElement>('tap').onchange = e => { el.tapToTurn = (e.target as HTMLInputElement).checked; };
 ui<HTMLInputElement>('side').onchange = e => { sideView((e.target as HTMLInputElement).checked); };
 ui<HTMLInputElement>('opening').oninput = e => { el.opening = Number((e.target as HTMLInputElement).value); bar.querySelector('[data-out=opening]')!.textContent = `${el.opening}°`; };

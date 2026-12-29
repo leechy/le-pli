@@ -132,6 +132,7 @@ const harness = {
           if (a[4] !== plain) return real(...a);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 600 * devicePixelRatio, 800 * devicePixelRatio, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); // nothing painted
         };
+        plain.append(' And changed.'); // only a page that changed is painted again
       }
     }
     if (opts.lateFont) {
