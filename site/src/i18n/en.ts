@@ -74,6 +74,8 @@ export const en = {
   'missing.title': 'This page is not in the book',
   'missing.text': 'The address may be mistyped, or the page may have moved.',
   'missing.home': 'Home',
+  'ex.index.title': 'Examples',
+  'ex.index.lead': 'Six books, each one working on its page beside the source that makes it. Copy any of them as a start.',
 };
 
 export type Key = keyof typeof en;

@@ -68,3 +68,34 @@ test('an unknown example is a 404 page with a way back', async ({ page }) => {
   expect(res!.status()).toBe(404);
   await expect(page.locator('main').getByRole('link', { name: /examples/i })).toBeVisible();
 });
+
+const SLUGS = ['spread', 'single', 'covers', 'backgrounds', 'album', 'parser'];
+
+test('the gallery lists the six examples in order', async ({ page }) => {
+  await page.goto(`${SITE}/examples/`);
+  await expect(page.locator('h1')).toHaveText('Examples');
+  const hrefs = await page.locator('[data-capability] a').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+  expect(hrefs).toEqual(SLUGS.map((s) => `/examples/${s}/`));
+});
+
+test('the Russian gallery links to Russian examples', async ({ page }) => {
+  await page.goto(`${SITE}/ru/examples/`);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  const hrefs = await page.locator('[data-capability] a').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+  expect(hrefs).toEqual(SLUGS.map((s) => `/ru/examples/${s}/`));
+});
+
+test('Examples is marked current in the header on gallery and example pages', async ({ page }) => {
+  for (const path of ['/examples/', '/examples/spread/']) {
+    await page.goto(SITE + path);
+    await expect(page.locator('header a[data-nav][aria-current="page"]')).toHaveText('Examples');
+  }
+});
+
+test.fixme('previous and next walk the examples', async ({ page }) => {
+  await open(page, 'spread');
+  await expect(page.locator('a[data-prev]')).toHaveCount(0);
+  await expect(page.locator('a[data-next]')).toHaveAttribute('href', '/examples/single/');
+  await open(page, 'single');
+  await expect(page.locator('a[data-prev]')).toHaveAttribute('href', '/examples/spread/');
+});

@@ -3,8 +3,8 @@
 import Base from '../layouts/Base.astro';
 import ExampleBook from './ExampleBook.astro';
 import SourcePanel from './SourcePanel.astro';
-import type { Example } from '../data/examples';
-import { t, type Locale } from '../i18n';
+import { examples, type Example } from '../data/examples';
+import { localePath, t, type Locale } from '../i18n';
 
 interface Props {
   example: Example;
@@ -12,6 +12,10 @@ interface Props {
 }
 const { example, locale } = Astro.props;
 const title = t(locale, example.titleKey);
+const at = examples.findIndex((e) => e.slug === example.slug);
+const prev = examples[at - 1];
+const next = examples[at + 1];
+const href = (e: Example) => localePath(locale, `/examples/${e.slug}/`);
 ---
 <Base locale={locale} title={`${title} — le-pli`}>
   <section class="wrap head">
@@ -26,7 +30,10 @@ const title = t(locale, example.titleKey);
   <section class="wrap code">
     <SourcePanel example={example} locale={locale} />
   </section>
-  <slot name="after" />
+  <nav class="wrap around" aria-label={t(locale, 'ex.index.title')}>
+    <span>{prev && <a class="back" data-prev href={href(prev)}>{t(locale, prev.titleKey)}</a>}</span>
+    <span>{next && <a class="link-arrow" data-next href={href(next)}>{t(locale, next.titleKey)}</a>}</span>
+  </nav>
 </Base>
 
 <style>
@@ -41,4 +48,7 @@ const title = t(locale, example.titleKey);
   h1 { font-size: clamp(44px, 6vw, 84px); max-inline-size: 900px; }
   .lead { max-inline-size: 620px; font-size: 19px; line-height: 1.55; color: var(--muted); }
   .code { padding-block-start: 40px; }
+  .around { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding-block-start: 40px; }
+  .back::before { content: '\2190  '; }
+  :global([dir="rtl"]) .back::before { content: '\2192  '; }
 </style>
