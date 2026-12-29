@@ -5,7 +5,9 @@ import HeroBook from './HeroBook.astro';
 import FrameworkSwitch from './FrameworkSwitch.astro';
 import InstallCommand from './InstallCommand.astro';
 import CodeSample from './CodeSample.astro';
-import { t, type Locale } from '../i18n';
+import CapabilityGrid from './CapabilityGrid.astro';
+import LabTeaser from './LabTeaser.astro';
+import { localePath, t, type Locale } from '../i18n';
 
 interface Props {
   locale: Locale;
@@ -18,13 +20,42 @@ const { locale } = Astro.props;
     <h1>{t(locale, 'home.headline')}</h1>
     <p class="lead">{t(locale, 'home.lead')}</p>
   </section>
-  <section class="wrap">
+
+  <section class="wrap book">
     <HeroBook locale={locale} />
+    <div class="start">
+      <div class="use">
+        <div class="eyebrow">{t(locale, 'home.useWith')}</div>
+        <FrameworkSwitch label={t(locale, 'home.useWith')} />
+      </div>
+      <div class="go">
+        <a class="button-primary" href={localePath(locale, '/guide/')}>{t(locale, 'home.getStarted')}</a>
+        <InstallCommand />
+      </div>
+    </div>
   </section>
-  <section class="wrap">
-    <FrameworkSwitch label={t(locale, 'home.useWith')} />
-    <InstallCommand />
-    <CodeSample label={t(locale, 'home.useWith')} />
+
+  <section class="wrap block">
+    <div class="heading">
+      <h2>{t(locale, 'home.capabilities')}</h2>
+      <a class="link-arrow" href={localePath(locale, '/examples/')}>{t(locale, 'home.allExamples')}</a>
+    </div>
+    <CapabilityGrid locale={locale} />
+  </section>
+
+  <section class="wrap block project">
+    <div class="words">
+      <h2>{t(locale, 'home.project.title')}</h2>
+      <p>{t(locale, 'home.project.text')}</p>
+      <a class="link-arrow" href={localePath(locale, '/guide/')}>{t(locale, 'home.project.link')}</a>
+    </div>
+    <div class="sample">
+      <CodeSample label={t(locale, 'home.useWith')} />
+    </div>
+  </section>
+
+  <section class="wrap block">
+    <LabTeaser locale={locale} />
   </section>
 </Base>
 
@@ -38,5 +69,29 @@ const { locale } = Astro.props;
     padding-block-start: 56px;
   }
   h1 { font-size: clamp(52px, 8vw, 112px); max-inline-size: 980px; }
+  h2 { font-size: clamp(38px, 5vw, 60px); max-inline-size: 620px; }
   .lead { max-inline-size: 620px; font-size: 19px; line-height: 1.55; color: var(--muted); }
+
+  .book { padding-block-start: 24px; }
+  .start { display: flex; flex-direction: column; align-items: center; gap: 28px; padding-block-start: 28px; }
+  .use { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .go { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px; }
+
+  .block { padding-block-start: 112px; }
+  .heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block-end: 36px;
+  }
+  .project { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 48px; }
+  .project .words { flex: 1 1 320px; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+  .project .words p { color: var(--muted); }
+  .project .sample { flex: 2 1 480px; min-inline-size: 0; }
+
+  @media (max-width: 700px) {
+    .block { padding-block-start: 80px; }
+  }
 </style>
