@@ -184,3 +184,40 @@ test('no example pads its pages in percentages', async () => {
   }
   expect(readdirSync(dir).length).toBe(6);
 });
+
+test('previous and next are cards with the example\'s picture and name', async ({ page }) => {
+  await open(page, 'single');
+  for (const [sel, name] of [['a[data-prev]', 'Full spread'], ['a[data-next]', 'Covers and endpapers']] as const) {
+    const link = page.locator(sel);
+    await expect(link).toContainText(name);
+    await expect(link.locator('svg')).toBeVisible();
+    expect((await link.boundingBox())!.height).toBeGreaterThan(100);
+  }
+  await page.locator('a[data-next]').click();
+  await expect(page).toHaveURL(/\/examples\/covers\/$/);
+});
+
+test('an example book has room around its pages for a lifted sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await open(page, 'spread');
+  await expect.poll(() => count(page)).toBe(8);
+  const room = await book(page).evaluate((el) => {
+    const host = el.getBoundingClientRect(), first = el.querySelector('le-pli-page')!.getBoundingClientRect();
+    return { block: (host.height - first.height) / 2, inline: (host.width - 2 * first.width) / 2 };
+  });
+  expect(room.block).toBeGreaterThanOrEqual(120);
+  expect(room.inline).toBeGreaterThanOrEqual(160);
+});
+
+test('no page of a book is sized in viewport units', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const slug of readdirSync('site/src/examples/')) {
+    expect(strip(readFileSync(`site/src/examples/${slug}/book.css`, 'utf8')), slug).not.toMatch(/\d(vw|vh|vmin|vmax)\b/);
+  }
+  // The hero's pages: every rule for .leaf or .cover.
+  const hero = strip(readFileSync('site/src/components/HeroBook.astro', 'utf8'));
+  const rules = [...hero.matchAll(/\.(?:leaf|cover)[^{]*\{[^}]*\}/g)].map((m) => m[0]);
+  expect(rules.length).toBeGreaterThan(3);
+  for (const rule of rules) expect(rule).not.toMatch(/\d(vw|vh|vmin|vmax)\b/);
+});

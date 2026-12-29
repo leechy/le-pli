@@ -90,6 +90,8 @@ export const en = {
   'epub.failed': 'The book could not be opened.',
   'epub.private': 'Your file is read here, in your browser, and is sent nowhere. Only its headings and paragraphs are used.',
   'epub.pagesPartial': '{title}: {n} pages, the beginning only. The book is longer than this reader takes.',
+  'ex.prev': 'Previous example',
+  'ex.next': 'Next example',
 };
 
 export type Key = keyof typeof en;

@@ -18,7 +18,7 @@ const messages = {
   failed: t(locale, 'epub.failed'),
 };
 ---
-<div class="epub" data-epub data-messages={JSON.stringify(messages)}>
+<div class="epub over-book" data-epub data-messages={JSON.stringify(messages)}>
   <label class="control choose">
     <span>{t(locale, 'epub.open')}</span>
     <input type="file" accept=".epub,application/epub+zip" data-epub-file />

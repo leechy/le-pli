@@ -14,7 +14,9 @@
 /* flat-spread: the open spread of pages 1 and 2, as the live book starts (the hero). */
 .book-frame.flat.flat-spread le-pli {
   grid-template-columns: 1fr 1fr;
-  padding: 24px 8px;
+  /* The same room a live book keeps around its pages. */
+  padding: var(--le-pli-room, 24px 8px);
+  inline-size: 100%;
 }
 .book-frame.flat.flat-spread le-pli > le-pli-page { display: none; }
 .book-frame.flat.flat-spread le-pli > le-pli-page:nth-child(2),

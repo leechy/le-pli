@@ -139,3 +139,47 @@ test('a card book is placed the same way whatever the page direction', async ({ 
   await page.waitForTimeout(500);
   expect(await centred()).toBe(true);
 });
+
+// ---- cards are links first: the book in them is not for the hand ----
+
+test('clicking the book in a card opens the example', async ({ page }) => {
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  const card = page.locator('[data-capability]').first();
+  await card.scrollIntoViewIfNeeded();
+  await slow.poll(() => card.locator('le-pli').count()).toBe(1);
+  const box = (await card.locator('[data-card-book]').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page).toHaveURL(/\/examples\/spread\/$/);
+});
+
+test('dragging across the book in a card does not turn it', async ({ page }) => {
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  const card = page.locator('[data-capability]').nth(2);
+  await card.scrollIntoViewIfNeeded();
+  const b = card.locator('le-pli');
+  await slow.poll(() => b.evaluate((el: any) => el.pageCount ?? 0).catch(() => 0)).toBeGreaterThan(1);
+  expect(await b.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
+});
+
+test('a card book turns by itself while the pointer is on the card, and stops when it leaves', async ({ page }) => {
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  const card = page.locator('[data-capability]').first();
+  await card.scrollIntoViewIfNeeded();
+  const b = card.locator('le-pli');
+  await slow.poll(() => b.evaluate((el: any) => el.pageCount ?? 0).catch(() => 0)).toBeGreaterThan(1);
+  const at = () => b.evaluate((el: any) => el.page as number);
+  await page.mouse.move(5, 5);
+  const start = await at();
+  await card.locator('h3').hover();
+  await slow.poll(at).not.toBe(start);
+  const second = await at();
+  await slow.poll(at).not.toBe(second); // it keeps going
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(3500); // a turn in flight may still land
+  const rest = await at();
+  await page.waitForTimeout(4000);
+  expect(await at()).toBe(rest);
+});

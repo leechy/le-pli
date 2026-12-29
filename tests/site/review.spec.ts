@@ -117,13 +117,13 @@ test('the language list is a plain disclosure: links, Escape gives focus back', 
   await expect(button).toBeFocused();
 });
 
-test('the stand target is mapped in the repository; only the site target waits for its site', () => {
+test('both hosting targets are mapped in the repository, each to its own site', () => {
   const rc = JSON.parse(readFileSync('.firebaserc', 'utf8'));
-  expect(rc.targets['le-pli-dev'].hosting.stand).toEqual(['le-pli-dev']);
-  expect(rc.targets['le-pli-dev'].hosting.site).toBeUndefined();
+  expect(rc.targets['le-pli-dev'].hosting).toEqual({ stand: ['le-pli-dev'], site: ['le-pli-site'] });
   const readme = readFileSync('README.md', 'utf8');
-  expect(readme).not.toContain('target:apply hosting stand');
-  expect(readme).toContain('target:apply hosting site');
+  expect(readme).toContain('https://stage.le-pli.dev');
+  expect(readme).toContain('https://le-pli-site.web.app');
+  expect(readme).not.toContain('target:apply');
 });
 
 test('no physical left or right in any site source, components included', () => {

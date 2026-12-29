@@ -41,7 +41,7 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
   /* Left to right whatever the page: the stage is placed by a transform measured from its inline start, and the
      book in it is the example's, which is written left to right. */
   .card-book { position: relative; aspect-ratio: 28 / 15; overflow: hidden; direction: ltr; }
-  .card-book.live { z-index: 1; } /* above the card's whole-card link, so the book takes its own pointer */
+  /* The book is a moving picture, not something to handle: it takes no pointer, so the whole card stays one link. */
   .card-book.live .drawing { visibility: hidden; }
   /* Until the book is live and fitted, only the drawing shows: no flash of unscaled pages. */
   .card-book:not(.live) :global(.stage) { visibility: hidden; }
@@ -52,7 +52,7 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
     inset-inline-start: 0;
     transform-origin: 0 0;
   }
-  .card-book :global(le-pli) { display: block; inline-size: 100%; block-size: 100%; --le-pli-room: 14px 6px; }
+  .card-book :global(le-pli) { display: block; inline-size: 100%; block-size: 100%; --le-pli-room: 14px 6px; pointer-events: none; }
 </style>
 
 <script>
@@ -114,12 +114,22 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
   for (const holder of holders) {
     near.observe(holder);
     fits.observe(holder);
-    // Coming to a card turns its book one leaf; from the last page it goes back to the first.
-    holder.closest('[data-capability]')?.addEventListener('pointerenter', () => {
+    // While the pointer is on a card its book turns by itself, a leaf every couple of seconds, and from the
+    // last page goes back to the first. Deliberately plain: the library is getting an auto-turn of its own,
+    // and this is to be replaced by it.
+    const card = holder.closest<HTMLElement>('[data-capability]');
+    let timer: number | undefined;
+    const turn = () => {
       const book = holder.querySelector<Book>('le-pli');
       if (!book || book.turning || !book.pageCount) return;
       if (!book.next()) book.page = 0;
+    };
+    card?.addEventListener('pointerenter', () => {
+      window.clearInterval(timer);
+      turn();
+      timer = window.setInterval(turn, 2200);
     });
+    card?.addEventListener('pointerleave', () => window.clearInterval(timer));
   }
   // A mouse plugged in or out, or the motion setting changed: look again.
   const again = () => { for (const holder of holders) { near.unobserve(holder); close(holder); near.observe(holder); } };

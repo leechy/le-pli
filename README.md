@@ -117,27 +117,19 @@ Both the stand and the site are on Firebase Hosting, in the Firebase project `le
 | Target | What | Built into | Address |
 |---|---|---|---|
 | `stand` | the stand (`stand/`) | `dist-stand/` | https://stage.le-pli.dev (and https://le-pli-dev.web.app, the project's default site, which it points at) |
-| `site` | the website (`site/`) | `site/dist/` | https://le-pli.dev once the second Hosting site exists; none yet |
+| `site` | the website (`site/`) | `site/dist/` | https://le-pli-site.web.app (the Hosting site `le-pli-site`); https://le-pli.dev once the domain is moved to it |
 
-State on 2026-12-29: `stage.le-pli.dev` is in DNS as an alias of `le-pli-dev.web.app` and its certificate was still
-being issued. `le-pli.dev` shows the stand until the website's Hosting site is created and the domain is moved to it;
-both are the owner's to do.
+State on 2026-12-29: `stage.le-pli.dev` serves the stand. `le-pli.dev` still shows the stand too, until the owner
+moves that domain from the Hosting site `le-pli-dev` to `le-pli-site` in the Firebase console.
 
 ```bash
 npm run stand:deploy   # builds the stand, deploys hosting:stand and the Firestore rules
 npm run site:deploy    # builds the site, deploys hosting:site
 ```
 
-Targets are mapped to real Hosting sites in `.firebaserc`, which is committed. The stand's mapping is there, so
-`npm run stand:deploy` works as it is. The site's is not: the second Hosting site does not exist yet. Once the
-project's owner has created it in the Firebase console (Hosting → Add another site), map it and commit the change:
-
-```bash
-firebase target:apply hosting site <id of the second Hosting site>
-```
-
-Until then `npm run site:deploy` fails. From this branch deploy only the
-website (`npm run site:deploy`, which is `--only hosting:site`); the stand is deployed from the library's branch.
+Both targets are mapped to their Hosting sites in `.firebaserc`, which is committed, so the two commands work as
+they are. Each deploys only its own target: deploy the website from the branch that has `site/`, the stand from the
+library's branch.
 
 ## Development
 
