@@ -41,13 +41,12 @@ const attributes = (attrs: Record<string, string>): string =>
   Object.entries(attrs).map(([name, value]) => ` ${name}="${value}"`).join('');
 const indent = (text: string): string => text.split('\n').map((line) => (line ? `  ${line}` : line)).join('\n');
 
-/** The complete snippet a reader would copy: the import, the book, its styles. */
+/** The complete snippet a reader would copy: the import (or the example's script), the book, its styles. */
 export function exampleSource(example: Example): string {
-  const written = file(example.slug, 'source.txt');
-  if (written) return written.trim();
   const { html, css } = exampleFiles(example.slug);
+  // An example whose point is its script has a script.txt; the markup and styles still come from its two files.
   return [
-    `import 'le-pli-element/define';`,
+    file(example.slug, 'script.txt')?.trim() ?? `import 'le-pli-element/define';`,
     '',
     `<le-pli${attributes(example.attrs)}>`,
     indent(html),

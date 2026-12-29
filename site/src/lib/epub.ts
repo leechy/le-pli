@@ -14,6 +14,8 @@ export interface Chapter {
 export interface Epub {
   title: string;
   chapters: Chapter[];
+  /** The book was longer than this reader takes; these are its first chapters and blocks. */
+  truncated: boolean;
 }
 
 export type EpubProblem = 'not-zip' | 'no-container' | 'no-package' | 'empty' | 'too-large';
@@ -27,10 +29,41 @@ export class EpubError extends Error {
 
 /** Larger files are refused before they are opened. */
 export const MAX_BYTES = 20 * 1024 * 1024;
-/** A book is cut off after this many blocks: enough for a demo, and a bound on what one file can make us build. */
+// What one file can make the page do is bounded four ways. The first two refuse the file ('too-large'); the
+// other two keep what was read so far and mark the book as truncated.
+/** Text unpacked from the file, in characters, over all its documents: a small zip can hold a huge one. */
+const MAX_CHARS = 8_000_000;
+/** Documents read from the spine. */
+const MAX_SPINE = 500;
+/** Headings and paragraphs kept. */
 const MAX_BLOCKS = 4000;
+/** One block's text; a longer one is shortened and ends with an ellipsis. */
+const MAX_BLOCK_CHARS = 20_000;
 
 const clean = (text: string | null | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Unpacks one entry as text, giving up as soon as it has produced more than `limit` characters: the entry is
+ * inflated piece by piece, so a bomb is dropped long before it is whole.
+ */
+function unpack(entry: JSZip.JSZipObject, limit: number): Promise<string> {
+  return new Promise((done, fail) => {
+    const parts: string[] = [];
+    let length = 0;
+    const stream = entry.internalStream('string');
+    stream
+      .on('data', (part: string) => {
+        length += part.length;
+        if (length > limit) {
+          stream.pause();
+          fail(new EpubError('too-large'));
+        } else parts.push(part);
+      })
+      .on('error', () => fail(new EpubError('not-zip')))
+      .on('end', () => done(parts.join('')))
+      .resume();
+  });
+}
 
 /** Parses without running anything: a DOMParser document is inert (no scripts, no loads). */
 function parse(text: string, type: DOMParserSupportedType): Document | null {
@@ -61,12 +94,22 @@ export async function readEpub(data: ArrayBuffer): Promise<Epub> {
     throw new EpubError('not-zip');
   }
 
-  const containerText = await zip.file('META-INF/container.xml')?.async('string');
+  // Everything unpacked draws on one budget.
+  let budget = MAX_CHARS;
+  const text = async (path: string): Promise<string | undefined> => {
+    const entry = zip.file(path);
+    if (!entry) return undefined;
+    const content = await unpack(entry, budget);
+    budget -= content.length;
+    return content;
+  };
+
+  const containerText = await text('META-INF/container.xml');
   const container = containerText ? parse(containerText, 'application/xml') : null;
   const packagePath = container ? byLocalName(container, 'rootfile')[0]?.getAttribute('full-path') : null;
   if (!packagePath) throw new EpubError('no-container');
 
-  const packageText = await zip.file(packagePath)?.async('string');
+  const packageText = await text(packagePath);
   const pkg = packageText ? parse(packageText, 'application/xml') : null;
   if (!pkg) throw new EpubError('no-package');
 
@@ -77,12 +120,14 @@ export async function readEpub(data: ArrayBuffer): Promise<Epub> {
   }
 
   const chapters: Chapter[] = [];
+  const spine = byLocalName(pkg, 'itemref');
+  let truncated = spine.length > MAX_SPINE;
   let total = 0;
-  for (const ref of byLocalName(pkg, 'itemref')) {
+  for (const ref of spine.slice(0, MAX_SPINE)) {
     const href = hrefs.get(ref.getAttribute('idref') ?? '');
-    const text = href ? await zip.file(resolve(packagePath, href))?.async('string') : undefined;
-    if (!text) continue;
-    const doc = parse(text, 'application/xhtml+xml') ?? parse(text, 'text/html');
+    const source = href ? await text(resolve(packagePath, href)) : undefined;
+    if (!source) continue;
+    const doc = parse(source, 'application/xhtml+xml') ?? parse(source, 'text/html');
     if (!doc) continue;
     // Their text is not the book's text.
     for (const el of [...doc.getElementsByTagName('*')]) if (el.localName === 'script' || el.localName === 'style') el.remove();
@@ -91,17 +136,21 @@ export async function readEpub(data: ArrayBuffer): Promise<Epub> {
     for (const el of doc.getElementsByTagName('*')) {
       const heading = /^h[1-3]$/.test(el.localName);
       if (!heading && el.localName !== 'p') continue;
-      const content = clean(el.textContent);
+      let content = clean(el.textContent);
       if (!content) continue;
+      if (content.length > MAX_BLOCK_CHARS) content = `${content.slice(0, MAX_BLOCK_CHARS)}…`;
       blocks.push({ kind: heading ? 'heading' : 'paragraph', text: content });
       if (++total >= MAX_BLOCKS) break;
     }
     if (blocks.length) {
       chapters.push({ title: blocks.find((b) => b.kind === 'heading')?.text ?? `Chapter ${chapters.length + 1}`, blocks });
     }
-    if (total >= MAX_BLOCKS) break;
+    if (total >= MAX_BLOCKS) {
+      truncated = true;
+      break;
+    }
   }
   if (!chapters.length) throw new EpubError('empty');
 
-  return { title: clean(byLocalName(pkg, 'title')[0]?.textContent) || 'Untitled', chapters };
+  return { title: clean(byLocalName(pkg, 'title')[0]?.textContent) || 'Untitled', chapters, truncated };
 }

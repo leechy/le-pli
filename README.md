@@ -116,8 +116,12 @@ Both the stand and the site are on Firebase Hosting, in the Firebase project `le
 
 | Target | What | Built into | Address |
 |---|---|---|---|
-| `stand` | the stand (`stand/`) | `dist-stand/` | https://le-pli-dev.web.app — the project's default site; it stays here |
-| `site` | the website (`site/`) | `site/dist/` | none yet: the second Hosting site has not been created |
+| `stand` | the stand (`stand/`) | `dist-stand/` | https://stage.le-pli.dev (and https://le-pli-dev.web.app, the project's default site, which it points at) |
+| `site` | the website (`site/`) | `site/dist/` | https://le-pli.dev once the second Hosting site exists; none yet |
+
+State on 2026-12-29: `stage.le-pli.dev` is in DNS as an alias of `le-pli-dev.web.app` and its certificate was still
+being issued. `le-pli.dev` shows the stand until the website's Hosting site is created and the domain is moved to it;
+both are the owner's to do.
 
 ```bash
 npm run stand:deploy   # builds the stand, deploys hosting:stand and the Firestore rules
@@ -132,9 +136,8 @@ project's owner has created it in the Firebase console (Hosting → Add another 
 firebase target:apply hosting site <id of the second Hosting site>
 ```
 
-Until then `npm run site:deploy` fails. When a
-domain is chosen for the website, the site takes it and the stand may move to a subdomain; until then no subdomain
-is needed.
+Until then `npm run site:deploy` fails. From this branch deploy only the
+website (`npm run site:deploy`, which is `--only hosting:site`); the stand is deployed from the library's branch.
 
 ## Development
 

@@ -123,3 +123,19 @@ for (const path of ['/', '/examples/']) {
     expect(errors).toEqual([]);
   });
 }
+
+test('a card book is placed the same way whatever the page direction', async ({ page }) => {
+  await page.setViewportSize(wide);
+  await gotoHome(page);
+  const card = page.locator('[data-capability]').first();
+  await card.scrollIntoViewIfNeeded();
+  await slow.poll(() => card.locator('le-pli').count()).toBe(1);
+  const centred = async () => {
+    const c = (await card.locator('[data-card-book]').boundingBox())!, b = (await card.locator('le-pli').boundingBox())!;
+    return Math.abs((b.x + b.width / 2) - (c.x + c.width / 2)) < 2;
+  };
+  await slow.poll(centred).toBe(true);
+  await page.evaluate(() => { document.documentElement.dir = 'rtl'; window.dispatchEvent(new Event('resize')); });
+  await page.waitForTimeout(500);
+  expect(await centred()).toBe(true);
+});

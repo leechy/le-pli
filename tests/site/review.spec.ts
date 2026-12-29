@@ -139,6 +139,9 @@ test('no physical left or right in any site source, components included', () => 
   expect(files.length).toBeGreaterThan(10);
   const bad = files.filter((f) => /\b(margin|padding|border|inset)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m.test(readFileSync(f, 'utf8')));
   expect(bad).toEqual([]);
+  // A four-value padding or margin names a left and a right side too, unless both are the same.
+  const lopsided = files.filter((f) => [...readFileSync(f, 'utf8').matchAll(/\b(?:padding|margin):[ \t]*([^\s;]+)[ \t]+([^\s;]+)[ \t]+([^\s;]+)[ \t]+([^\s;]+);/g)].some((m) => m[2] !== m[4]));
+  expect(lopsided).toEqual([]);
 });
 
 test('320px with the longest install command: still no sideways scroll', async ({ page }) => {

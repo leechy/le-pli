@@ -9,6 +9,7 @@ interface Props {
 const { locale } = Astro.props;
 const messages = {
   pages: t(locale, 'epub.pages'),
+  partial: t(locale, 'epub.pagesPartial'),
   'not-zip': t(locale, 'epub.notEpub'),
   'no-container': t(locale, 'epub.notEpub'),
   'no-package': t(locale, 'epub.notEpub'),
@@ -40,14 +41,6 @@ const messages = {
   .choose input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
   .status { font-size: 13px; color: var(--muted); min-block-size: 1.6em; }
   .note { font-size: 14px; color: var(--muted); max-inline-size: 520px; }
-  /* The element pages are measured in: laid out like a page, off screen. */
-  :global(.chapter.measure) {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: -200vw;
-    visibility: hidden;
-    overflow: hidden;
-  }
 </style>
 
 <script>
@@ -93,7 +86,7 @@ const messages = {
       book!.replaceChildren(...pages.map((blocks) => renderPage(blocks, document, PAGE_CLASS)));
       watchPage();
       book!.page = Math.max(0, keep ? pages.findIndex((p) => p.includes(keep)) : 0);
-      say(messages.pages.replace('{title}', epub.title).replace('{n}', String(pages.length)));
+      say((epub.truncated ? messages.partial : messages.pages).replace('{title}', epub.title).replace('{n}', String(pages.length)));
     }
 
     async function show(data: ArrayBuffer): Promise<void> {

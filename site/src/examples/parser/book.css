@@ -16,3 +16,10 @@
 .chapter p {
   margin: 0 0 0.75em;
 }
+/* The element pages are measured in: laid out like a page, never seen, never taller than a page. */
+.chapter.measure {
+  position: absolute;
+  top: 0;
+  visibility: hidden;
+  overflow: hidden;
+}

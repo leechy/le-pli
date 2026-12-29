@@ -38,7 +38,9 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
 </div>
 
 <style>
-  .card-book { position: relative; aspect-ratio: 28 / 15; overflow: hidden; }
+  /* Left to right whatever the page: the stage is placed by a transform measured from its inline start, and the
+     book in it is the example's, which is written left to right. */
+  .card-book { position: relative; aspect-ratio: 28 / 15; overflow: hidden; direction: ltr; }
   .card-book.live { z-index: 1; } /* above the card's whole-card link, so the book takes its own pointer */
   .card-book.live .drawing { visibility: hidden; }
   /* Until the book is live and fitted, only the drawing shows: no flash of unscaled pages. */
@@ -80,13 +82,27 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
     if (!book || !stage.isConnected) return stage.remove(); // not live here, or the card left meanwhile
     holder.classList.add('live');
     fit(holder, stage);
-    new ResizeObserver(() => fit(holder, stage)).observe(holder);
   }
 
   function close(holder: HTMLElement): void {
     holder.querySelector('.stage')?.remove(); // disconnecting <le-pli> frees its canvas
     holder.classList.remove('live');
   }
+
+  // One observer for all the cards, for the life of the page: nothing is created per book, so nothing is left
+  // behind when a book is torn down.
+  const fits = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const holder = entry.target as HTMLElement, stage = holder.querySelector<HTMLElement>('.stage');
+      if (stage) fit(holder, stage);
+    }
+  });
+  window.addEventListener('resize', () => {
+    for (const holder of holders) {
+      const stage = holder.querySelector<HTMLElement>('.stage');
+      if (stage) fit(holder, stage);
+    }
+  });
 
   const near = new IntersectionObserver((entries) => {
     for (const entry of entries) {
@@ -97,6 +113,7 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
   }, { rootMargin: '200px' });
   for (const holder of holders) {
     near.observe(holder);
+    fits.observe(holder);
     // Coming to a card turns its book one leaf; from the last page it goes back to the first.
     holder.closest('[data-capability]')?.addEventListener('pointerenter', () => {
       const book = holder.querySelector<Book>('le-pli');

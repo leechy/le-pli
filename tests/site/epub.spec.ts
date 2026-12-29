@@ -22,7 +22,7 @@ const give = (page: Page, name: string, buffer: Buffer) =>
 const makeZip = (files: Record<string, string>): Promise<Buffer> => {
   const zip = new JSZip();
   for (const [name, text] of Object.entries(files)) zip.file(name, text);
-  return zip.generateAsync({ type: 'nodebuffer' });
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 };
 
 /** A minimal EPUB: each chapter is a list of XHTML body fragments. */
@@ -134,12 +134,12 @@ test('a paragraph taller than a page gets a page of its own', async ({ page }) =
   expect(texts).toEqual(['Short.', 'word w', 'After.']);
 });
 
-test('the shown source is the three calls, not the placeholder', async ({ page }) => {
+test('the shown source has the three calls', async ({ page }) => {
   await open(page);
   const shown = await page.locator('[data-source] pre').innerText();
   expect(shown).toContain('readEpub');
   expect(shown).toContain('paginate');
-  expect(shown).not.toContain('Loading');
+  expect(shown).toContain('renderPage');
 });
 
 test('the file never leaves the browser', async ({ page }) => {
@@ -161,4 +161,61 @@ test('a narrower window cuts the book again, and still nothing overflows', async
   await expect.poll(() => count(page), { timeout: 10000 }).toBeGreaterThan(wide);
   const over = await page.locator('[data-example-book] le-pli-page').evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1).length);
   expect(over).toBe(0);
+});
+
+// ---- from the whole-branch review ----
+
+test('a book longer than the reader takes says it shows only the beginning', async ({ page }) => {
+  await open(page);
+  await sampleReady(page);
+  const many = Array.from({ length: 4100 }, (_, i) => `<p>Paragraph ${i}.</p>`).join('');
+  await give(page, 'long.epub', await makeEpub({ title: 'Endless', chapters: [[many]] }));
+  await expect(page.locator('[data-epub-status]')).toContainText(/beginning/i, { timeout: 30000 });
+  await expect(page.locator('[data-epub-status]')).toContainText('Endless');
+});
+
+test('a small file that unpacks into a huge one is refused, and the sample stays', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page);
+  await sampleReady(page);
+  const before = await count(page);
+  // About 12 million characters, a few kilobytes zipped.
+  const bomb = await makeEpub({ title: 'Bomb', chapters: [['<p>' + 'a '.repeat(6_000_000) + '</p>']] });
+  expect(bomb.length).toBeLessThan(200_000);
+  await give(page, 'bomb.epub', bomb);
+  await expect(page.locator('[data-epub-status]')).toContainText(/too large/i, { timeout: 30000 });
+  expect(await count(page)).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test('a file with hundreds of spine items is cut short, not ground through', async ({ page }) => {
+  await open(page);
+  await sampleReady(page);
+  const chapters = Array.from({ length: 700 }, (_, i) => [`<p>Item ${i}.</p>`]);
+  await give(page, 'spine.epub', await makeEpub({ title: 'Spine', chapters }));
+  await expect(page.locator('[data-epub-status]')).toContainText(/beginning/i, { timeout: 30000 });
+  await expect(page.locator('[data-example-book]')).not.toContainText('Item 650.');
+});
+
+test('one enormous paragraph is shortened', async ({ page }) => {
+  await open(page);
+  await sampleReady(page);
+  await give(page, 'para.epub', await makeEpub({ title: 'Para', chapters: [['<p>' + 'word '.repeat(10_000) + '</p>']] }));
+  await expect(page.locator('[data-epub-status]')).toContainText('Para');
+  const longest = await page.locator('[data-example-book] le-pli-page p').evaluateAll((els) => Math.max(...els.map((e) => e.textContent!.length)));
+  expect(longest).toBeLessThanOrEqual(20_001);
+});
+
+test('the shown source is the real script, markup and styles of the example', async ({ page }) => {
+  const { readFileSync } = await import('node:fs');
+  await open(page);
+  const shown = (await page.locator('[data-source] pre').innerText()).replace(/\s+/g, ' ');
+  const flat = (file: string) => readFileSync(`site/src/examples/parser/${file}`, 'utf8').trim().replace(/\s+/g, ' ');
+  expect(shown).toContain(flat('book.css'));
+  expect(shown).toContain(flat('book.html'));
+  expect(shown).toContain(flat('script.txt'));
+  // It cuts again when a page changes size, as the page itself does, and says where the two modules are.
+  expect(shown).toContain('ResizeObserver');
+  expect(shown).toContain('site/src/lib/epub.ts');
 });
