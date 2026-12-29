@@ -27,17 +27,6 @@ test('books exist only for cards near the screen', async ({ page }) => {
   await expect(page.locator('[data-card-book] svg').first()).toBeAttached();
 });
 
-test('on a touch screen the cards stay drawings', async ({ browser }) => {
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
-  const page = await ctx.newPage();
-  await gotoHome(page);
-  await page.locator('[data-capability]').first().scrollIntoViewIfNeeded();
-  await page.waitForTimeout(800);
-  expect(await page.locator('[data-card-book] le-pli').count()).toBe(0);
-  await expect(page.locator('[data-card-book] svg').first()).toBeVisible();
-  await ctx.close();
-});
-
 test('with reduced motion the cards stay drawings', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize(wide);
@@ -182,4 +171,73 @@ test('a card book turns by itself while the pointer is on the card, and stops wh
   const rest = await at();
   await page.waitForTimeout(4000);
   expect(await at()).toBe(rest);
+});
+
+// ---- touch screens: no pointer to hover with, so the card nearest the middle of the screen plays ----
+
+async function phone(browser: import('@playwright/test').Browser, options: object = {}) {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, ...options });
+  const page = await ctx.newPage();
+  await gotoHome(page);
+  // Some engines report a fine pointer even with touch emulated; then this is the mouse behaviour, tested above.
+  test.skip(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches), 'no touch-only emulation here');
+  return { ctx, page };
+}
+const centre = (page: import('@playwright/test').Page, n: number) =>
+  page.locator('[data-capability]').nth(n).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+const liveCards = (page: import('@playwright/test').Page) =>
+  page.locator('[data-capability]').evaluateAll((cards) => cards.map((c, i) => (c.querySelector('le-pli') ? i : -1)).filter((i) => i >= 0));
+
+test('touch: only the card in the middle of the screen holds a book, and it turns by itself', async ({ browser }) => {
+  const { ctx, page } = await phone(browser);
+  await centre(page, 0);
+  await slow.poll(() => liveCards(page)).toEqual([0]);
+  const b = page.locator('[data-capability]').first().locator('le-pli');
+  await slow.poll(() => b.evaluate((el: any) => el.pageCount ?? 0).catch(() => 0)).toBeGreaterThan(1);
+  const start = await b.evaluate((el: any) => el.page);
+  await slow.poll(() => b.evaluate((el: any) => el.page)).not.toBe(start);
+  await ctx.close();
+});
+
+test('touch: scrolling another card to the middle moves the book there', async ({ browser }) => {
+  const { ctx, page } = await phone(browser);
+  await centre(page, 0);
+  await slow.poll(() => liveCards(page)).toEqual([0]);
+  await centre(page, 2);
+  await slow.poll(() => liveCards(page)).toEqual([2]);
+  await expect(page.locator('[data-capability]').first().locator('[data-card-book] svg')).toBeVisible();
+  await ctx.close();
+});
+
+test('touch: no card book while the cards are off screen, or the middle card has none', async ({ browser }) => {
+  const { ctx, page } = await phone(browser);
+  await page.waitForTimeout(800);
+  expect(await liveCards(page)).toEqual([]); // the grid is below the first screen
+  await centre(page, 0);
+  await slow.poll(() => liveCards(page)).toEqual([0]);
+  await centre(page, 5); // the parser card is always a drawing
+  await slow.poll(() => liveCards(page)).toEqual([]);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(600);
+  expect(await liveCards(page)).toEqual([]);
+  await ctx.close();
+});
+
+test('touch: with reduced motion the cards stay drawings', async ({ browser }) => {
+  const { ctx, page } = await phone(browser, { reducedMotion: 'reduce' });
+  await centre(page, 0);
+  await page.waitForTimeout(1200);
+  expect(await liveCards(page)).toEqual([]);
+  await ctx.close();
+});
+
+test('touch: a tap on the playing card still opens the example', async ({ browser }) => {
+  const { ctx, page } = await phone(browser);
+  await centre(page, 0);
+  await slow.poll(() => liveCards(page)).toEqual([0]);
+  // By position: the card's link lies over the book, which is the point.
+  const box = (await page.locator('[data-capability]').first().locator('[data-card-book]').boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page).toHaveURL(/\/examples\/spread\/$/);
+  await ctx.close();
 });

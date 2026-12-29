@@ -1,7 +1,9 @@
 ---
-// The picture in a capability card. A drawing; and for a mouse, when the card is near the screen, a small live
-// book made of the first pages of that card's example. Touch screens keep the drawing: a book in a scrolling
-// page is a place where scrolling gets stuck, until le-pli lets vertical gestures through.
+// The picture in a capability card: a drawing, and in its place a small live book made of the first pages of
+// that card's example. The book is a moving picture, not something to handle: it takes no pointer and no touch,
+// so the whole card stays one link and nothing gets in the way of scrolling. With a mouse, every card near the
+// screen holds a book and the one under the pointer turns. On touch screens one card at a time holds a book and
+// turns: the one nearest the middle of the screen.
 // The live book is a picture of the example, hidden from assistive technology: its headings and text are the
 // example's, and the card already says what it is.
 import CapabilityDrawing from './CapabilityDrawing.astro';
@@ -104,35 +106,89 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
     }
   });
 
+  // A leaf every couple of seconds, and from the last page back to the first. Deliberately plain: the library
+  // is getting an auto-turn of its own, and this is to be replaced by it.
+  const EVERY = 2200;
+  function turn(holder: HTMLElement): void {
+    const book = holder.querySelector<Book>('le-pli');
+    if (!book || book.turning || !book.pageCount) return;
+    if (!book.next()) book.page = 0;
+  }
+
+  // ---- With a mouse: every card near the screen holds a book, and the one under the pointer turns. ----
   const near = new IntersectionObserver((entries) => {
+    if (!mouse.matches) return; // without a mouse the middle card plays instead (below)
     for (const entry of entries) {
       const holder = entry.target as HTMLElement;
-      if (entry.isIntersecting && mouse.matches && !calm.matches) void open(holder);
+      if (entry.isIntersecting && !calm.matches) void open(holder);
       else close(holder);
     }
   }, { rootMargin: '200px' });
+
+  // ---- Without one (touch): there is nothing to hover with, so the card nearest the middle of the screen
+  // plays, one book at a time. The book takes no touch, so it never gets in the way of scrolling. ----
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-capability]')];
+  let playing: HTMLElement | null = null;
+  let playTimer: number | undefined;
+
+  function play(holder: HTMLElement | null): void {
+    if (holder === playing) return;
+    window.clearInterval(playTimer);
+    if (playing) close(playing);
+    playing = holder;
+    if (!holder) return;
+    void open(holder);
+    playTimer = window.setInterval(() => turn(holder), EVERY);
+  }
+
+  /** The card whose middle is nearest the middle of the screen, if that middle is on screen at all. */
+  function middleCard(): HTMLElement | null {
+    const middle = window.innerHeight / 2;
+    let best: HTMLElement | null = null, least = Infinity;
+    for (const card of cards) {
+      const box = card.getBoundingClientRect(), at = box.top + box.height / 2;
+      if (at < 0 || at > window.innerHeight) continue;
+      const away = Math.abs(at - middle);
+      if (away < least) { least = away; best = card; }
+    }
+    return best;
+  }
+
+  let asked = false;
+  function look(): void {
+    if (asked) return;
+    asked = true;
+    requestAnimationFrame(() => {
+      asked = false;
+      if (mouse.matches || calm.matches) return play(null);
+      const holder = middleCard()?.querySelector<HTMLElement>('[data-card-book]') ?? null;
+      play(holder && holders.includes(holder) ? holder : null); // a card with no book (the parser's) plays nothing
+    });
+  }
+  window.addEventListener('scroll', look, { passive: true });
+  window.addEventListener('resize', look);
+  look();
+
   for (const holder of holders) {
     near.observe(holder);
     fits.observe(holder);
-    // While the pointer is on a card its book turns by itself, a leaf every couple of seconds, and from the
-    // last page goes back to the first. Deliberately plain: the library is getting an auto-turn of its own,
-    // and this is to be replaced by it.
+    // While the pointer is on a card its book turns by itself.
     const card = holder.closest<HTMLElement>('[data-capability]');
     let timer: number | undefined;
-    const turn = () => {
-      const book = holder.querySelector<Book>('le-pli');
-      if (!book || book.turning || !book.pageCount) return;
-      if (!book.next()) book.page = 0;
-    };
     card?.addEventListener('pointerenter', () => {
+      if (!mouse.matches) return;
       window.clearInterval(timer);
-      turn();
-      timer = window.setInterval(turn, 2200);
+      turn(holder);
+      timer = window.setInterval(() => turn(holder), EVERY);
     });
     card?.addEventListener('pointerleave', () => window.clearInterval(timer));
   }
   // A mouse plugged in or out, or the motion setting changed: look again.
-  const again = () => { for (const holder of holders) { near.unobserve(holder); close(holder); near.observe(holder); } };
+  const again = () => {
+    play(null);
+    for (const holder of holders) { near.unobserve(holder); close(holder); near.observe(holder); }
+    look();
+  };
   mouse.addEventListener('change', again);
   calm.addEventListener('change', again);
 </script>
