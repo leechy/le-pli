@@ -1,7 +1,7 @@
 // <le-pli>: a book of <le-pli-page> children that turn like paper. All the book's logic is in the core (`le-pli`):
 // this element only builds its shadow root, reads its attributes and properties, follows its size and children,
 // and turns the book's notifications into DOM events. It never writes to its children or to its own attributes.
-import { SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Interaction, type JumpOptions, type Look, type Section, type View } from 'le-pli';
+import { SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Hand, type Interaction, type JumpOptions, type Look, type Section, type View } from 'le-pli';
 import { Base, upgradeProperties } from './base';
 import type { LePliPageElement } from './le-pli-page';
 
@@ -156,10 +156,13 @@ export class LePliElement extends Base {
     this.#look = { ...(value ?? {}) };
     if (this.#view) { this.#view.look = this.#look; if (!this.#book.turning) this.#view.draw(); }
   }
-  /** Turns to the next page (spread) as a hand would; false when there is none or a page is turning. */
-  next(): boolean { return this.#view?.flip('forward') ?? false; }
+  /**
+   * Turns to the next page (spread) as a hand would; false when there is none or a finger holds one. `hand`: where it takes
+   * the page (`finger`), how far down it goes on the way (`drift`), how fast (`speed`), a stop halfway (`pause`, ms).
+   */
+  next(hand?: Hand): boolean { return this.#view?.flip('forward', hand) ?? false; }
   /** Turns back a page (spread) as a hand would; false when there is none or a page is turning. */
-  prev(): boolean { return this.#view?.flip('backward') ?? false; }
+  prev(hand?: Hand): boolean { return this.#view?.flip('backward', hand) ?? false; }
   /**
    * Leafs through to a page (0-based), however far, in about a second. `finger`: where the thumb holds the paper back, in
    * fractions of the page (x from the spine, y from the top); left out, somewhere on its lower part, never the same twice.

@@ -106,3 +106,9 @@ test('needs(): the pages around the open one, and on a jump those that will be s
   for (const p of seen) expect(jump).toContain(p);
   expect(make(3).needs().sort()).toEqual([0, 1, 2]);
 });
+
+test('when a turn or a jump is said to be over, the book is there already', () => {
+  const b = make(20, { page: 1 }), seen: unknown[] = []; b.onturnend = () => seen.push([b.page, b.frame().left]); b.onpagechange = d => seen.push(d.page);
+  b.flip('forward', 0); play(b); b.goToPage(19, 5000); play(b, 5000); b.goToPage(0, 9000); play(b, 9000);
+  expect(seen).toEqual([[3, 3], 3, [19, 19], 19, [0, null], 0]);
+});

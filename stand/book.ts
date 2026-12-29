@@ -3,6 +3,7 @@
 // ?thickness=0.5&fall=60… : model parameters over the paper's own (the component's unstable `values` property).
 import 'le-pli-element/define';
 import { LOOK, PAPERS } from 'le-pli';
+import { createAutoplay } from 'le-pli/autoplay';
 import type { LePliElement } from 'le-pli-element';
 import { makeBook, scaleType } from './book-pages';
 import { assetsReady } from './fixture';
@@ -37,7 +38,7 @@ const applyLook = (): void => {
 };
 applyLook();
 const values: Record<string, number> = {};
-for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', 'pages', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
+for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', 'pages', 'auto', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
 el.values = values;
 el.paper = params.get('paper') ?? 'book';
 el.perspective = Number(params.get('perspective') ?? 0.4);
@@ -58,6 +59,7 @@ bar.innerHTML = `
   <label>view <select data-ui=display><option value=spread>spread</option><option value=single${el.display === 'single' ? ' selected' : ''}>single page</option></select></label>
   <label>mode <select data-ui=interaction>${['turn', 'read', 'select'].map(m => `<option${m === el.interaction ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
   <label><input type=checkbox data-ui=tap${el.tapToTurn ? ' checked' : ''}> tap turns</label>
+  <label><input type=checkbox data-ui=auto> turns by itself, every <input type=number data-ui=interval min=0.5 max=30 step=0.5 value=${Number(params.get('auto')) || 6} style="width:3.5em"> s</label>
   <label><input type=checkbox data-ui=side${params.has('side') ? ' checked' : ''}> side view</label>
   <label>single page: other half at <output data-out=opening>${el.opening}°</output><input type=range data-ui=opening min=90 max=180 step=1 value=${el.opening}></label>
   <label>shows through <output data-out=show>${el.showThrough}</output><input type=range data-ui=show min=0 max=1 step=0.05 value=${el.showThrough}></label>
@@ -77,6 +79,16 @@ ui<HTMLSelectElement>('interaction').onchange = e => { el.interaction = (e.targe
 let bend: number | undefined;
 ui<HTMLInputElement>('bend').oninput = e => { bend = Number((e.target as HTMLInputElement).value); bar.querySelector('[data-out=bend]')!.textContent = String(bend); };
 ui<HTMLFormElement>('goto').onsubmit = e => { e.preventDefault(); el.goToPage(Number(new FormData(e.target as HTMLFormElement).get('page')), { bend }); };
+// Turning by itself (?auto, or ?auto=2 for every 2 s): a touch on the book stops it, the box starts it again.
+let auto: ReturnType<typeof createAutoplay> | null = null;
+function autoplay(on: boolean): void {
+  auto?.dispose(); auto = null; ui<HTMLInputElement>('auto').checked = on; if (!on) return;
+  auto = createAutoplay(el, { interval: Number(ui<HTMLInputElement>('interval').value) * 1000, onchange: running => { ui<HTMLInputElement>('auto').checked = running; } });
+  auto.start();
+}
+ui<HTMLInputElement>('auto').onchange = e => autoplay((e.target as HTMLInputElement).checked);
+ui<HTMLInputElement>('interval').onchange = () => { if (auto?.running) autoplay(true); };
+if (params.has('auto')) autoplay(true);
 ui<HTMLInputElement>('tap').onchange = e => { el.tapToTurn = (e.target as HTMLInputElement).checked; };
 ui<HTMLInputElement>('side').onchange = e => { sideView((e.target as HTMLInputElement).checked); };
 ui<HTMLInputElement>('opening').oninput = e => { el.opening = Number((e.target as HTMLInputElement).value); bar.querySelector('[data-out=opening]')!.textContent = `${el.opening}°`; };

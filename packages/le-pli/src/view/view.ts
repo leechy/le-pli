@@ -5,7 +5,7 @@ import { createCapturer } from '../capture';
 import { supportsHtmlInCanvas } from '../capture/html-in-canvas';
 import type { PageCapture, Size } from '../capture/types';
 import { watchElement } from '../capture/watch';
-import type { Answer, Book, Direction, JumpOptions, PointerKind, Touch } from '../book';
+import type { Answer, Book, Direction, Hand, JumpOptions, PointerKind, Touch } from '../book';
 import { underPoint } from './under';
 import { LOOK_RAISED, SHOW_THROUGH, createSheetRenderer, type Highlight, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
 
@@ -28,7 +28,7 @@ export interface View {
   /** Lets go of every finger the view holds or waits on (the book's turn is the caller's to cancel). */
   release(): void;
   /** Turns a leaf with no finger (book.flip) and plays it; false when it cannot. */
-  flip(direction: Direction): boolean;
+  flip(direction: Direction, hand?: Hand): boolean;
   /** Leafs through to a page (book.goToPage) and plays it; false when it cannot. */
   goToPage(page: number, options?: JumpOptions): boolean;
   /** Frees the GPU resources and listeners; safe to call more than once. */
@@ -167,7 +167,8 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     if (page === null) return null;
     const own = picture(page); if (own || !book.turning) return own;
     let best = -1; const same = book.display === 'spread' ? 2 : 1;
-    elements.forEach((_, i) => { if ((i - page) % same === 0 && (best < 0 || Math.abs(i - page) < Math.abs(best - page)) && picture(i)) best = i; });
+    // (Never a cover for a page of the book: that would show.)
+    elements.forEach((_, i) => { if ((i - page) % same === 0 && book.isCover(i) === book.isCover(page) && (best < 0 || Math.abs(i - page) < Math.abs(best - page)) && picture(i)) best = i; });
     return best < 0 ? null : picture(best);
   };
   /** At rest with an open page still to be captured (the book was set to a far one): what was drawn last stays meanwhile. */
@@ -350,8 +351,8 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       fingers.clear(); waiting.clear();
       if (!book.turning) view.draw();
     },
-    flip(direction) {
-      if (disposed || !book.flip(direction, performance.now())) return false;
+    flip(direction, hand) {
+      if (disposed || !book.flip(direction, performance.now(), hand)) return false;
       view.draw(); schedule();
       return true;
     },

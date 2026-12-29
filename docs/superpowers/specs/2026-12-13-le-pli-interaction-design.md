@@ -203,6 +203,9 @@ scrolling are the browser's own. The other pages stay in the canvas, to be captu
 slots (assigned by hand; the children are not touched). A page changed while it lay open is captured anew as it is turned:
 for a frame or two its old picture may show. `createView` without `onrest` works as before.
 
+Pages are laid out in whole px, size and place: at a fraction of one the lines of a page were rounded one way where it lay
+and another in its picture, and jumped as it turned.
+
 ### A jump over many pages: `goToPage(page, { finger, bend })` (2026-12-29)
 
 - **A stream:** the leaves go over one after another, hurrying in the middle. A few pages: all of them. Many: at most 12,
@@ -219,11 +222,24 @@ for a frame or two its old picture may show. `createView` without `onrest` works
   order they are seen. One that is not there yet flies by as its nearest neighbour. (Before: every page of the book, 836 MB
   for 100 pages.) Of pages the browser paints itself only those that changed are taken again.
 
+### A hand from code, and turning by itself (2026-12-29)
+
+- **`next(hand)`, `prev(hand)`:** a made-up hand on the real paper. `finger`: where it takes the page, in fractions (x from
+  the spine, y from the top; back with one page shown, only y counts); `drift`: how far down it goes on the way (up:
+  negative), which turns the page aslant; `speed` (1 as usual); `pause`: a stop halfway, ms. Left out, all is as before. A hand with
+  a drift takes the paper along the spine with it (a finger slides over it), the more the greater the drift.
+- **`createAutoplay(book, options)`** is in a file of its own, `le-pli/autoplay`, and uses only the book's public methods.
+  Every turn has a hand of its own: mostly by the edge, now and then by a corner or further in, and never straight across:
+  the higher it takes the page, the steeper it comes down on its way; from the bottom it goes up a little. Or `finger` says
+  where, or `hand()` gives the whole of it. `interval` 6 s, a little uneven; the first turn sooner. At the end it leafs back
+  to the first page, or stops (`atEnd`).
+- **A touch or a key** on the book stops it, for good or until `resumeAfter` ms have passed since the last one. The wheel
+  does not: a site scrolled past the book is not a hand on it. It waits while the book or the tab is not seen, and does
+  not begin by itself with reduced motion.
+- A tap still turns by the edge, wherever it falls.
+
 ### Later
 
-- **A hand from code:** `next()` and `prev()` take the hand's place, path and speed. **Turning by itself** is built on that
-  in a file of its own, not in the library's core (few need it): a place and path different each time or given, an
-  interval, a touch stops it.
 - **Scrolling the site over the book:** vertical swipes, by touch above all, may be let through to the page's own scrolling.
   Details to be discussed.
 - **Shadows** (between leaves in the air, and in general) wait until after the framework components. They live in the

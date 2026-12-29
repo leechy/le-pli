@@ -25,6 +25,8 @@ export interface BookLayout {
 /**
  * Pages keep `aspect` (width / height of one page) and are as large as fits inside the box less the room,
  * two side by side in a spread, centred. `box.height` null: the height follows from the width.
+ * Everything is in whole px: a page at a fraction of one has its lines rounded one way where it lies and another in its
+ * picture, and they would jump (or break elsewhere) as it turns.
  */
 export function layoutBook(box: { width: number; height: number | null }, o: { display: Display; aspect: number; room: Room }): BookLayout {
   const { room } = o, across = o.display === 'spread' ? 2 : 1;
@@ -32,14 +34,14 @@ export function layoutBook(box: { width: number; height: number | null }, o: { d
   const width = Math.max(0, box.width - room.left - room.right);
   let pageWidth = width / across;
   if (box.height !== null) pageWidth = Math.min(pageWidth, Math.max(0, box.height - room.top - room.bottom) * aspect);
-  pageWidth = Math.max(0, pageWidth);
-  const pageHeight = pageWidth / aspect;
+  pageWidth = Math.max(0, Math.floor(pageWidth + 1e-6));
+  const pageHeight = Math.round(pageWidth / aspect);
   const height = box.height ?? pageHeight + room.top + room.bottom;
   const free = Math.max(0, height - room.top - room.bottom - pageHeight);
-  const left = room.left + (width - pageWidth * across) / 2;
+  const left = Math.floor(room.left + (width - pageWidth * across) / 2);
   return {
     page: { width: pageWidth, height: pageHeight },
-    spine: { x: o.display === 'spread' ? left + pageWidth : left, y: room.top + free / 2 },
+    spine: { x: o.display === 'spread' ? left + pageWidth : left, y: Math.floor(room.top + free / 2) },
     height,
   };
 }

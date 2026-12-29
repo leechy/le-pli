@@ -48,3 +48,11 @@ test('room is written like padding', () => {
   expect(parseRoom('nonsense')).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
   expect(parseRoom('')).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
 });
+
+test('whatever the box, the pages lie on whole px and have whole sizes', () => {
+  for (const display of ['spread', 'single'] as const) for (const aspect of [0.8, 0.75, 1 / Math.SQRT2]) for (let w = 300; w < 1200; w += 37) {
+    const l = layoutBook({ width: w + 0.33, height: 761.7 }, { display, aspect, room: { top: 40, right: 16, bottom: 40, left: 16 } });
+    for (const v of [l.page.width, l.page.height, l.spine.x, l.spine.y]) expect(Number.isInteger(v)).toBe(true);
+    expect(l.spine.x + l.page.width).toBeLessThanOrEqual(w - 14); expect(l.page.height).toBeLessThanOrEqual(682.7);
+  }
+});
