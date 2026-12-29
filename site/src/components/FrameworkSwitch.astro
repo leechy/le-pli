@@ -1,0 +1,11 @@
+---
+import FrameworkButtons from './FrameworkButtons.astro';
+
+interface Props {
+  label: string;
+}
+const { label } = Astro.props;
+---
+<div class="control-group" role="group" aria-label={label} data-framework-switch>
+  <FrameworkButtons />
+</div>

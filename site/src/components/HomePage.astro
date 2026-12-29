@@ -1,6 +1,9 @@
 ---
 // The home page body, shared by every language's index page so they never differ in structure.
 import Base from '../layouts/Base.astro';
+import FrameworkSwitch from './FrameworkSwitch.astro';
+import InstallCommand from './InstallCommand.astro';
+import CodeSample from './CodeSample.astro';
 import { t, type Locale } from '../i18n';
 
 interface Props {
@@ -19,6 +22,11 @@ const { locale } = Astro.props;
     <le-pli-page>Two</le-pli-page>
     <le-pli-page>Three</le-pli-page>
   </le-pli>
+  <section class="wrap">
+    <FrameworkSwitch label={t(locale, 'home.useWith')} />
+    <InstallCommand />
+    <CodeSample label={t(locale, 'home.useWith')} />
+  </section>
 </Base>
 
 <style>

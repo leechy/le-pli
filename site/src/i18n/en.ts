@@ -13,6 +13,7 @@ export const en = {
   'home.title': 'le-pli — pages that turn like paper',
   'home.eyebrow': 'A page-turning library for the web',
   'home.headline': 'Pages that turn like paper',
+  'home.useWith': 'Use it with',
   'home.lead': 'Your pages stay ordinary HTML, with selectable text and working links. le-pli bends them like a real sheet only while they turn, following where you grabbed and how fast you let go.',
 };
 

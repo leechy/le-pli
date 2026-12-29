@@ -51,7 +51,7 @@ test('a garbage stored language stays on English', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 
-test.fixme('install commands are not translated', async ({ page }) => {
+test('install commands are not translated', async ({ page }) => {
   await gotoHome(page, '/ru/');
   await expect(page.locator('[data-install-command]')).toContainText('npm i');
 });
