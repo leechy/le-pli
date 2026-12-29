@@ -4,6 +4,7 @@
 import { createCapturer } from '../capture';
 import { supportsHtmlInCanvas } from '../capture/html-in-canvas';
 import type { PageCapture, Size } from '../capture/types';
+import { watchElement } from '../capture/watch';
 import type { Answer, Book, Direction, JumpOptions, PointerKind, Touch } from '../book';
 import { underPoint } from './under';
 import { LOOK_RAISED, SHOW_THROUGH, createSheetRenderer, type Highlight, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
@@ -34,6 +35,13 @@ export interface View {
   dispose(): void;
   /** Resolves when the pages around the open one have their first textures (the others are captured when they are needed). */
   readonly ready: Promise<void>;
+  /**
+   * For a host that can move pages in and out of the canvas (a component with slots): called at rest with the open pages,
+   * once their pictures are taken, to be shown as they are over the canvas (`shown`): then text is selected, links are
+   * followed and pages scroll as anywhere else, with nothing for the browser to work out about the canvas. When a page
+   * turns they are to be hidden (`shown` false); any no longer in the list goes back into the canvas, to be captured there.
+   */
+  onrest: ((pages: readonly HTMLElement[], shown: boolean) => void) | null;
   perspective: number;
   /** Shown outside a page's content and mixed into a back that shows the front through. 0..1. */
   paperColor: [number, number, number];
@@ -43,6 +51,8 @@ export interface View {
   look: Partial<Look>;
 }
 
+/** What changes the look of a page without changing its elements. */
+const STIRS = ['input', 'change', 'scroll', 'toggle'] as const;
 /** Pages captured at a time: painted by the browser they hold up its frames, drawn through an image they mostly wait. */
 const PAINTED_AT_ONCE = 2, DRAWN_AT_ONCE = 10;
 
@@ -111,8 +121,39 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   function capture(): void {
     const at = new Map(elements.map((el, i) => [el, i]));
     for (const [el, c] of captures) if (!at.has(el)) { c.release(); captures.delete(el); }
+    if (view.onrest) rest([], false); // back into the canvas, all of them, to be taken again
     if (size.page.width > 0 && size.page.height > 0) for (const el of captures.keys()) void take(at.get(el)!);
+    if (view.onrest && captures.size) {
+      const mine = ++retake; retaking = true;
+      void Promise.all([...captures.values()].map(c => c.refresh())).then(() => { if (mine !== retake || disposed) return; retaking = false; if (!book.turning) view.draw(); });
+    }
     neededKey = ''; follow();
+  }
+
+  // ---- the open pages, shown by the browser itself while the book is at rest (see onrest) ----
+  /** Those out of the canvas, and whether each has changed since its picture was taken. */
+  const resting = new Map<HTMLElement, { changed: boolean; stop: () => void }>();
+  let atRest = false, retake = 0, retaking = false;
+  function rest(pages: readonly HTMLElement[], shown: boolean): void {
+    const back: HTMLElement[] = [];
+    for (const [el, r] of resting) if (!pages.includes(el)) { r.stop(); resting.delete(el); if (r.changed || lively(el)) back.push(el); }
+    for (const el of pages) if (!resting.has(el)) {
+      const r = { changed: false, stop: () => { stop(); for (const t of STIRS) el.removeEventListener(t, stirred, true); } };
+      const stirred = (): void => { r.changed = true; }, stop = watchElement(el, stirred, 0);
+      for (const t of STIRS) el.addEventListener(t, stirred, true);
+      resting.set(el, r);
+    }
+    atRest = shown;
+    view.onrest?.(pages, shown);
+    for (const el of back) void captures.get(el)?.refresh();
+  }
+  /** Pages that look different from moment to moment: their pictures are taken anew whenever they are turned. */
+  const lively = (el: HTMLElement): boolean => !!el.querySelector('video, canvas') || (el.getAnimations?.({ subtree: true }).length ?? 0) > 0;
+  function settle(f: ReturnType<Book['frame']>): void {
+    if (!view.onrest) return;
+    if (book.turning) { if (atRest) rest([...resting].filter(([el, r]) => !r.changed && !lively(el)).map(([el]) => el), false); return; }
+    const pages = [f.left, f.under].filter(p => p !== null && !!elements[p]) as number[];
+    if (!retaking && pages.every(picture)) rest(pages.map(p => elements[p]), true);
   }
 
   /** The pages seen at rest. */
@@ -266,6 +307,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   canvas.addEventListener('webglcontextrestored', onRestored);
 
   const view: View = {
+    onrest: null,
     perspective: 0.4,
     paperColor: [0.984, 0.965, 0.918],
     showThrough: SHOW_THROUGH,
@@ -273,7 +315,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     get ready() { return (async () => { let seen; do { seen = loading; await seen; } while (seen !== loading); })(); },
     setPages(next) { elements = [...next]; capture(); view.draw(); },
     resize(next) {
-      const pageChanged = next.page.width !== size.page.width || next.page.height !== size.page.height;
+      const pageChanged = next.page.width !== size.page.width || next.page.height !== size.page.height || next.dpr !== size.dpr;
       size = { ...next, spine: { ...next.spine }, page: { ...next.page } };
       canvas.width = Math.max(1, Math.round(next.width * next.dpr)); canvas.height = Math.max(1, Math.round(next.height * next.dpr));
       if (pageChanged) capture();
@@ -286,9 +328,9 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       book.perspective = view.perspective;
       follow();
       if ((skipped = early())) return;
-      const f = book.frame();
+      const f = book.frame(); settle(f);
       const front = f.sheet ? layer(f.sheet.front) : null, standing = layer(f.standing ?? null);
-      if (!book.turning) placePages(f.left, f.under);
+      if (!book.turning && !view.onrest) placePages(f.left, f.under);
       const highlights = book.turning ? null : selectionOn([['left', f.left], ['under', f.under]]);
       highlighted = !!highlights;
       renderer.draw({
@@ -330,6 +372,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     dispose() {
       if (disposed) return;
       disposed = true;
+      for (const r of resting.values()) r.stop(); resting.clear();
       view.detach(); cancelAnimationFrame(frame); frame = 0;
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onRestored);
       capturer.dispose(); renderer.dispose(); captures.clear();

@@ -193,6 +193,16 @@ link is captured by the host and does not reach the link.
   is no stop of its own, it is the back of the cover.
 - **In the hand** the paper keeps sliding as on a spread: what is slack beyond a loose bow goes out through the fingers.
 
+### The open pages at rest are HTML (2026-12-29)
+
+With HTML-in-Canvas the open pages used to stay inside the canvas, and the browser was told where they were drawn
+(`updateElementGeometry`). On Android (Edge) the offset got into the page's picture once text was selected: the page slid
+aside by its own offset over black, and the selection's handles stood elsewhere. Now, as without HTML-in-Canvas, the open
+pages lie over the canvas while the book is at rest, and go under it when a page turns: selection, handles, links and
+scrolling are the browser's own. The other pages stay in the canvas, to be captured. The component moves pages between two
+slots (assigned by hand; the children are not touched). A page changed while it lay open is captured anew as it is turned:
+for a frame or two its old picture may show. `createView` without `onrest` works as before.
+
 ### A jump over many pages: `goToPage(page, { finger, bend })` (2026-12-29)
 
 - **A stream:** the leaves go over one after another, hurrying in the middle. A few pages: all of them. Many: at most 12,

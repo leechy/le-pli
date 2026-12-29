@@ -11,9 +11,9 @@ const STYLE = `
 :host([hidden]) { display: none }
 canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block }
 .pages { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none }
-/* Without HTML-in-Canvas the real pages are shown at rest, above the canvas (it shows them only while a leaf turns). */
+/* The real pages are shown at rest, above the canvas (it shows them only while a leaf turns): text is selected and links
+   are followed as anywhere. With HTML-in-Canvas only the open ones are there, the others wait inside the canvas. */
 .pages.rest { opacity: 1; pointer-events: auto; z-index: 1 }
-.pages ::slotted(le-pli-page:not(:state(current))) { opacity: 0 }
 /* Where a page lies is the book's: !important, which in a shadow root wins over the page's own styles (a page
    styled position: relative would otherwise stack in flow, and its text would not be where it is drawn).
    How the page lays out its content (display) is its own. Only a plain block becomes flow-root: inside a canvas the
@@ -21,11 +21,12 @@ canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display
 ::slotted(le-pli-page) { display: flow-root; position: absolute !important; left: 0 !important; top: 0 !important;
   box-sizing: border-box; overflow: hidden; width: var(--le-pli-page-width, 0px); height: var(--le-pli-page-height, 0px) }
 ::slotted(le-pli-page:state(block)) { display: flow-root !important }
-/* The open pages lie where they are drawn: the text under a finger is the text drawn there. (Pages inside the canvas are
-   told so by the view: a CSS transform would get into their picture.) */
-.pages ::slotted(le-pli-page:state(left)) { transform: translate(var(--le-pli-left-x, 0px), var(--le-pli-top, 0px)) !important }
-.pages ::slotted(le-pli-page:state(right)) { transform: translate(var(--le-pli-right-x, 0px), var(--le-pli-top, 0px)) !important }
-::slotted(le-pli-page:not(:state(current))) { pointer-events: none }
+/* The open pages lie where they are drawn: the text under a finger is the text drawn there. Which they are the slots say,
+   not the pages' states: Safari does not follow a state that changes on a slotted element. */
+.left::slotted(le-pli-page) { transform: translate(var(--le-pli-left-x, 0px), var(--le-pli-top, 0px)) !important }
+.right::slotted(le-pli-page) { transform: translate(var(--le-pli-right-x, 0px), var(--le-pli-top, 0px)) !important }
+.others::slotted(le-pli-page) { pointer-events: none }
+.pages .others::slotted(le-pli-page) { opacity: 0 }
 `;
 /** Per mode: selecting needs the text selectable (and the long-press menu back). */
 const MODE_STYLE: Record<Interaction, string> = {
@@ -52,7 +53,11 @@ export class LePliElement extends Base {
   #view: View | null = null;
   #root: ShadowRoot | null = null;
   #canvas: HTMLCanvasElement | null = null;
-  #slot: HTMLSlotElement | null = null;
+  /** The open pages' slots, above the canvas, and the slot of all the others (with HTML-in-Canvas it is inside the canvas). */
+  #left: HTMLSlotElement | null = null;
+  #right: HTMLSlotElement | null = null;
+  #others: HTMLSlotElement | null = null;
+  #inCanvas = false;
   #sizes: HTMLStyleElement | null = null;
   #pages: LePliPageElement[] = [];
   #papersSeen: (string | undefined)[] = [];
@@ -61,6 +66,7 @@ export class LePliElement extends Base {
   #wantPage: number | null = null;
   #resize: ResizeObserver | null = null;
   #papers: MutationObserver | null = null;
+  #children: MutationObserver | null = null;
   #perspective = 0.4;
   #look: Partial<Look> = {};
   #aspect = 0.75;
@@ -78,7 +84,7 @@ export class LePliElement extends Base {
     this.#book = createBook({ papers: [] });
     this.#book.onpagechange = d => { this.#placePages(); this.#dropHiddenSelection(); this.#view?.draw(); this.#emit('pagechange', d); };
     this.#book.onturnstart = d => { this.#layer?.classList.remove('rest'); this.#emit('turnstart', d); };
-    this.#book.onturnend = d => { this.#view?.draw(); this.#layer?.classList.add('rest'); this.#emit('turnend', d); };
+    this.#book.onturnend = d => { this.#view?.draw(); if (!this.#inCanvas) this.#layer?.classList.add('rest'); this.#emit('turnend', d); };
     upgradeProperties(this, PROPS);
   }
 
@@ -203,9 +209,12 @@ export class LePliElement extends Base {
     this.#view.perspective = this.#perspective;
     this.#view.look = this.#look;
     this.#view.showThrough = this.#showThrough;
+    if (this.#inCanvas) this.#view.onrest = (pages, shown) => { this.#assign(pages); this.#layer!.classList.toggle('rest', shown); };
     this.#view.attach(this);
     this.#resize = new ResizeObserver(() => this.#layout());
     this.#resize.observe(this);
+    this.#children = new MutationObserver(() => this.#collect());
+    this.#children.observe(this, { childList: true });
     this.#papers = new MutationObserver(() => this.#collect());
     this.#papers.observe(this, { subtree: true, attributes: true, attributeFilter: ['paper', 'pasted'] });
     this.#collect(true);
@@ -216,31 +225,42 @@ export class LePliElement extends Base {
     this.#book.cancel();
     this.#resize?.disconnect(); this.#resize = null;
     this.#papers?.disconnect(); this.#papers = null;
+    this.#children?.disconnect(); this.#children = null;
     this.#view?.dispose(); this.#view = null;
   }
 
   // ---- inside ----
   #build(): void {
-    const root = this.#root = this.attachShadow({ mode: 'open' });
+    const root = this.#root = this.attachShadow({ mode: 'open', slotAssignment: 'manual' });
     const style = document.createElement('style'); style.textContent = STYLE;
     this.#sizes = document.createElement('style');
     this.#mode = document.createElement('style'); this.#mode.textContent = MODE_STYLE[this.#interaction];
     const canvas = this.#canvas = document.createElement('canvas');
-    const slot = this.#slot = document.createElement('slot');
+    const slot = (name: string): HTMLSlotElement => { const s = document.createElement('slot'); s.className = name; return s; };
+    const others = this.#others = slot('others'), left = this.#left = slot('left'), right = this.#right = slot('right');
     // Where the pages are captured from is decided once: inside the canvas where the browser paints them there
     // itself, otherwise in a layer of their own, shown at rest and hidden while a leaf turns (canvas children would
-    // have no layout).
-    if (this.#backend !== 'foreign-object' && canCaptureInCanvas(canvas)) { canvas.append(slot); root.append(style, this.#sizes, this.#mode, canvas); }
-    else {
-      const pages = this.#layer = document.createElement('div'); pages.className = 'pages rest'; pages.append(slot);
-      root.append(style, this.#sizes, this.#mode, pages, canvas);
-    }
-    slot.addEventListener('slotchange', () => this.#collect());
+    // have no layout). Which page is in which slot is said by hand (#assign): the children themselves are never touched.
+    this.#inCanvas = this.#backend !== 'foreign-object' && canCaptureInCanvas(canvas);
+    const pages = this.#layer = document.createElement('div'); pages.className = 'pages';
+    if (this.#inCanvas) canvas.append(others); else { pages.append(others); pages.classList.add('rest'); }
+    pages.append(left, right);
+    root.append(style, this.#sizes, this.#mode, pages, canvas);
   }
 
-  /** Reads the pages from the slot; tells the book only when they or their papers changed. */
+  /** Puts the pages into their slots: those of `shown` that lie open into the left and the right one, the rest into the third. */
+  #assign(shownPages: readonly HTMLElement[]): void {
+    const { left, right } = shown(spreadOf(this.#book.page, this.#book.display), this.#pages.length, this.#book.display);
+    const at = (i: number | null): LePliPageElement[] => (i !== null && shownPages.includes(this.#pages[i]) ? [this.#pages[i]] : []);
+    const l = at(left), r = at(right), put = (slot: HTMLSlotElement, pages: LePliPageElement[]): void => {
+      const now = slot.assignedElements(); if (pages.length !== now.length || pages.some((p, i) => p !== now[i])) slot.assign(...pages);
+    };
+    put(this.#left!, l); put(this.#right!, r); put(this.#others!, this.#pages.filter(p => p !== l[0] && p !== r[0]));
+  }
+
+  /** Reads the pages from the children; tells the book only when they or their papers changed. */
   #collect(force = false): void {
-    const pages = (this.#slot?.assignedElements() ?? []).filter((e): e is LePliPageElement => e.localName === 'le-pli-page');
+    const pages = [...this.children].filter((e): e is LePliPageElement => e.localName === 'le-pli-page');
     const papers = pages.map(p => p.getAttribute('paper') ?? undefined);
     const pasted = pages.map(p => p.hasAttribute('pasted'));
     const same = !force && pages.length === this.#pages.length && pages.every((p, i) => p === this.#pages[i] && papers[i] === this.#papersSeen[i] && pasted[i] === this.#pastedSeen[i]);
@@ -251,6 +271,7 @@ export class LePliElement extends Base {
     this.#book.setPages(papers, pasted);
     this.#collected = pages.length > 0; // until there are pages, a page asked for is kept
     if (this.#collected && this.#wantPage !== null) { const want = this.#wantPage; this.#wantPage = null; this.#book.setPage(want); }
+    this.#assign(this.#inCanvas ? [] : pages);
     this.#view?.setPages(pages);
     this.#placePages();
   }
@@ -286,6 +307,7 @@ export class LePliElement extends Base {
   #placePages(): void {
     const { left, right } = shown(spreadOf(this.#book.page, this.#book.display), this.#pages.length, this.#book.display);
     for (const [i, p] of this.#pages.entries()) p._place?.(i === left ? 'left' : i === right ? 'right' : null);
+    if (!this.#inCanvas && this.#root) this.#assign(this.#pages);
   }
 
   #emit(type: string, detail: object): void {

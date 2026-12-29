@@ -179,7 +179,8 @@ export function createCapturer(options: CapturerOptions): Capturer {
     const updated: Page[] = [], demoted: Page[] = [], limit = textureLimit(), ratio = pixelRatio();
     withCleanState(() => {
       for (const page of pages.values()) {
-        if (page.backend !== 'html-in-canvas' || !page.el.isConnected) continue;
+        // (A page shown beside the canvas for the time being keeps the picture it has.)
+        if (page.backend !== 'html-in-canvas' || !page.el.isConnected || !isCanvasDescendant(page.el, canvas)) continue;
         const known = painted.has(page); painted.add(page);
         const css = page.place();
         const width = Math.round(css.width * ratio), height = Math.round(css.height * ratio);
