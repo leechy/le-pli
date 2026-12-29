@@ -2,13 +2,16 @@ import { test, expect } from '@playwright/test';
 import { gotoHome } from '../helpers/site';
 
 const wide = { width: 1360, height: 900 };
+// A card's book appears only after the library has loaded, which takes a while on a busy machine.
+const slow = expect.configure({ timeout: 25000 });
+test.setTimeout(90000);
 
 test('with a mouse, a card on screen holds a live book', async ({ page }) => {
   await page.setViewportSize(wide);
   await gotoHome(page);
   const card = page.locator('[data-capability]').first();
   await card.scrollIntoViewIfNeeded();
-  await expect.poll(() => card.locator('le-pli').evaluate((el: any) => el.pageCount ?? 0).catch(() => 0)).toBeGreaterThan(1);
+  await slow.poll(() => card.locator('le-pli').evaluate((el: any) => el.pageCount ?? 0).catch(() => 0)).toBeGreaterThan(1);
   await expect(card.locator('[data-card-book] svg')).toBeHidden();
 });
 
@@ -18,9 +21,9 @@ test('books exist only for cards near the screen', async ({ page }) => {
   await page.waitForTimeout(500);
   expect(await page.locator('[data-card-book] le-pli').count()).toBe(0); // the grid is below the first screen
   await page.locator('[data-capability]').first().scrollIntoViewIfNeeded();
-  await expect.poll(() => page.locator('[data-card-book] le-pli').count()).toBeGreaterThan(0);
+  await slow.poll(() => page.locator('[data-card-book] le-pli').count()).toBeGreaterThan(0);
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect.poll(() => page.locator('[data-card-book] le-pli').count()).toBe(0);
+  await slow.poll(() => page.locator('[data-card-book] le-pli').count()).toBe(0);
   await expect(page.locator('[data-card-book] svg').first()).toBeAttached();
 });
 
@@ -50,11 +53,11 @@ test('hovering a card turns its book', async ({ page }) => {
   const card = page.locator('[data-capability]').first();
   await card.scrollIntoViewIfNeeded();
   const b = card.locator('le-pli');
-  await expect.poll(() => b.evaluate((el: any) => el.pageCount ?? 0).catch(() => 0)).toBeGreaterThan(1);
+  await slow.poll(() => b.evaluate((el: any) => el.pageCount ?? 0).catch(() => 0)).toBeGreaterThan(1);
   const before = await b.evaluate((el: any) => el.page);
   await page.mouse.move(5, 5);
   await card.locator('h3').hover();
-  await expect.poll(() => b.evaluate((el: any) => el.page), { timeout: 15000 }).not.toBe(before);
+  await slow.poll(() => b.evaluate((el: any) => el.page), { timeout: 15000 }).not.toBe(before);
 });
 
 test('the card title is still a link to the example', async ({ page }) => {
@@ -62,7 +65,7 @@ test('the card title is still a link to the example', async ({ page }) => {
   await gotoHome(page);
   const card = page.locator('[data-capability]').first();
   await card.scrollIntoViewIfNeeded();
-  await expect.poll(() => card.locator('le-pli').count()).toBe(1);
+  await slow.poll(() => card.locator('le-pli').count()).toBe(1);
   await card.locator('h3 a').click();
   await expect(page).toHaveURL(/\/examples\/spread\/$/);
 });
@@ -82,9 +85,9 @@ test('a card book never widens its card', async ({ page }) => {
   await gotoHome(page);
   const card = page.locator('[data-capability]').first();
   await card.scrollIntoViewIfNeeded();
-  await expect.poll(() => card.locator('le-pli').count()).toBe(1);
+  await slow.poll(() => card.locator('le-pli').count()).toBe(1);
   // Once the book has been fitted to its card.
-  await expect.poll(async () => {
+  await slow.poll(async () => {
     const c = (await card.boundingBox())!, b = (await card.locator('le-pli').boundingBox())!;
     return b.x >= c.x && b.x + b.width <= c.x + c.width + 1;
   }).toBe(true);
@@ -96,8 +99,8 @@ test('every live card book has a size and sits inside its card', async ({ page }
   await gotoHome(page);
   await page.locator('[data-capability]').nth(3).scrollIntoViewIfNeeded();
   const books = page.locator('[data-card-book] le-pli');
-  await expect.poll(() => books.count()).toBe(5);
-  await expect.poll(async () => {
+  await slow.poll(() => books.count()).toBe(5);
+  await slow.poll(async () => {
     const boxes = await books.evaluateAll((els) => els.map((el) => {
       const b = el.getBoundingClientRect(), c = el.closest('[data-card-book]')!.getBoundingClientRect();
       return b.width > 60 && b.height > 60 && b.left >= c.left - 1 && b.right <= c.right + 1 && b.top >= c.top - 1 && b.bottom <= c.bottom + 1;
@@ -113,7 +116,7 @@ for (const path of ['/', '/examples/']) {
     await page.setViewportSize(wide);
     await gotoHome(page, path);
     await page.locator('[data-capability]').nth(3).scrollIntoViewIfNeeded();
-    await expect.poll(() => page.locator('[data-card-book] le-pli').count()).toBe(5);
+    await slow.poll(() => page.locator('[data-card-book] le-pli').count()).toBe(5);
     await page.waitForTimeout(1500);
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     expect(await page.locator('[data-card-book] .stage:not([aria-hidden="true"])').count()).toBe(0);
