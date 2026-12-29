@@ -15,7 +15,7 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
   text: t(locale, `hero.page${i + 1}.text` as Key),
 }));
 ---
-<div class="hero-book" data-hero-book>
+<div class="hero-book flat" data-hero-book>
   <div class="desk">
     <le-pli display="spread" paper="book" page="1">
       <le-pli-page paper="hard" class="cover"><span class="cover-title">le-pli</span></le-pli-page>
@@ -75,45 +75,65 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
   }
   .cover-title { font-family: 'Viaoda Libre', Georgia, serif; font-size: clamp(32px, 6vw, 72px); }
 
-  /* Before the library takes over: the open spread of pages 1 and 2, as plain blocks. */
-  le-pli:not(:defined) {
+  /* Until the library has taken over, and for good where it cannot run (no WebGL2, a failed download, no
+     script): the open spread of pages 1 and 2, as plain blocks. The script removes `flat` once the book is live. */
+  .flat le-pli {
     display: grid;
     grid-template-columns: 1fr 1fr;
     padding: 24px 8px;
     box-sizing: border-box;
   }
-  le-pli:not(:defined) > le-pli-page { display: none; aspect-ratio: 3 / 4; }
-  le-pli:not(:defined) > le-pli-page:nth-child(2),
-  le-pli:not(:defined) > le-pli-page:nth-child(3) { display: flex; }
+  .flat le-pli > le-pli-page { display: none; aspect-ratio: 3 / 4; }
+  .flat le-pli > le-pli-page:nth-child(2),
+  .flat le-pli > le-pli-page:nth-child(3) { display: flex; }
+  /* Nothing turns in a flat book, so it offers no pause. */
+  .flat :global(.auto-turn) { visibility: hidden; }
 
   @media (max-width: 700px) {
     /* One 3:4 page: the height is the width over 0.75. */
     le-pli { inline-size: min(100%, 44vh); }
     .leaf { font-size: clamp(11px, 3.4vw, 15px); }
-    le-pli:not(:defined) { grid-template-columns: 1fr; }
-    le-pli:not(:defined) > le-pli-page:nth-child(3) { display: none; }
+    .flat le-pli { grid-template-columns: 1fr; }
+    .flat le-pli > le-pli-page:nth-child(3) { display: none; }
   }
 </style>
 
 <script>
-  import 'le-pli-element/define';
   import { createAutoTurn, type TurnableBook } from '../lib/auto-turn';
 
   const narrow = window.matchMedia('(max-width: 700px)');
 
-  for (const root of document.querySelectorAll<HTMLElement>('[data-hero-book]')) {
+  /** le-pli draws with WebGL2 and throws without it; checked first, so that the flat book stays instead. */
+  function canDraw(): boolean {
+    try {
+      return !!document.createElement('canvas').getContext('webgl2');
+    } catch {
+      return false;
+    }
+  }
+
+  // The library is loaded on its own, so a failed download or an old browser costs the page only the turning.
+  if (canDraw()) import('le-pli-element/define').then(start, () => { /* the flat book stays */ });
+
+  function start(): void {
+    for (const root of document.querySelectorAll<HTMLElement>('[data-hero-book]')) live(root);
+  }
+
+  function live(root: HTMLElement): void {
     const book = root.querySelector('le-pli') as (TurnableBook & { display: string }) | null;
     const button = root.querySelector<HTMLButtonElement>('[data-auto-turn]');
-    if (!book || !button) continue;
+    if (!book || !button) return;
+    root.classList.remove('flat');
 
     const fit = () => { book.display = narrow.matches ? 'single' : 'spread'; };
     narrow.addEventListener('change', fit);
     fit();
 
     const labels = JSON.parse(button.dataset.labels!) as { pause: string; play: string };
+    // The button is named for what it will do; no pressed state, which would say the opposite.
     const show = (running: boolean) => {
       const label = running ? labels.pause : labels.play;
-      button.setAttribute('aria-pressed', String(running));
+      button.dataset.running = String(running);
       button.setAttribute('aria-label', label);
       button.title = label;
     };

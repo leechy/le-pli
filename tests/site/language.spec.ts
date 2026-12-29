@@ -11,7 +11,7 @@ test('the Russian home page is Russian', async ({ page }) => {
 test('the switch goes to the same page in the other language and remembers', async ({ page }) => {
   await gotoHome(page);
   await page.locator('[data-language-switch]').click();
-  await page.getByRole('menuitem', { name: 'Русский' }).click();
+  await page.getByRole('link', { name: 'Русский' }).click();
   await expect(page).toHaveURL(/\/ru\/$/);
   await gotoHome(page);
   await expect(page).toHaveURL(/\/ru\/$/);
@@ -20,7 +20,7 @@ test('the switch goes to the same page in the other language and remembers', asy
 test('choosing English on a Russian page goes back and stays', async ({ page }) => {
   await gotoHome(page, '/ru/');
   await page.locator('[data-language-switch]').click();
-  await page.getByRole('menuitem', { name: 'English' }).click();
+  await page.getByRole('link', { name: 'English' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await gotoHome(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');

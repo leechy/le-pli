@@ -1,21 +1,25 @@
 ---
-import { localeTable, localePath, splitPath, t, type Locale } from '../i18n';
+import { defaultLocale, localeTable, localePath, splitPath, t, type Locale } from '../i18n';
 
 interface Props {
   locale: Locale;
 }
 const { locale } = Astro.props;
 const { path } = splitPath(Astro.url.pathname);
+// A link to the default language's root says so in its hash: the root page sends visitors to their browser's
+// language, and must not do that to someone who has just chosen the default one (see Base.astro).
+const href = (code: Locale) => localePath(code, path) + (code === defaultLocale && path === '/' ? `#${code}` : '');
+const listId = 'language-list';
 ---
 <span class="language" data-language>
-  <button class="quiet code" type="button" data-language-switch aria-haspopup="menu" aria-expanded="false" aria-label={`${t(locale, 'language.label')}: ${localeTable.find((l) => l.code === locale)?.name}`}>
+  <button class="quiet code" type="button" data-language-switch aria-expanded="false" aria-controls={listId} aria-label={`${locale.toUpperCase()} — ${t(locale, 'language.label')}: ${localeTable.find((l) => l.code === locale)?.name}`}>
     {locale.toUpperCase()}
   </button>
-  <span class="menu" role="menu" hidden>
+  <ul class="menu" id={listId} hidden>
     {localeTable.map((l) => (
-      <a role="menuitem" href={localePath(l.code as Locale, path)} data-lang={l.code} lang={l.code} aria-current={l.code === locale ? 'true' : undefined}>{l.name}</a>
+      <li><a href={href(l.code as Locale)} data-lang={l.code} lang={l.code} aria-current={l.code === locale ? 'true' : undefined}>{l.name}</a></li>
     ))}
-  </span>
+  </ul>
 </span>
 
 <style>
@@ -29,7 +33,9 @@ const { path } = splitPath(Astro.url.pathname);
     display: flex;
     flex-direction: column;
     min-inline-size: 150px;
+    margin: 0;
     padding: 6px;
+    list-style: none;
     background: var(--bg2);
     border: 1px solid var(--line);
     border-radius: 12px;
@@ -54,14 +60,18 @@ const { path } = splitPath(Astro.url.pathname);
 
   for (const root of document.querySelectorAll<HTMLElement>('[data-language]')) {
     const button = root.querySelector<HTMLButtonElement>('[data-language-switch]')!;
-    const menu = root.querySelector<HTMLElement>('[role="menu"]')!;
+    const menu = root.querySelector<HTMLElement>('.menu')!;
     const open = (on: boolean) => {
       menu.hidden = !on;
       button.setAttribute('aria-expanded', String(on));
     };
     button.addEventListener('click', () => open(menu.hidden));
     document.addEventListener('click', (e) => { if (!root.contains(e.target as Node)) open(false); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') open(false); });
+    root.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || menu.hidden) return;
+      open(false);
+      button.focus();
+    });
     // Remember the choice before the link is followed.
     for (const link of menu.querySelectorAll<HTMLAnchorElement>('a[data-lang]')) {
       link.addEventListener('click', () => write(LANG_KEY, link.dataset.lang!));

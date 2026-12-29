@@ -44,6 +44,12 @@ const others = locales.filter((l) => l !== defaultLocale);
     {isRoot && (
       <script is:inline define:vars={{ others, fallback: defaultLocale }}>
         (function () {
+          // Arriving by a link that names the default language is a choice: keep it, and stay.
+          if (location.hash === '#' + fallback) {
+            try { localStorage.setItem('le-pli-lang', fallback); } catch (e) {}
+            history.replaceState(null, '', location.pathname + location.search);
+            return;
+          }
           var want = null;
           try { want = localStorage.getItem('le-pli-lang'); } catch (e) {}
           if (want !== fallback && others.indexOf(want) < 0) {

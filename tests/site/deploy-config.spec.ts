@@ -20,5 +20,5 @@ test('the README says where the stand and the site live', () => {
   const readme = readFileSync('README.md', 'utf8');
   expect(readme).toMatch(/^## Hosting$/m);
   expect(readme).toContain('https://le-pli-dev.web.app');
-  expect(readme).toContain('target:apply hosting stand le-pli-dev');
+  expect(readme).toContain('target:apply hosting site');
 });

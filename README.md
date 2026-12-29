@@ -121,15 +121,15 @@ npm run stand:deploy   # builds the stand, deploys hosting:stand and the Firesto
 npm run site:deploy    # builds the site, deploys hosting:site
 ```
 
-Before the first deploy the targets have to be mapped to real Hosting sites, once per checkout (the mapping is
-stored in `.firebaserc`). Neither deploy command works until this is done:
+Targets are mapped to real Hosting sites in `.firebaserc`, which is committed. The stand's mapping is there, so
+`npm run stand:deploy` works as it is. The site's is not: the second Hosting site does not exist yet. Once the
+project's owner has created it in the Firebase console (Hosting → Add another site), map it and commit the change:
 
 ```bash
-firebase target:apply hosting stand le-pli-dev
 firebase target:apply hosting site <id of the second Hosting site>
 ```
 
-The second site is created by the project's owner in the Firebase console (Hosting → Add another site). When a
+Until then `npm run site:deploy` fails. When a
 domain is chosen for the website, the site takes it and the stand may move to a subdomain; until then no subdomain
 is needed.
 

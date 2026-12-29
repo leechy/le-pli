@@ -1,7 +1,8 @@
 // The hero book turns by itself until the visitor takes over.
 //
 //  - one leaf every `interval`; after the last page it goes back to the first;
-//  - a press or a key on the book holds it for `resumeAfter`, then it carries on;
+//  - a press, a release or a key on the book holds it for `resumeAfter`, then it carries on: the wait is
+//    counted from the visitor's last input, so a long drag is not followed by a turn the moment it ends;
 //  - stop() is the visitor's pause and is never undone by a timer;
 //  - it does not turn while a leaf is already turning or while the tab is hidden;
 //  - with "reduce motion" it never starts by itself, and follows that setting when it changes.
@@ -66,8 +67,8 @@ export function createAutoTurn(book: TurnableBook, options: AutoTurnOptions = {}
   const hold = () => schedule(resumeAfter);
   const follow = () => set(!calm.matches);
 
-  surface.addEventListener('pointerdown', hold);
-  surface.addEventListener('keydown', hold);
+  const INPUT = ['pointerdown', 'pointerup', 'pointercancel', 'keydown'] as const;
+  for (const type of INPUT) surface.addEventListener(type, hold);
   calm.addEventListener('change', follow);
   follow();
 
@@ -77,8 +78,7 @@ export function createAutoTurn(book: TurnableBook, options: AutoTurnOptions = {}
     stop: () => set(false),
     dispose() {
       set(false);
-      surface.removeEventListener('pointerdown', hold);
-      surface.removeEventListener('keydown', hold);
+      for (const type of INPUT) surface.removeEventListener(type, hold);
       calm.removeEventListener('change', follow);
     },
   };
