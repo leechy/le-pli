@@ -1,0 +1,32 @@
+/* A book that is not live (before the library has taken over, or where it cannot run: no WebGL2, a failed
+   download, no script) shows its pages as plain HTML. lib/live-book.ts removes `flat` when the book goes live. */
+
+.book-frame.flat le-pli {
+  display: grid;
+  box-sizing: border-box;
+}
+.book-frame.flat le-pli > le-pli-page {
+  box-sizing: border-box;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+}
+
+/* flat-spread: the open spread of pages 1 and 2, as the live book starts (the hero). */
+.book-frame.flat.flat-spread le-pli {
+  grid-template-columns: 1fr 1fr;
+  padding: 24px 8px;
+}
+.book-frame.flat.flat-spread le-pli > le-pli-page { display: none; }
+.book-frame.flat.flat-spread le-pli > le-pli-page:nth-child(2),
+.book-frame.flat.flat-spread le-pli > le-pli-page:nth-child(3) { display: flex; }
+
+/* flat-all: every page, so that all of the content stays readable (the examples). */
+.book-frame.flat.flat-all le-pli {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 700px) {
+  .book-frame.flat.flat-spread le-pli { grid-template-columns: 1fr; }
+  .book-frame.flat.flat-spread le-pli > le-pli-page:nth-child(3) { display: none; }
+}
