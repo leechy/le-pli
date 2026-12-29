@@ -1,6 +1,7 @@
 ---
 // The home page body, shared by every language's index page so they never differ in structure.
 import Base from '../layouts/Base.astro';
+import HeroBook from './HeroBook.astro';
 import FrameworkSwitch from './FrameworkSwitch.astro';
 import InstallCommand from './InstallCommand.astro';
 import CodeSample from './CodeSample.astro';
@@ -17,11 +18,9 @@ const { locale } = Astro.props;
     <h1>{t(locale, 'home.headline')}</h1>
     <p class="lead">{t(locale, 'home.lead')}</p>
   </section>
-  <le-pli display="spread" paper="book">
-    <le-pli-page>One</le-pli-page>
-    <le-pli-page>Two</le-pli-page>
-    <le-pli-page>Three</le-pli-page>
-  </le-pli>
+  <section class="wrap">
+    <HeroBook locale={locale} />
+  </section>
   <section class="wrap">
     <FrameworkSwitch label={t(locale, 'home.useWith')} />
     <InstallCommand />
@@ -40,10 +39,4 @@ const { locale } = Astro.props;
   }
   h1 { font-size: clamp(52px, 8vw, 112px); max-inline-size: 980px; }
   .lead { max-inline-size: 620px; font-size: 19px; line-height: 1.55; color: var(--muted); }
-  le-pli { display: block; width: min(100%, 900px); margin: 40px auto; }
-  le-pli-page { background: var(--paper); color: var(--ink); padding: 24px; box-sizing: border-box; }
 </style>
-
-<script>
-  import 'le-pli-element/define';
-</script>

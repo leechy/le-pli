@@ -1,0 +1,46 @@
+---
+// Pause / play for the hero book, and one line saying what the book is doing.
+import { t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const labels = { pause: t(locale, 'hero.pause'), play: t(locale, 'hero.play') };
+---
+<div class="auto-turn mono">
+  <button type="button" data-auto-turn data-labels={JSON.stringify(labels)} aria-label={labels.play} title={labels.play} aria-pressed="false">
+    <svg class="icon-pause" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="1" width="3.5" height="12" fill="currentColor" /><rect x="8.5" y="1" width="3.5" height="12" fill="currentColor" /></svg>
+    <svg class="icon-play" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.2v11.6L12.5 7Z" fill="currentColor" /></svg>
+  </button>
+  <span class="only-wide">{t(locale, 'hero.captionWide')}</span>
+  <span class="only-narrow">{t(locale, 'hero.captionNarrow')}</span>
+</div>
+
+<style>
+  .auto-turn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--muted);
+    text-align: start;
+  }
+  button {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 44px;
+    block-size: 44px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--fg);
+    cursor: pointer;
+  }
+  /* aria-pressed="true" means "turning by itself": then the button offers Pause. */
+  button .icon-pause, button[aria-pressed="true"] .icon-play { display: none; }
+  button[aria-pressed="true"] .icon-pause { display: block; }
+</style>
