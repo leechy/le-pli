@@ -73,7 +73,7 @@ const SLUGS = ['spread', 'single', 'covers', 'backgrounds', 'album', 'parser'];
 
 test('the gallery lists the six examples in order', async ({ page }) => {
   await page.goto(`${SITE}/examples/`);
-  await expect(page.locator('h1')).toHaveText('Examples');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Examples');
   const hrefs = await page.locator('[data-capability] a').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   expect(hrefs).toEqual(SLUGS.map((s) => `/examples/${s}/`));
 });

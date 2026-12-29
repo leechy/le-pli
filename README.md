@@ -101,6 +101,9 @@ npm run site:dev      # http://127.0.0.1:5191
 npm run site:build    # static pages into site/dist/
 ```
 
+An example lives in `site/src/examples/<slug>/`, as two files: `book.html` (the book's pages) and `book.css` (their
+styles). Those two files are both the running book and the source printed beside it, so they cannot drift apart.
+
 Languages are listed in `site/src/i18n/locales.json`; a language is an entry there plus a strings file beside it.
 Everything the site says about frameworks (install commands, code samples) is in `site/src/data/frameworks.ts`.
 

@@ -2,6 +2,8 @@
 // The picture in a capability card. A drawing; and for a mouse, when the card is near the screen, a small live
 // book made of the first pages of that card's example. Touch screens keep the drawing: a book in a scrolling
 // page is a place where scrolling gets stuck, until le-pli lets vertical gestures through.
+// The live book is a picture of the example, hidden from assistive technology: its headings and text are the
+// example's, and the card already says what it is.
 import CapabilityDrawing from './CapabilityDrawing.astro';
 import { exampleBySlug, exampleFiles } from '../data/examples';
 
@@ -13,13 +15,22 @@ const example = exampleBySlug(slug);
 // The parser example's book is built by script from a file; its card stays a drawing.
 const live = example && !example.extra;
 const PAGES = 4;
+// The book is given its whole box, not only a width. Left to find its own height, <le-pli> resizes itself from
+// inside a ResizeObserver, which browsers report as a resize loop; and attached after the library has loaded
+// with `aspect` as an attribute, it comes up with no height at all (seen with le-pli at this commit).
+const ROOM = { block: 14, inline: 6 };
+const single = example?.attrs.display === 'single';
+const width = single ? 300 : 640;
+const [w, h = '1'] = (example?.attrs.aspect ?? '3/4').split('/');
+const pageWidth = (width - 2 * ROOM.inline) / (single ? 1 : 2);
+const height = Math.round(pageWidth / (Number(w) / Number(h)) + 2 * ROOM.block);
 const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice(0, PAGES).join('') : '';
 ---
 <div class="card-book" data-card-book>
   <div class="drawing"><CapabilityDrawing slug={slug} /></div>
   {live && (
     <template data-book>
-      <div class="stage book-frame flat flat-spread" style={`inline-size: ${example.attrs.display === 'single' ? 300 : 640}px`}>
+      <div class="stage book-frame flat flat-spread" aria-hidden="true" style={`inline-size: ${width}px; block-size: ${height}px`}>
         <le-pli {...example.attrs} page="1" set:html={pages} />
       </div>
     </template>
@@ -39,7 +50,7 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
     inset-inline-start: 0;
     transform-origin: 0 0;
   }
-  .card-book :global(le-pli) { display: block; inline-size: 100%; --le-pli-room: 14px 6px; }
+  .card-book :global(le-pli) { display: block; inline-size: 100%; block-size: 100%; --le-pli-room: 14px 6px; }
 </style>
 
 <script>
@@ -67,13 +78,9 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
     holder.append(stage);
     const book = (await makeLive(stage)) as Book | null;
     if (!book || !stage.isConnected) return stage.remove(); // not live here, or the card left meanwhile
-    // A book that is given its `aspect` as an attribute and is attached after the library has loaded comes up
-    // with no height (seen with le-pli at this commit); setting the property again lays it out.
-    const aspect = book.getAttribute('aspect');
-    if (aspect) (book as Book & { aspect: string | number }).aspect = aspect;
     holder.classList.add('live');
     fit(holder, stage);
-    new ResizeObserver(() => fit(holder, stage)).observe(stage);
+    new ResizeObserver(() => fit(holder, stage)).observe(holder);
   }
 
   function close(holder: HTMLElement): void {

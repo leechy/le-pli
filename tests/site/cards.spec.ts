@@ -83,9 +83,11 @@ test('a card book never widens its card', async ({ page }) => {
   const card = page.locator('[data-capability]').first();
   await card.scrollIntoViewIfNeeded();
   await expect.poll(() => card.locator('le-pli').count()).toBe(1);
-  const c = (await card.boundingBox())!, b = (await card.locator('le-pli').boundingBox())!;
-  expect(b.x).toBeGreaterThanOrEqual(c.x);
-  expect(b.x + b.width).toBeLessThanOrEqual(c.x + c.width + 1);
+  // Once the book has been fitted to its card.
+  await expect.poll(async () => {
+    const c = (await card.boundingBox())!, b = (await card.locator('le-pli').boundingBox())!;
+    return b.x >= c.x && b.x + b.width <= c.x + c.width + 1;
+  }).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1360);
 });
 
@@ -103,3 +105,18 @@ test('every live card book has a size and sits inside its card', async ({ page }
     return boxes;
   }, { timeout: 10000 }).toEqual([true, true, true, true, true]);
 });
+
+for (const path of ['/', '/examples/']) {
+  test(`live card books add no headings to ${path}, and no page errors`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize(wide);
+    await gotoHome(page, path);
+    await page.locator('[data-capability]').nth(3).scrollIntoViewIfNeeded();
+    await expect.poll(() => page.locator('[data-card-book] le-pli').count()).toBe(5);
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    expect(await page.locator('[data-card-book] .stage:not([aria-hidden="true"])').count()).toBe(0);
+    expect(errors).toEqual([]);
+  });
+}
