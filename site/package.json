@@ -11,6 +11,9 @@
     "preview": "astro preview"
   },
   "dependencies": {
+    "@fontsource-variable/mulish": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
+    "@fontsource/viaoda-libre": "^6.0.1",
     "astro": "^6.4.8",
     "le-pli": "*",
     "le-pli-element": "*"

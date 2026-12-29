@@ -1,5 +1,19 @@
 ---
+import '@fontsource/viaoda-libre/latin-400.css';
+import '@fontsource/viaoda-libre/latin-ext-400.css';
+import '@fontsource/viaoda-libre/cyrillic-400.css';
+import '@fontsource/viaoda-libre/cyrillic-ext-400.css';
+import '@fontsource-variable/mulish/wght.css';
+import '@fontsource/jetbrains-mono/latin-400.css';
+import '@fontsource/jetbrains-mono/latin-ext-400.css';
+import '@fontsource/jetbrains-mono/cyrillic-400.css';
+import '@fontsource/jetbrains-mono/cyrillic-ext-400.css';
+import '@fontsource/jetbrains-mono/latin-500.css';
+import '@fontsource/jetbrains-mono/cyrillic-500.css';
 import '../styles/tokens.css';
+import '../styles/base.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
 
 interface Props {
   title?: string;
@@ -22,6 +36,10 @@ const { title = 'le-pli' } = Astro.props;
     </script>
   </head>
   <body>
-    <slot />
+    <Header />
+    <main>
+      <slot />
+    </main>
+    <Footer />
   </body>
 </html>
