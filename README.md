@@ -91,6 +91,48 @@ npm run stand:probe-rules                                       # checks the dep
 
 `https://le-pli-dev.web.app/check.html` runs the capture module on whatever device opens it and saves a report.
 
+## Site
+
+The website lives in `site/` (Astro). It builds against the library's sources in `packages/`, so it is always in step
+with the commit it sits in. Its design is in `docs/superpowers/specs/2026-12-29-site-design.md`.
+
+```bash
+npm run site:dev      # http://127.0.0.1:5191
+npm run site:build    # static pages into site/dist/
+```
+
+Languages are listed in `site/src/i18n/locales.json`; a language is an entry there plus a strings file beside it.
+Everything the site says about frameworks (install commands, code samples) is in `site/src/data/frameworks.ts`.
+
+## Hosting
+
+This section is the one place that says where things are deployed. Update it whenever an address changes.
+
+Both the stand and the site are on Firebase Hosting, in the Firebase project `le-pli-dev`, as two hosting targets
+(`firebase.json`):
+
+| Target | What | Built into | Address |
+|---|---|---|---|
+| `stand` | the stand (`stand/`) | `dist-stand/` | https://le-pli-dev.web.app — the project's default site; it stays here |
+| `site` | the website (`site/`) | `site/dist/` | none yet: the second Hosting site has not been created |
+
+```bash
+npm run stand:deploy   # builds the stand, deploys hosting:stand and the Firestore rules
+npm run site:deploy    # builds the site, deploys hosting:site
+```
+
+Before the first deploy the targets have to be mapped to real Hosting sites, once per checkout (the mapping is
+stored in `.firebaserc`). Neither deploy command works until this is done:
+
+```bash
+firebase target:apply hosting stand le-pli-dev
+firebase target:apply hosting site <id of the second Hosting site>
+```
+
+The second site is created by the project's owner in the Firebase console (Hosting → Add another site). When a
+domain is chosen for the website, the site takes it and the stand may move to a subdomain; until then no subdomain
+is needed.
+
 ## Development
 
 ```bash

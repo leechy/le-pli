@@ -10,12 +10,13 @@
     "stand:build": "vite build -c vite.stand.config.ts",
     "stand:pull": "node --experimental-strip-types stand/tools/pull.mjs",
     "stand:probe-rules": "node --experimental-strip-types stand/tools/probe-rules.mjs",
-    "stand:deploy": "vite build -c vite.stand.config.ts --mode hosted && firebase deploy --only hosting,firestore:rules",
+    "stand:deploy": "vite build -c vite.stand.config.ts --mode hosted && firebase deploy --only hosting:stand,firestore:rules",
     "stand:replay": "node --experimental-strip-types stand/tools/replay.mjs",
     "stand:report": "node --experimental-strip-types stand/tools/report.mjs",
     "stand:side": "node --experimental-strip-types stand/tools/side.mjs",
     "site:dev": "npm run dev -w le-pli-site",
-    "site:build": "npm run build -w le-pli-site"
+    "site:build": "npm run build -w le-pli-site",
+    "site:deploy": "npm run site:build && firebase deploy --only hosting:site"
   },
   "repository": {
     "type": "git",
