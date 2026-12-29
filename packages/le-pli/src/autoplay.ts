@@ -44,23 +44,16 @@ const FIRST = 0.4;
 /** While something else is going on, look again after this long, ms. */
 const BUSY = 250;
 
-/** Taken in the middle of the page, not by its edge, the sheet follows a slanting hand by jerks: there it slants this much less. */
-const INNER = 0.3;
-
 /**
- * A hand as people have them: mostly by the edge, now and then by a corner or further in; unhurried, and never straight
- * across. The higher it takes the page, the steeper it comes down on its way; from the bottom it goes up a little.
- * `finger`: where it takes the page, if that is not to be left to chance.
+ * A hand that takes the page anywhere: from 30 % of the way from the spine to the free edge, at any height, all places
+ * alike. From there it goes aslant: the higher it took the page, the steeper down (from the very bottom, a little up), at
+ * an angle that does not depend on how far from the spine that was. `finger`: the place, if it is not to be left to chance.
  */
 export function anyHand(finger?: { x: number; y: number } | null, random: () => number = Math.random): Hand {
   const between = (a: number, b: number): number => a + (b - a) * random();
-  const kind = random();
-  const at = finger ?? (kind < 0.15 ? { x: 1, y: between(0.92, 0.99) } // the bottom corner
-    : kind < 0.35 ? { x: 1, y: between(0.03, 0.12) } // the top one
-    : kind < 0.5 ? { x: between(0.65, 0.8), y: between(0.45, 0.85) } // on the page
-    : { x: between(0.93, 1), y: between(0.15, 0.9) }); // the edge
+  const at = finger ?? { x: between(0.3, 1), y: between(0, 1) };
   const slant = at.y > 0.9 ? -between(0.12, 0.25) : Math.max(0.12, (1 - at.y) * between(0.8, 1));
-  return { finger: at, drift: at.x < 0.85 ? slant * INNER : slant, speed: between(0.35, 0.6), ...(random() < 0.12 ? { pause: between(150, 450) } : {}) };
+  return { finger: at, drift: slant * at.x, speed: between(0.3, 0.5), ...(random() < 0.12 ? { pause: between(150, 450) } : {}) };
 }
 
 export function createAutoplay(book: PlayableBook, options: AutoplayOptions = {}): Autoplay {

@@ -229,9 +229,9 @@ and another in its picture, and jumped as it turned.
   negative), which turns the page aslant; `speed` (1 as usual); `pause`: a stop halfway, ms. Left out, all is as before. A hand with
   a drift takes the paper along the spine with it (a finger slides over it), the more the greater the drift.
 - **`createAutoplay(book, options)`** is in a file of its own, `le-pli/autoplay`, and uses only the book's public methods.
-  Every turn has a hand of its own: mostly by the edge, now and then by a corner or further in, and never straight across:
-  the higher it takes the page, the steeper it comes down on its way; from the bottom it goes up a little. Or `finger` says
-  where, or `hand()` gives the whole of it. `interval` 6 s, a little uneven; the first turn sooner. At the end it leafs back
+  Every turn has a hand of its own, which takes the page anywhere from 30 % of the way from the spine to the edge, at any
+  height, all places alike, and goes aslant from there: the higher, the steeper down. Or `finger` says where, or `hand()`
+  gives the whole of it. `interval` 6 s, a little uneven; the first turn sooner. At the end it leafs back
   to the first page, or stops (`atEnd`).
 - **A touch or a key** on the book stops it, for good or until `resumeAfter` ms have passed since the last one. The wheel
   does not: a site scrolled past the book is not a hand on it. It waits while the book or the tab is not seen, and does

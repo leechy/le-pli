@@ -251,7 +251,7 @@ export function createBook(options: BookOptions): Book {
   function grip(direction: Direction, { finger }: Hand): { x: number; y: number } {
     const at = edge(direction);
     if (!finger || !Number.isFinite(finger.x) || !Number.isFinite(finger.y)) return at;
-    const x = Math.max(0.4, Math.min(1, finger.x)) * (pageSize.width - 1), y = Math.max(0, Math.min(1, finger.y)) * pageSize.height;
+    const x = Math.max(0.3, Math.min(1, finger.x)) * (pageSize.width - 1), y = Math.max(0, Math.min(1, finger.y)) * pageSize.height;
     return { x: direction === 'forward' ? x : display === 'single' ? at.x : -x, y };
   }
 
