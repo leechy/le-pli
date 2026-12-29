@@ -66,6 +66,14 @@ export const en = {
   'lab.paper.book': 'Book',
   'lab.paper.card': 'Card',
   'lab.paper.hard': 'Hard cover',
+  'ex.eyebrow': 'Example',
+  'ex.source': 'The whole example',
+  'ex.copy': 'Copy',
+  'ex.copied': 'Copied',
+  'ex.spread.lead': 'Two pages side by side, turned by pulling a page across the spine. This is what le-pli does with no settings at all.',
+  'missing.title': 'This page is not in the book',
+  'missing.text': 'The address may be mistyped, or the page may have moved.',
+  'missing.home': 'Home',
 };
 
 export type Key = keyof typeof en;

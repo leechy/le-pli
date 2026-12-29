@@ -1,0 +1,10 @@
+---
+import ExamplePage from '../../../components/ExamplePage.astro';
+import { examples } from '../../../data/examples';
+
+export function getStaticPaths() {
+  return examples.map((example) => ({ params: { slug: example.slug }, props: { example } }));
+}
+const { example } = Astro.props;
+---
+<ExamplePage example={example} locale="ru" />

@@ -1,0 +1,18 @@
+/* Set fonts and colours on the page itself: a page does not inherit them from the document. */
+.story {
+  box-sizing: border-box;
+  padding: 10% 11%;
+  background: #f6efe2;
+  color: #3a3129;
+  font: 15px/1.55 Georgia, 'Times New Roman', serif;
+}
+.story h2 {
+  margin: 0 0 0.6em;
+  font-family: inherit;
+  font-size: 1.7em;
+  font-weight: normal;
+  line-height: 1.1;
+}
+.story p {
+  margin: 0 0 0.8em;
+}

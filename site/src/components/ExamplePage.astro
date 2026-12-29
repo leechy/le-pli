@@ -1,0 +1,44 @@
+---
+// The body of an example page, shared by every language.
+import Base from '../layouts/Base.astro';
+import ExampleBook from './ExampleBook.astro';
+import SourcePanel from './SourcePanel.astro';
+import type { Example } from '../data/examples';
+import { t, type Locale } from '../i18n';
+
+interface Props {
+  example: Example;
+  locale: Locale;
+}
+const { example, locale } = Astro.props;
+const title = t(locale, example.titleKey);
+---
+<Base locale={locale} title={`${title} — le-pli`}>
+  <section class="wrap head">
+    <div class="eyebrow">{t(locale, 'ex.eyebrow')}</div>
+    <h1>{title}</h1>
+    <p class="lead">{t(locale, example.leadKey)}</p>
+  </section>
+  <section class="wrap">
+    <ExampleBook example={example} />
+    <slot name="extra" />
+  </section>
+  <section class="wrap code">
+    <SourcePanel example={example} locale={locale} />
+  </section>
+  <slot name="after" />
+</Base>
+
+<style>
+  .head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 20px;
+    padding-block-start: 56px;
+  }
+  h1 { font-size: clamp(44px, 6vw, 84px); max-inline-size: 900px; }
+  .lead { max-inline-size: 620px; font-size: 19px; line-height: 1.55; color: var(--muted); }
+  .code { padding-block-start: 40px; }
+</style>

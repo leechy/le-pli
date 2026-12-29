@@ -1,0 +1,70 @@
+import { test, expect, type Page } from '@playwright/test';
+import { SITE } from '../helpers/site';
+
+export const open = (page: Page, slug: string, prefix = '') => page.goto(`${SITE}${prefix}/examples/${slug}/`);
+export const book = (page: Page) => page.locator('[data-example-book] le-pli');
+const count = (page: Page) => book(page).evaluate((el: any) => el.pageCount ?? 0);
+const noWebGL2 = (page: Page) => page.addInitScript(() => {
+  const real = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+    return type === 'webgl2' ? null : (real as any).call(this, type, ...rest);
+  } as any;
+});
+
+test('the spread example is a live book of eight pages', async ({ page }) => {
+  await open(page, 'spread');
+  await expect.poll(() => count(page)).toBe(8);
+  expect(await book(page).evaluate((el: any) => el.display)).toBe('spread');
+});
+
+test('the source panel shows exactly what runs', async ({ page }) => {
+  await open(page, 'spread');
+  await expect.poll(() => count(page)).toBe(8);
+  const shown = await page.locator('[data-source] pre').innerText();
+  expect(shown).toContain(`import 'le-pli-element/define';`);
+  expect(shown).toContain('<le-pli display="spread" paper="book" page="1">');
+  expect(shown).toContain('<style>');
+  // Every page of the running book appears in the shown source, in order.
+  const running = await book(page).evaluate((el) => [...el.children].map((c) => c.querySelector('h2, h1, p')!.textContent!.trim().slice(0, 30)));
+  expect(running.length).toBe(8);
+  let at = 0;
+  for (const text of running) {
+    at = shown.indexOf(text, at);
+    expect(at, text).toBeGreaterThan(-1);
+  }
+});
+
+test('copy puts the source on the clipboard', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'clipboard permissions are Chromium-only in Playwright');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page, 'spread');
+  await page.locator('[data-copy]').click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('<le-pli display="spread"');
+  await expect(page.locator('[data-copy]')).toHaveText('Copied');
+});
+
+test('without WebGL2 every page of the example is readable', async ({ page }) => {
+  await noWebGL2(page);
+  await open(page, 'spread');
+  await page.waitForLoadState('networkidle');
+  const pages = page.locator('[data-example-book] le-pli-page');
+  await expect(pages).toHaveCount(8);
+  for (let i = 0; i < 8; i++) await expect(pages.nth(i)).toBeVisible();
+  expect((await pages.nth(7).boundingBox())!.height).toBeGreaterThan(100);
+  await expect(page.locator('[data-source] pre')).toBeVisible();
+});
+
+test('the Russian page has Russian words around an unchanged book', async ({ page, context }) => {
+  await open(page, 'spread', '/ru');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page.locator('h1')).toContainText('Разворот');
+  const other = await context.newPage();
+  await open(other, 'spread');
+  expect(await page.locator('[data-source] pre').innerText()).toBe(await other.locator('[data-source] pre').innerText());
+});
+
+test('an unknown example is a 404 page with a way back', async ({ page }) => {
+  const res = await page.goto(`${SITE}/examples/nope/`);
+  expect(res!.status()).toBe(404);
+  await expect(page.locator('main').getByRole('link', { name: /examples/i })).toBeVisible();
+});

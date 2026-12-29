@@ -1,0 +1,55 @@
+// The examples. Each one is a folder, src/examples/<slug>/, holding the book's markup (book.html: its
+// <le-pli-page> children) and its page styles (book.css). The site renders those two files as the live book
+// and prints the same two files as the example's source, so what is shown is what runs.
+//
+// Page styles must select by a class on the page itself, unique to the example (`.story`, not `le-pli-page`):
+// several examples can share a page (the home page's cards), and a captured page does not see its ancestors.
+// The site's own heading and paragraph styles reach into a page, so an example states its heading font and its
+// margins itself; that also keeps the shown source true wherever it is pasted.
+import type { Key } from '../i18n/en';
+
+export interface Example {
+  slug: string;
+  /** Attributes of the <le-pli> itself, as written in the shown source. */
+  attrs: Record<string, string>;
+  titleKey: Key;
+  leadKey: Key;
+  /** Extra controls rendered under the book. */
+  extra?: 'epub';
+}
+
+export const examples: Example[] = [
+  { slug: 'spread', attrs: { display: 'spread', paper: 'book', page: '1' }, titleKey: 'cap.spread.title', leadKey: 'ex.spread.lead' },
+];
+
+const raw = import.meta.glob<string>('../examples/*/*.{html,css,txt}', { query: '?raw', import: 'default', eager: true });
+const file = (slug: string, name: string): string | undefined => raw[`../examples/${slug}/${name}`];
+
+/** The example's two files, as text. */
+export function exampleFiles(slug: string): { html: string; css: string } {
+  return { html: (file(slug, 'book.html') ?? '').trim(), css: (file(slug, 'book.css') ?? '').trim() };
+}
+
+const attributes = (attrs: Record<string, string>): string =>
+  Object.entries(attrs).map(([name, value]) => ` ${name}="${value}"`).join('');
+const indent = (text: string): string => text.split('\n').map((line) => (line ? `  ${line}` : line)).join('\n');
+
+/** The complete snippet a reader would copy: the import, the book, its styles. */
+export function exampleSource(example: Example): string {
+  const written = file(example.slug, 'source.txt');
+  if (written) return written.trim();
+  const { html, css } = exampleFiles(example.slug);
+  return [
+    `import 'le-pli-element/define';`,
+    '',
+    `<le-pli${attributes(example.attrs)}>`,
+    indent(html),
+    '</le-pli>',
+    '',
+    '<style>',
+    indent(css),
+    '</style>',
+  ].join('\n');
+}
+
+export const exampleBySlug = (slug: string): Example | undefined => examples.find((e) => e.slug === slug);

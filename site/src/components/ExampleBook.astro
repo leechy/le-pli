@@ -1,0 +1,39 @@
+---
+// An example's two files as a live book. Flat (every page as plain HTML) until the library has taken over.
+import { exampleFiles, type Example } from '../data/examples';
+
+interface Props {
+  example: Example;
+}
+const { example } = Astro.props;
+const { html, css } = exampleFiles(example.slug);
+---
+<div class="example-book book-frame flat flat-all" data-example-book data-example={example.slug}>
+  <div class="desk">
+    <le-pli {...example.attrs} set:html={html} />
+  </div>
+  <style is:inline set:html={css}></style>
+</div>
+
+<style>
+  .desk {
+    display: flex;
+    justify-content: center;
+    padding-block: 24px 40px;
+    background:
+      radial-gradient(ellipse 46% 9% at 50% 93%, var(--shade), transparent 70%),
+      radial-gradient(ellipse 60% 55% at 50% 55%, var(--glow), transparent 70%);
+  }
+  le-pli {
+    display: block;
+    inline-size: min(100%, 900px, 93vh);
+    --le-pli-room: 24px 8px;
+  }
+  le-pli[display="single"] { inline-size: min(100%, 460px, 52vh); }
+</style>
+
+<script>
+  import { makeLive } from '../lib/live-book';
+
+  for (const frame of document.querySelectorAll<HTMLElement>('[data-example-book]')) void makeLive(frame);
+</script>

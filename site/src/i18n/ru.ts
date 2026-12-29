@@ -65,4 +65,12 @@ export const ru: Partial<Record<Key, string>> = {
   'lab.paper.book': 'Книга',
   'lab.paper.card': 'Картон',
   'lab.paper.hard': 'Твёрдая обложка',
+  'ex.eyebrow': 'Пример',
+  'ex.source': 'Пример целиком',
+  'ex.copy': 'Копировать',
+  'ex.copied': 'Скопировано',
+  'ex.spread.lead': 'Две страницы рядом; страница переворачивается, если потянуть её через корешок. Так le-pli работает без единой настройки.',
+  'missing.title': 'Этой страницы нет в книге',
+  'missing.text': 'Возможно, в адресе опечатка или страница переехала.',
+  'missing.home': 'На главную',
 };
