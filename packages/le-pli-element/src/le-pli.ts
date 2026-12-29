@@ -56,6 +56,7 @@ export class LePliElement extends Base {
   #sizes: HTMLStyleElement | null = null;
   #pages: LePliPageElement[] = [];
   #papersSeen: (string | undefined)[] = [];
+  #pastedSeen: boolean[] = [];
   #collected = false;
   #wantPage: number | null = null;
   #resize: ResizeObserver | null = null;
@@ -195,7 +196,7 @@ export class LePliElement extends Base {
     this.#resize = new ResizeObserver(() => this.#layout());
     this.#resize.observe(this);
     this.#papers = new MutationObserver(() => this.#collect());
-    this.#papers.observe(this, { subtree: true, attributes: true, attributeFilter: ['paper'] });
+    this.#papers.observe(this, { subtree: true, attributes: true, attributeFilter: ['paper', 'pasted'] });
     this.#collect(true);
     this.#layout();
   }
@@ -230,12 +231,13 @@ export class LePliElement extends Base {
   #collect(force = false): void {
     const pages = (this.#slot?.assignedElements() ?? []).filter((e): e is LePliPageElement => e.localName === 'le-pli-page');
     const papers = pages.map(p => p.getAttribute('paper') ?? undefined);
-    const same = !force && pages.length === this.#pages.length && pages.every((p, i) => p === this.#pages[i] && papers[i] === this.#papersSeen[i]);
+    const pasted = pages.map(p => p.hasAttribute('pasted'));
+    const same = !force && pages.length === this.#pages.length && pages.every((p, i) => p === this.#pages[i] && papers[i] === this.#papersSeen[i] && pasted[i] === this.#pastedSeen[i]);
     if (same) return; // a turn in progress is cancelled only by a real change
     for (const p of this.#pages) if (!pages.includes(p)) p._place?.(null);
-    this.#pages = pages; this.#papersSeen = papers;
+    this.#pages = pages; this.#papersSeen = papers; this.#pastedSeen = pasted;
     for (const p of pages) p._fit?.();
-    this.#book.setPages(papers);
+    this.#book.setPages(papers, pasted);
     this.#collected = pages.length > 0; // until there are pages, a page asked for is kept
     if (this.#collected && this.#wantPage !== null) { const want = this.#wantPage; this.#wantPage = null; this.#book.setPage(want); }
     this.#view?.setPages(pages);

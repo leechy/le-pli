@@ -186,6 +186,12 @@ link is captured by the host and does not reach the link.
 - **Which way:** the first quarter of the page takes the previous page, the last quarter this one; between them the
   finger's way says (6 px): left turns on, right brings the previous page down. Where there is no page that way, the
   quarter waits for the way as well.
+- **Taps** (`tap-to-turn`): the first quarter turns back, the rest turns on.
+- **The next page while one is still flying:** a touch or tap beside it takes the next leaf; the flying one finishes at
+  three times the speed, within 260 ms. The same on a spread.
+- **`pasted`** (on a page): it is glued to the inside of a cover. A spread shows it like any page; with one page shown it
+  is no stop of its own, it is the back of the cover.
+- **In the hand** the paper keeps sliding as on a spread: what is slack beyond a loose bow goes out through the fingers.
 
 ### What a jump over many pages (`goToPage(n)`) will need
 

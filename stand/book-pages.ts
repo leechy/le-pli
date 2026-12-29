@@ -53,7 +53,7 @@ const TITLE = 'La feuille et la main', SUBTITLE = 'essai sur la page qui tourne'
 export interface BookPage { el: HTMLElement; number: number }
 
 /**
- * Builds a hard-bound book as <le-pli-page> children of `host` (covers with paper="hard"): the front cover and its endpaper, `count` text pages (count even; page 1 is a
+ * Builds a hard-bound book as <le-pli-page> children of `host` (covers with paper="hard", the endpapers `pasted` to them): the front cover and its endpaper, `count` text pages (count even; page 1 is a
  * right-hand page), the back endpaper and the back cover. The first and the last leaf are the covers.
  */
 export function makeBook(host: Element, count: number): BookPage[] {
@@ -64,6 +64,7 @@ export function makeBook(host: Element, count: number): BookPage[] {
   const add = (className: string, html: string, number = 0, paper?: string): void => {
     const el = document.createElement('le-pli-page'); el.className = `bk ${className}`; el.lang = 'en'; el.innerHTML = html;
     if (paper) el.setAttribute('paper', paper);
+    if (className.startsWith('endpaper')) el.setAttribute('pasted', '');
     host.append(el); pages.push({ el, number });
   };
   add('cover', `<h1 lang=fr>${TITLE}</h1><p lang=fr>${SUBTITLE}</p>`, 0, 'hard');

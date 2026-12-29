@@ -6,7 +6,7 @@ import { supportsHtmlInCanvas } from '../capture/html-in-canvas';
 import type { PageCapture, Size } from '../capture/types';
 import type { Answer, Book, Direction, PointerKind, Touch } from '../book';
 import { underPoint } from './under';
-import { SHOW_THROUGH, createSheetRenderer, type Highlight, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
+import { LOOK_RAISED, SHOW_THROUGH, createSheetRenderer, type Highlight, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
 
 export interface ViewSize {
   /** The canvas's CSS size and the device pixel ratio. */
@@ -113,7 +113,6 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     // On screen the canvas may be scaled by an ancestor's transform: back to its own CSS pixels.
     const r = canvas.getBoundingClientRect(), sx = r.width / (size.width || 1), sy = r.height / (size.height || 1);
     const batch = type === 'move' && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-    const was = book.turning;
     // What lies under the finger matters only where it comes down (and is looked up only there).
     const over = type === 'down' ? underPoint(e.clientX, e.clientY, pagesRoot(), elements) : undefined;
     const pointer: PointerKind = e.pointerType === 'mouse' || e.pointerType === 'pen' ? e.pointerType : 'touch';
@@ -121,6 +120,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     for (const c of batch.length ? batch : [e]) {
       answer = book.touch({ type, id, x: (c.clientX - r.left) / sx - size.spine.x, y: (c.clientY - r.top) / sy - size.spine.y, t: c.timeStamp, over, pointer });
     }
+    if (book.turning) schedule(); // (a turn may start on any of these: a tap's on `up`)
     if (type === 'up' || type === 'cancel') { fingers.delete(id); waiting.delete(id); if (answer === 'take') e.preventDefault(); return; }
     if (answer === 'wait') { waiting.add(id); return; } // the page keeps the event: a tap still reaches a link
     if (answer === 'leave') { waiting.delete(id); return; }
@@ -131,7 +131,6 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       try { target?.setPointerCapture(id); } catch { /* the pointer is already gone */ }
       view.draw();
     }
-    if (!was && book.turning) schedule(); // (a finger the book has may start the turn only on a later move)
     e.preventDefault();
   }
   /**
@@ -244,18 +243,20 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       if (disposed || gl!.isContextLost()) return;
       const { dpr, spine, page } = size;
       if (page.width <= 0 || page.height <= 0) { gl!.clearColor(0, 0, 0, 0); gl!.clear(gl!.COLOR_BUFFER_BIT); return; }
+      book.perspective = view.perspective;
       const f = book.frame(), front = f.sheet ? layer(f.sheet.front) : null, standing = layer(f.standing ?? null);
       if (!book.turning) placePages(f.left, f.under);
       const highlights = book.turning ? null : selectionOn([['left', f.left], ['under', f.under]]);
       highlighted = !!highlights;
       renderer.draw({
         sheet: { x: Math.round(spine.x * dpr), y: Math.round(spine.y * dpr), width: Math.round(page.width * dpr), height: Math.round(page.height * dpr) },
-        perspective: view.perspective, paper: view.paperColor, showThrough: view.showThrough, look: view.look, highlights,
+        perspective: view.perspective, paper: view.paperColor, showThrough: view.showThrough, look: book.display === 'single' && book.opening < 180 ? { ...LOOK_RAISED, ...view.look } : view.look, highlights,
         left: layer(f.left), under: layer(f.under),
         // From the back to the front: the page that stands on the other half, then the one in the hand.
         sheets: [
-          ...(standing ? [{ layer: standing, mesh: raised(page, book.opening), sheetSize: page }] : []),
-          ...(f.sheet && front ? [{ layer: front, back: layer(f.sheet.back), mirror: f.sheet.mirror, mesh: book.mesh, sheetSize: book.pageSize }] : []),
+          ...(standing ? [{ layer: standing, back: layer(f.standingBack ?? null), mesh: raised(page, book.opening), sheetSize: page }] : []),
+          ...(f.trailing ?? []).flatMap(t => { const l = layer(t.front); return l ? [{ layer: l, back: layer(t.back), mirror: t.mirror, mesh: t.mesh, sheetSize: book.pageSize, among: true }] : []; }),
+          ...(f.sheet && front ? [{ layer: front, back: layer(f.sheet.back), mirror: f.sheet.mirror, mesh: book.mesh, sheetSize: book.pageSize, among: !!f.trailing }] : []),
         ],
       });
     },

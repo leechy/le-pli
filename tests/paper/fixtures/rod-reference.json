@@ -300,19 +300,19 @@
   "trail": "2afd5345"
  },
  "teleport/newspaper": {
-  "steps": 129,
+  "steps": 107,
   "settled": "flipped",
-  "trail": "7522e7f9"
+  "trail": "2c842152"
  },
  "teleport/book": {
-  "steps": 109,
+  "steps": 110,
   "settled": "flipped",
-  "trail": "547f9198"
+  "trail": "867f1fd1"
  },
  "teleport/magazine": {
-  "steps": 112,
+  "steps": 108,
   "settled": "flipped",
-  "trail": "4276bcd7"
+  "trail": "3cf6c466"
  },
  "teleport/card": {
   "steps": 116,

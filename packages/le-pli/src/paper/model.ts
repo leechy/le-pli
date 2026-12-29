@@ -36,6 +36,8 @@ export interface PaperModel {
   step(dt: number, pointers: readonly Pointer[]): void;
   /** Vertex grid, row-major, xyz per vertex in sheet units; z points at the viewer, the flat sheet is z = 0. */
   readonly mesh: { cols: number; rows: number; positions: Float32Array };
+  /** Lets go of the sheet whoever holds it, and says which side it goes to from here (it still has to get there). */
+  land?(): Settled;
   /** Set once the sheet has come to rest with no pointers down; null while it moves, is held, or was never stepped. */
   readonly settled: Settled | null;
   /** Present on models that work in the cross-section. */

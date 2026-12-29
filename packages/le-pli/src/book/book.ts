@@ -24,8 +24,12 @@ export interface Frame {
   under: number | null;
   /** `front` faces up where the leaf lay before the turn; `mirror`: it lay left of the spine. Its mesh is `book.mesh`. */
   sheet: { front: number; back: number | null; mirror: boolean } | null;
+  /** Leaves on their way to their side while the next one is already being turned, the first of them first. */
+  trailing?: { front: number; back: number | null; mirror: boolean; mesh: PaperModel['mesh'] }[];
   /** Single display, the other half raised: the page turned last, standing on it, `opening` degrees from this one. */
   standing?: number;
+  /** What is glued to the back of that page. */
+  standingBack?: number;
 }
 
 export type Direction = 'forward' | 'backward';
@@ -46,7 +50,11 @@ export interface Book extends BookEvents {
   readonly mesh: PaperModel['mesh'];
   /** For tools: the turning leaf's cross-section (models that have one), in the model's frame (`frame().sheet.mirror`). */
   readonly section: Section | null;
-  setPages(papers: readonly (string | undefined)[]): void;
+  /**
+   * `pasted[i]`: page i is glued to the inside of a cover. A spread shows it like any page. With one page shown it is no
+   * page to stop at: it is the back of the cover it shares a leaf with.
+   */
+  setPages(papers: readonly (string | undefined)[], pasted?: readonly boolean[]): void;
   setPage(page: number): void;
   setDisplay(display: Display): void;
   setPaper(name: string): void;
@@ -65,6 +73,8 @@ export interface Book extends BookEvents {
    */
   readonly opening: number;
   setOpening(degrees: number): void;
+  /** How strong the perspective is that the leaf is drawn with (see the renderer's Scene): what is under a finger depends on it. */
+  perspective: number;
   touch(t: Touch): Answer;
   /** Runs every fixed step due by `now` (same clock as the touches). */
   advance(now: number): void;
@@ -78,6 +88,8 @@ export interface Book extends BookEvents {
 export interface BookOptions {
   /** Each page's own paper, undefined where the page names none. */
   papers: readonly (string | undefined)[];
+  /** Which pages are glued to a cover (see setPages). */
+  pasted?: readonly boolean[];
   display?: Display;
   page?: number;
   /** The default paper: a name from PAPERS, or 'hard'. */
@@ -98,11 +110,18 @@ const QUARTER = 0.25;
 /** … once it has gone this far along the page, CSS px. */
 const AIM = 6;
 /** A tap: let go this soon (ms) without going DECIDE px. On blank space it turns the page. */
-const TAP_MS = 300;
+const TAP_MS = 400;
 /** A turn with no finger: the hand goes to this far past the spine (fraction of the page width) in this long (ms). */
-const FLIP_TO = 0.7, FLIP_MS = 450, FLIP_SAMPLE = 8;
+const FLIP_TO = 0.7, FLIP_MS = 450, RAISED_FLIP_MS = 300, LIFTED_FLIP_MS = 170, FLIP_SAMPLE = 8;
 /** The id of the finger a flip makes up: no pointer has it (and not -1, which the models keep for "none"). */
 const FLIP_ID = 2 ** 31 - 1;
+/** A leaf let go of for the next one gets to its side this many times faster, and within this long (ms); so many at once. */
+const HURRY = 3, HURRY_MS = 260, HURRY_MOST = 4;
+/** A finger this near the leaf in the air, CSS px, is on it. */
+const NEAR = 24;
+
+/** A leaf that goes to its side by itself while the next is turned. What lay open under it, there, it still covers until then. */
+interface Trailing { g: Gesture; from: number; done: number; right: boolean; base: Frame }
 
 interface Gesture {
   direction: Direction; leaf: number; model: PaperModel; start: number; steps: number; lastEventAt: number;
@@ -124,14 +143,33 @@ function known(name: string | undefined): boolean { return name === 'hard' || (n
 
 export function createBook(options: BookOptions): Book {
   let papers = [...options.papers];
+  let pasted: readonly boolean[] = [...(options.pasted ?? [])];
   let display: Display = options.display ?? 'spread';
   let paper = known(options.paper) ? options.paper! : 'book';
   let values: Record<string, number> = { ...options.values };
   let pageSize: Size = { width: 0, height: 0 };
   let gesture: Gesture | null = null;
   const clamp = (p: number): number => Math.max(0, Math.min(Math.max(0, papers.length - 1), Math.round(p) || 0));
-  let page = clamp(options.page ?? 0);
-  const rod = models.rod(), board = models.board();
+  /** Single display: the page to stop at that way from page p; null at the end of the book. */
+  function beside(p: number, way: 1 | -1): number | null {
+    let i = p + way; while (i >= 0 && i < papers.length && pasted[i]) i += way;
+    return i >= 0 && i < papers.length ? i : null;
+  }
+  /** Single display: the page glued to the back of page p, if any: the other side of its leaf in a spread. */
+  function backOf(p: number): number | null { const other = p % 2 ? p - 1 : p + 1; return pasted[other] && !pasted[p] ? other : null; }
+  /** Page p, or the one next to it where p is no page to stop at. */
+  function stop(p: number): number { const at = clamp(p); return display === 'single' && pasted[at] ? beside(at, 1) ?? beside(at, -1) ?? at : at; }
+  /** The page the book is at after a leaf has turned that way. */
+  function after(way: Direction): number {
+    const by = way === 'forward' ? 1 : -1;
+    return display === 'single' ? beside(page, by) ?? page : clamp(firstShown(spreadOf(page, display) + by, papers.length, display));
+  }
+  let page = stop(options.page ?? 0);
+  const rod = models.rod();
+  /** Models not in use: each leaf in the air has one of its own. */
+  const free: PaperModel[] = [rod];
+  function modelOf(kind: 'rod' | 'board'): PaperModel { const i = free.findIndex(m => m.name === kind); return i < 0 ? models[kind]() : free.splice(i, 1)[0]; }
+  let trailing: Trailing[] = [];
   /** Fingers of a cancelled turn, or left to the page: their later moves must not start anything. */
   const ignored = new Set<number>();
   let interaction: Interaction = options.interaction ?? 'turn';
@@ -140,19 +178,21 @@ export function createBook(options: BookOptions): Book {
   let opening = angle(options.opening ?? 180);
   /** A touch the book has not decided about yet: its events so far, the leaf it would take, what it came down on. */
   // (`held`: the finger is the book's, only which leaf it takes is open.)
-  let pending: { id: number; taken: { direction: Direction; leaf: number } | 'aim'; events: Touch[]; over: Over; held: boolean } | null = null;
+  let pending: { id: number; taken: { direction: Direction; leaf: number } | 'aim'; events: Touch[]; over: Over; held: boolean; tap: boolean } | null = null;
 
   /** Drops a touch not decided yet: from here it is the page's. */
   function drop(): void { if (pending) { ignored.add(pending.id); pending = null; } }
 
   /** Starts the turn of a leaf with a finger's first event. */
   function begin(t: Touch, taken: { direction: Direction; leaf: number }): void {
-    gesture = { ...taken, model: rod, start: 0, steps: 0, lastEventAt: 0, events: [], active: new Set(), edgeFrom: null, shift: 0, lifted: false, tap: null, scripted: false };
+    if (gesture) handOff(gesture, taken.leaf);
+    gesture = { ...taken, model: modelOf('rod'), start: 0, steps: 0, lastEventAt: 0, events: [], active: new Set(), edgeFrom: null, shift: 0, lifted: false, tap: null, scripted: false };
     restart(gesture, t);
     book.onturnstart?.({ ...taken });
   }
   /** The leaf flat again, its turn from `t` on (the same leaf: the application is told nothing new). */
   function restart(g: Gesture, t: Touch): void {
+    free.push(g.model);
     const { model, values: v } = modelFor(leafPaper(g.leaf, papers, paper, display));
     const raised = display === 'single' && opening < 180;
     g.lifted = raised && g.direction === 'backward';
@@ -174,6 +214,13 @@ export function createBook(options: BookOptions): Book {
     restart(g, down); record(down); script(g, FLIP_ID, x, y, now);
   }
 
+  /** A tap on the page (or beside it): back on the left page and in a single page's first quarter, on everywhere else. */
+  function tapped(at: Touch, now: number): void {
+    const taken = take(at.x, at.y, display === 'single' ? (at.x < QUARTER * pageSize.width ? 1 : -1) : undefined);
+    if (!taken || taken === 'aim') return;
+    begin({ ...at, t: now }, taken); flipFrom(gesture!, now);
+  }
+
   /** Adds a finger's event to the turn in progress. */
   function record(t: Touch): Answer {
     const g = gesture!;
@@ -193,7 +240,7 @@ export function createBook(options: BookOptions): Book {
       if (!warned.has(name)) { warned.add(name); console.warn(`le-pli: unknown paper "${name}", using "${paper}"`); }
       name = paper;
     }
-    const model = name === 'hard' ? board : rod;
+    const model = modelOf(name === 'hard' ? 'board' : 'rod');
     const own = { ...defaults(model), ...(name === 'hard' ? {} : PAPERS[name as keyof typeof PAPERS]) };
     for (const [k, v] of Object.entries(values)) if (k in own) own[k] = v;
     return { model, values: own };
@@ -203,16 +250,18 @@ export function createBook(options: BookOptions): Book {
 
   function cancel(): void {
     drop();
+    for (const t of trailing) free.push(t.g.model);
+    trailing = [];
     const g = gesture;
     if (!g) return;
-    gesture = null;
+    gesture = null; free.push(g.model);
     for (const id of g.active) ignored.add(id);
     book.onturnend?.({ direction: g.direction, leaf: g.leaf, turned: false });
   }
 
   /** Which leaf a finger coming down at (x, y) takes, if any; 'aim': the way it goes will say (`dx`, once it is known). */
   // Beside, above or below the pages (the caller sends only what falls on it) a finger takes the leaf on its side.
-  function take(x: number, y: number, dx?: number): { direction: Direction; leaf: number } | 'aim' | null {
+  function take(x: number, y: number, dx?: number, page = landing()): { direction: Direction; leaf: number } | 'aim' | null {
     const { width, height } = pageSize;
     if (width <= 0 || height <= 0 || papers.length === 0) return null;
     const spread = spreadOf(page, display), open = shown(spread, papers.length, display);
@@ -225,7 +274,7 @@ export function createBook(options: BookOptions): Book {
     }
     // Single: the outer quarters of the page say it by themselves, the first the previous page, the last this one.
     // Between them (and where there is no page that way) the way the finger goes does.
-    const back = page > 0 ? { direction: 'backward' as const, leaf: page - 1 } : null, on = page + 1 < papers.length ? { direction: 'forward' as const, leaf: page } : null;
+    const before = beside(page, -1), back = before !== null ? { direction: 'backward' as const, leaf: before } : null, on = beside(page, 1) !== null ? { direction: 'forward' as const, leaf: page } : null;
     if (x < 0) return back;
     if (x > width) return on;
     if (dx) return (dx > 0 ? back : on);
@@ -243,7 +292,9 @@ export function createBook(options: BookOptions): Book {
    */
   function script(g: Gesture, id: number, x: number, y: number, t: number): void {
     g.scripted = true;
-    const w = pageSize.width, from = toModel(g, { id, x, y }).x, to = g.lifted ? 0.85 * w : -FLIP_TO * w, n = Math.round(FLIP_MS / FLIP_SAMPLE);
+    const w = pageSize.width, from = toModel(g, { id, x, y }).x, raised = display === 'single' && opening < 180;
+    // (With the other half raised the way ends at the spine, and at the page's edge back: as far one way as the other.)
+    const to = g.lifted ? 0.92 * w : raised ? 0 : -FLIP_TO * w, n = Math.round((g.lifted ? LIFTED_FLIP_MS : raised ? RAISED_FLIP_MS : FLIP_MS) / FLIP_SAMPLE); // (going, a page clears the view at once; coming, only when it is down)
     for (let i = 1; i <= n; i++) {
       const k = i / n, e = 1 - (1 - k) * (1 - k); // eases out: the hand slows to the end
       record({ type: 'move', id, x: fromModel(g, from + (to - from) * e), y, t: t + i * FLIP_SAMPLE });
@@ -255,7 +306,8 @@ export function createBook(options: BookOptions): Book {
   function unscript(g: Gesture, t: number): void {
     const now = Math.max(t - g.start, g.steps ? stepTime(g.steps) + 0.001 : 0);
     g.events = g.events.filter(e => e.t <= now);
-    for (const id of g.active) { g.events.push({ t: now, id, type: 'up', x: 0, y: 0 }); }
+    // (Its `up` was among what is dropped: whoever is down now, by the events that are left.)
+    for (const { id } of pointersAt(g.events, now)) g.events.push({ t: now, id, type: 'up', x: 0, y: 0 });
     g.active.clear(); g.lastEventAt = now; g.scripted = false;
   }
 
@@ -276,35 +328,94 @@ export function createBook(options: BookOptions): Book {
 
   function finish(g: Gesture): void {
     const turned = g.model.settled === (g.lifted ? 'returned' : 'flipped');
-    gesture = null;
+    gesture = null; free.push(g.model);
+    end(g, turned);
+  }
+  /** A turn is over for the application: the leaf lies, or will in a moment, where it goes. */
+  function end(g: Gesture, turned: boolean): void {
     book.onturnend?.({ direction: g.direction, leaf: g.leaf, turned });
     if (!turned) return;
-    const previous = page, spread = spreadOf(page, display) + (g.direction === 'forward' ? 1 : -1);
-    page = clamp(firstShown(spread, papers.length, display));
+    const previous = page;
+    page = after(g.direction);
     emitPage(previous, 'turn');
   }
 
+  /** Nobody holds the leaf in the air: it goes to its side by itself, or a finger may still catch it. */
+  const flying = (g: Gesture | null): g is Gesture => !!g && (g.scripted || g.active.size === 0);
+  /** Which side the leaf in the air is going to: whether its page will have been turned. */
+  function willTurn(g: Gesture): boolean {
+    if (g.scripted) return true;
+    const to = g.model.land ? g.model.land() : g.model.settled ?? 'returned';
+    return to === (g.lifted ? 'returned' : 'flipped');
+  }
+  /** The page that lies open once the leaf in the air is down. */
+  function landing(): number {
+    if (!flying(gesture) || !willTurn(gesture)) return page;
+    return after(gesture.direction);
+  }
+  /** Whether (x, y) is on the leaf in the air, as it is seen from above. */
+  function onLeaf(g: Gesture, x: number, y: number): boolean {
+    const { width, height } = pageSize, p = g.model.mesh.positions, sign = g.direction === 'backward' && !g.lifted ? -1 : 1;
+    if (y < -NEAR || y > height + NEAR) return false;
+    let left = Infinity, right = -Infinity;
+    for (let i = 0; i < p.length; i += 3) {
+      const k = book.perspective > 0 ? 1 / Math.max(0.1, 1 - (p[i + 2] * book.perspective) / height) : 1, at = width / 2 + (p[i] * sign - width / 2) * k;
+      left = Math.min(left, at); right = Math.max(right, at);
+    }
+    // One page shown: the quarter by the spine is for the previous page, whatever leans over it.
+    if (display === 'single' && x >= 0 && x < QUARTER * width) return false;
+    return x > left - NEAR && x < right + NEAR;
+  }
+  /** The next leaf is taken while this one is in the air: it finishes by itself, and for the application it has. */
+  function handOff(g: Gesture, next: number): void {
+    const base = plain(), turned = willTurn(g);
+    gesture = null;
+    if (next === g.leaf) { free.push(g.model); end(g, turned); return; } // (the same leaf back again: it cannot be in two places)
+    const right = g.direction === 'forward' ? !turned : turned;
+    trailing.push({ g, from: NaN, done: 0, right, base });
+    if (trailing.length > HURRY_MOST) free.push(trailing.shift()!.g.model);
+    end(g, turned);
+  }
+
+  /** What to draw, but for the leaves that still go to their side. */
+  function plain(): Frame {
+    const count = papers.length, spread = spreadOf(page, display), open = shown(spread, count, display), g = gesture;
+    const leaning = display === 'single' && opening < 180 ? beside(g?.direction === 'backward' ? g.leaf : page, -1) : null; // (the one before is in the hand)
+    const glued = leaning === null ? null : backOf(leaning), standing = leaning === null ? {} : { standing: leaning, ...(glued === null ? {} : { standingBack: glued }) };
+    if (!g) return { left: open.left, under: open.right, sheet: null, ...standing };
+    const sides = leafSides(g.leaf, count, display);
+    if (display === 'single') {
+      return g.direction === 'forward'
+        ? { left: null, under: beside(page, 1), sheet: { front: g.leaf, back: backOf(g.leaf), mirror: false }, ...standing }
+        : { left: null, under: open.right, sheet: g.lifted ? { front: g.leaf, back: backOf(g.leaf), mirror: false } : { front: backOf(g.leaf) ?? g.leaf, back: g.leaf, mirror: true }, ...standing };
+    }
+    return g.direction === 'forward'
+      ? { left: open.left, under: shown(spread + 1, count, display).right, sheet: { front: sides.front, back: sides.back, mirror: false } }
+      : { left: shown(spread - 1, count, display).left, under: open.right, sheet: { front: sides.back ?? sides.front, back: sides.front, mirror: true } };
+  }
+
   const book: Book = {
+    perspective: 0,
     get page() { return page; },
     get display() { return display; },
     get paper() { return paper; },
     get pageCount() { return papers.length; },
-    get turning() { return gesture !== null; },
+    get turning() { return gesture !== null || trailing.length > 0; },
     get pageSize() { return { ...pageSize }; },
     get mesh() { return (gesture?.model ?? rod).mesh; },
     get section() { return gesture?.model.section ?? null; },
     onpagechange: null, onturnstart: null, onturnend: null,
 
-    setPages(next) {
+    setPages(next, glued = []) {
       cancel();
-      papers = [...next];
-      const previous = page; page = clamp(page); emitPage(previous, 'set');
+      papers = [...next]; pasted = [...glued];
+      const previous = page; page = stop(page); emitPage(previous, 'set');
     },
     setPage(p) {
       cancel();
-      const previous = page; page = clamp(p); emitPage(previous, 'set');
+      const previous = page; page = stop(p); emitPage(previous, 'set');
     },
-    setDisplay(d) { if (d === display) return; cancel(); display = d; },
+    setDisplay(d) { if (d === display) return; cancel(); display = d; const previous = page; page = stop(page); emitPage(previous, 'set'); },
     setPaper(name) {
       if (known(name)) { paper = name; return; }
       if (!warned.has(name)) { warned.add(name); console.warn(`le-pli: unknown paper "${name}", keeping "${paper}"`); }
@@ -337,17 +448,27 @@ export function createBook(options: BookOptions): Book {
         if (p.held) {
           if (t.type === 'up' || t.type === 'cancel') {
             pending = null;
-            const on = take(d0.x, d0.y, -1);
-            if (t.type === 'up' && tapToTurn && t.t - d0.t <= TAP_MS && on && on !== 'aim') { begin(t, on); flipFrom(gesture!, t.t); }
+            if (t.type === 'up' && p.tap && t.t - d0.t <= TAP_MS) tapped(d0, t.t);
             return 'take';
           }
-          const dx = t.x - d0.x, taken = Math.abs(dx) >= AIM ? take(d0.x, d0.y, dx) : null;
+          const dx = t.x - d0.x;
+          if (gesture && flying(gesture) && Math.abs(dx) >= AIM && onLeaf(gesture, d0.x, d0.y)) { // it was no tap: the leaf in the air is caught
+            pending = null; if (gesture.scripted) unscript(gesture, t.t);
+            record({ ...d0, t: t.t - 8 }); return record(t);
+          }
+          const taken = Math.abs(dx) >= AIM ? take(d0.x, d0.y, dx) : null;
           if (!taken || taken === 'aim') return 'take'; // not yet, or there is no page that way
           // From where it came down, but as of now: what it did before it moved is not to be lived through again.
           const from: Touch = { ...d0, t: t.t - 8 };
-          pending = null; begin(from, taken); record(from); return record(t);
+          pending = null;
+          if (!flying(gesture) || taken.leaf !== gesture.leaf) begin(from, taken); else if (gesture.scripted) unscript(gesture, t.t); // (or it is the one in the air)
+          record(from); return record(t);
         }
-        if (t.type === 'up' || t.type === 'cancel') { pending = null; return 'leave'; } // a tap: the page's
+        if (t.type === 'up' || t.type === 'cancel') { // a tap: the page's, unless it is for turning
+          pending = null;
+          if (t.type === 'up' && p.tap && t.t - d0.t <= TAP_MS) tapped(d0, t.t);
+          return 'leave';
+        }
         p.events.push(t);
         const gone = Math.hypot(t.x - d0.x, t.y - d0.y);
         if (gone < DECIDE) return 'wait';
@@ -357,14 +478,15 @@ export function createBook(options: BookOptions): Book {
         if (p.over !== 'control' && !flick) { ignored.add(t.id); return 'leave'; }
         const taken = p.taken === 'aim' ? take(d0.x, d0.y, t.x - d0.x || 1) : p.taken;
         if (!taken || taken === 'aim') { ignored.add(t.id); return 'leave'; }
-        begin(d0, taken);
+        if (!flying(gesture) || taken.leaf !== gesture.leaf) begin(d0, taken); else if (gesture.scripted) unscript(gesture, t.t);
         for (const e of p.events) record(e);
         return 'take';
       }
-      if (!gesture) {
+      // A finger that comes down beside the leaf in the air is for the next one, and that one gets on with it.
+      if (!gesture || (t.type === 'down' && flying(gesture) && (tapToTurn || !onLeaf(gesture, t.x, t.y)))) {
         if (t.type !== 'down') return 'leave';
         const taken = take(t.x, t.y);
-        if (!taken) return 'leave';
+        if (!taken && !(gesture && tapToTurn)) return 'leave';
         const over = off(t.x, t.y) ? 'blank' : t.over ?? 'blank';
         // Off the pages and on blank space the leaf is taken. A control waits for a tap or a drag (in every mode).
         // Text comes first, up to the edge of the page: it is the leaf's in `turn`, waits for a flick or the finger along
@@ -372,10 +494,14 @@ export function createBook(options: BookOptions): Book {
         const answer: Answer = over === 'blank' ? 'take' : over === 'control' ? 'wait'
           : interaction === 'select' ? 'leave' : interaction === 'read' ? 'wait' : 'take';
         if (answer === 'leave') { ignored.add(t.id); return 'leave'; }
-        if (answer === 'wait') { pending = { id: t.id, taken, events: [t], over, held: false }; return 'wait'; }
-        if (taken === 'aim') { pending = { id: t.id, taken, events: [t], over, held: true }; return 'take'; }
+        // A tap turns wherever the finger has nothing else to do: on a control it is the control's, on text to be selected the selection's.
+        const tap = tapToTurn && over !== 'control';
+        if (answer === 'wait') { if (!taken) return 'leave'; pending = { id: t.id, taken, events: [t], over, held: false, tap }; return 'wait'; }
+        // Which leaf, the way the finger goes will say. (With taps on, so it is while a leaf is in the air: a second tap is not to catch it.)
+        if (!taken || taken === 'aim' || (tap && gesture)) { pending = { id: t.id, taken: 'aim', events: [t], over, held: true, tap }; return 'take'; }
+        if (gesture && taken.leaf === gesture.leaf) { if (gesture.scripted) unscript(gesture, t.t); return record(t); } // the same leaf again: caught
         begin(t, taken);
-        if (tapToTurn && over === 'blank') gesture!.tap = { x: t.x, y: t.y, t: t.t };
+        if (tap) gesture!.tap = { x: t.x, y: t.y, t: t.t };
       } else if (gesture.scripted && t.type === 'down') unscript(gesture, t.t); // a finger catches it
       const g = gesture!, tap = g.tap;
       if (tap && ((t.type === 'down' && g.active.size > 0) || t.type === 'cancel' || Math.hypot(t.x - tap.x, t.y - tap.y) >= DECIDE || t.t - tap.t > TAP_MS)) g.tap = null;
@@ -385,6 +511,12 @@ export function createBook(options: BookOptions): Book {
     },
 
     advance(now) {
+      for (const t of [...trailing]) {
+        if (Number.isNaN(t.from)) t.from = now;
+        const due = Math.floor((now - t.from) / (STEP * 1000)) * HURRY;
+        for (; t.done < due && !(t.g.model.settled && t.done > 1); t.done++) t.g.model.step(STEP, t.g.scripted ? pointersAt(t.g.events, stepTime(++t.g.steps)).map(p => toModel(t.g, p)) : []);
+        if (t.done > 1 && t.g.model.settled || now - t.from > HURRY_MS) { trailing.splice(trailing.indexOf(t), 1); free.push(t.g.model); }
+      }
       const g = gesture;
       if (!g) return;
       const due = Math.floor((now - g.start) / (STEP * 1000));
@@ -397,25 +529,19 @@ export function createBook(options: BookOptions): Book {
     },
 
     frame() {
-      const count = papers.length, spread = spreadOf(page, display), open = shown(spread, count, display), g = gesture;
-      const leaning = display === 'single' && opening < 180 ? page - (g?.direction === 'backward' ? 2 : 1) : -1; // (the one before is in the hand)
-      const standing = leaning >= 0 ? { standing: leaning } : {};
-      if (!g) return { left: open.left, under: open.right, sheet: null, ...standing };
-      const sides = leafSides(g.leaf, count, display);
-      if (display === 'single') {
-        return g.direction === 'forward'
-          ? { left: null, under: shown(spread + 1, count, display).right, sheet: { front: sides.front, back: null, mirror: false }, ...standing }
-          : { left: null, under: open.right, sheet: { front: sides.front, back: g.lifted ? null : sides.front, mirror: !g.lifted }, ...standing };
-      }
-      return g.direction === 'forward'
-        ? { left: open.left, under: shown(spread + 1, count, display).right, sheet: { front: sides.front, back: sides.back, mirror: false } }
-        : { left: shown(spread - 1, count, display).left, under: open.right, sheet: { front: sides.back ?? sides.front, back: sides.front, mirror: true } };
+      const f = plain();
+      if (!trailing.length) return f;
+      // Until the first of them is down, what lay on the side they go to still lies there.
+      const { right, base } = trailing[0];
+      if (right) f.under = base.under; else { f.left = base.left; delete f.standing; delete f.standingBack; Object.assign(f, base.standing === undefined ? {} : { standing: base.standing, ...(base.standingBack === undefined ? {} : { standingBack: base.standingBack }) }); }
+      f.trailing = trailing.map(t => ({ ...t.base.sheet!, mesh: t.g.model.mesh }));
+      return f;
     },
 
     cancel,
 
     flip(direction, now) {
-      if (gesture || pending || pageSize.width <= 0) return false;
+      if ((gesture && !flying(gesture)) || pending || pageSize.width <= 0) return false;
       const { x, y } = edge(direction), taken = take(x, y);
       if (!taken || taken === 'aim' || taken.direction !== direction) return false;
       begin({ type: 'down', id: FLIP_ID, x, y, t: now }, taken); flipFrom(gesture!, now);

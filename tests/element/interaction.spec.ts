@@ -229,11 +229,12 @@ test('a selection elsewhere in the page costs the book nothing', async ({ page }
 });
 
 for (const mode of ['turn', 'read', 'select']) {
-  test(`${mode}: with tap-to-turn, a click on blank space turns the page, a click on text does not`, async ({ page }) => {
+  test(`${mode}: with tap-to-turn, a click turns the page, on text too unless text is to be selected`, async ({ page }) => {
     await open(page, `?interaction=${mode}&tap`);
     const { line, page: p } = await places(page, 0);
     await page.mouse.click(line.inside, line.y); await turning(page);
-    expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
+    expect(await page.evaluate(() => window.elTest.el.page)).toBe(mode === 'select' ? 0 : 1);
+    await page.evaluate(() => { window.elTest.el.page = 0; });
     await page.mouse.click(p.left + p.width / 2, p.bottom - 60); await turning(page);
     expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
     // The left page now: a click on its blank space turns back.
@@ -313,10 +314,21 @@ test('a page let go is caught by the next press and brought back', async ({ page
   for (let i = 1; i <= 20; i++) { await page.waitForTimeout(8); await page.mouse.move(790 - i * 18, 300); }
   await page.mouse.up();
   expect(await page.evaluate(() => window.elTest.el.turning)).toBe(true);
-  await page.mouse.move(450, 300); await page.mouse.down(); // still in the air: caught
-  for (let i = 1; i <= 30; i++) { await page.waitForTimeout(8); await page.mouse.move(450 + i * 11, 300); }
+  await page.mouse.move(380, 300); await page.mouse.down(); // still in the air: caught
+  for (let i = 1; i <= 30; i++) { await page.waitForTimeout(8); await page.mouse.move(380 + i * 13, 300); }
   await page.mouse.up(); await turning(page);
   expect(await page.evaluate(() => window.elTest.el.page)).toBe(0);
   const starts = await page.evaluate(() => window.elTest.log.filter(l => l.startsWith('turnstart')).length);
   expect(starts).toBe(1);
+});
+
+test('one page: click after click in the middle of the page turns on, and never gets stuck', async ({ page }) => {
+  await open(page, '?single&tap');
+  await page.evaluate(() => { window.elTest.el.setAttribute('opening', '105'); });
+  const p = (await places(page, 0)).page, y = p.top + 300;
+  // A turn that starts as the finger lifts has to be drawn too: it was not, and the book stood still from then on.
+  for (let i = 0; i < 3; i++) await page.mouse.click(p.left + p.width / 2, y);
+  await turning(page); expect(await page.evaluate(() => window.elTest.el.page)).toBe(3);
+  for (let i = 0; i < 2; i++) await page.mouse.click(p.left + p.width * 0.1, y);
+  await turning(page); expect(await page.evaluate(() => window.elTest.el.page)).toBe(1);
 });

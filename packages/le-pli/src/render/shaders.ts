@@ -163,15 +163,30 @@ void main() {
  * The blurred shadow mask laid over the page as black of that opacity. uClip: while the whole sheet is on one side of
  * the spine, its shadow stops at the spine (the blur would carry it across): x of the spine in target fractions, and
  * how much of the shadow is kept left and right of it.
+ * uSoft: beside the page that line is hard (the page itself is lit), but above and below the pages there is nothing to
+ * hide the cut: there the shadow runs out softly toward the spine over uSoft.x, and toward the canvas's edges over uSoft.yz.
+ * uPage: top and bottom of the pages, all in target fractions.
  */
 export const SHADE_FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D uSource;
 uniform vec3 uClip;
+uniform vec3 uSoft;
+uniform vec2 uPage;
 in vec2 vUv;
 out vec4 color;
 void main() {
   float keep = vUv.x < uClip.x ? uClip.y : uClip.z;
+  bool beyond = vUv.y < uPage.x || vUv.y > uPage.y;
+  if (beyond || uClip.z < 1.0) {
+    // From nothing at the spine to all of it: a side with less of the shadow is run out to, the one with more runs out.
+    float to = min(uClip.y, uClip.z);
+    keep = to + (keep - to) * smoothstep(0.0, uSoft.x, abs(vUv.x - uClip.x));
+  }
+  if (uSoft.y > 0.0) {
+    vec2 edge = smoothstep(vec2(0.0), uSoft.yz, min(vUv, 1.0 - vUv));
+    keep *= edge.x * edge.y;
+  }
   color = vec4(0.0, 0.0, 0.0, texture(uSource, vUv).r * keep);
 }`;
 

@@ -176,11 +176,9 @@ test('a tap on the left page turns back', () => {
   expect(b.page).toBe(1);
 });
 
-test('a tap on text does not turn, in any mode', () => {
-  for (const mode of ['turn', 'read', 'select'] as const) {
-    const b = book(mode); b.setTapToTurn(true); tap(b, 200, 'text');
-    expect(b.page, mode).toBe(0);
-  }
+test('a tap on text turns too, but where text is to be selected; a tap on a link never does', () => {
+  for (const [mode, page] of [['turn', 1], ['read', 1], ['select', 0]] as const) { const b = book(mode); b.setTapToTurn(true); tap(b, 200, 'text'); expect(b.page, mode).toBe(page); }
+  for (const mode of ['turn', 'read', 'select'] as const) { const b = book(mode); b.setTapToTurn(true); tap(b, 200, 'control'); expect(b.page, mode).toBe(0); }
 });
 
 test('a tap turns in read and select too', () => {
@@ -213,10 +211,11 @@ test('a page turning on its own (flip) is caught by a finger and can be taken ba
   const b = book(), log = listen(b);
   b.flip('forward', 0);
   let t = 0; for (; t < 200; t += 8) b.advance(t);
-  expect(b.touch({ type: 'down', id: 5, x: 200, y: 300, t })).toBe('take');
-  for (let i = 1; i <= 40; i++) { t += 8; b.touch({ type: 'move', id: 5, x: 200 + i * 4, y: 300, t }); b.advance(t); }
+  expect(b.touch({ type: 'down', id: 5, x: 0, y: 300, t })).toBe('take');
+  for (let i = 1; i <= 40; i++) { t += 8; b.touch({ type: 'move', id: 5, x: i * 9.5, y: 300, t }); b.advance(t); }
   expect(b.turning).toBe(true);
-  b.touch({ type: 'up', id: 5, x: 360, y: 300, t });
+  const edge = b.section!.points; expect(edge[edge.length - 2]).toBeGreaterThan(200); // it went with the finger
+  b.touch({ type: 'up', id: 5, x: 380, y: 300, t });
   for (let i = 0; i < 1000 && b.turning; i++) { t += 16; b.advance(t); }
   expect(b.page).toBe(0);
   expect(log).toEqual(['start forward']); // one turn, caught and brought back

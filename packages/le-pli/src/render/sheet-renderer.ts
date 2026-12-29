@@ -31,7 +31,7 @@ export interface Scene {
  * `back`: the page printed on its back (otherwise the front shows through). `mirror`: the sheet lies left of the
  * spine and turns to the right; the mesh is the model's, mirrored about the spine.
  */
-export interface Sheet { layer: Layer; mesh: PaperModel['mesh']; sheetSize: Size; back?: Layer | null; mirror?: boolean }
+export interface Sheet { layer: Layer; mesh: PaperModel['mesh']; sheetSize: Size; back?: Layer | null; mirror?: boolean; /** One of several in the air: which is in front, their heights say. */ among?: boolean }
 export const SHOW_THROUGH = 0.2;
 
 export interface Highlight { page: 'left' | 'under'; rects: { x: number; y: number; width: number; height: number }[]; color: [number, number, number, number] }
@@ -56,8 +56,12 @@ export interface Look {
   lift: number;
   /** Depth of field: the eye is on the page, and what rises off it goes out of focus this fast (0: always sharp). */
   focus: number;
+  /** Beyond the pages (above, below, beside the book) the shadow runs out over this length toward the spine and the canvas's edges. */
+  soft: number;
 }
-export const LOOK: Look = { light: [0.02, 0.08], distance: 900, size: 80, blur: 3, darkness: 0.4, far: 0.12, fade: 250, lift: 1, focus: 0.4 };
+export const LOOK: Look = { light: [0.02, 0.08], distance: 900, size: 80, blur: 3, darkness: 0.4, far: 0.12, fade: 250, lift: 1, focus: 0.4, soft: 60 };
+/** One page with the other half raised: the page that stands there is a big sheet close by, and its shadow is all of the edge one sees. */
+export const LOOK_RAISED: Partial<Look> = { size: 260, blur: 14, soft: 140 };
 
 export interface SheetRenderer { draw(scene: Scene): void; dispose(): void }
 
@@ -131,7 +135,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
   const fillFs = compile(gl, gl.FRAGMENT_SHADER, FILL_FRAGMENT);
   const blurProgram = link(blurFs), shadeProgram = link(shadeFs), fillProgram = link(fillFs), fillColor = gl.getUniformLocation(fillProgram, 'uColor');
   const blurUniforms = { source: gl.getUniformLocation(blurProgram, 'uSource'), step: gl.getUniformLocation(blurProgram, 'uStep'), sigma: gl.getUniformLocation(blurProgram, 'uSigma') };
-  const shadeSource = gl.getUniformLocation(shadeProgram, 'uSource'), shadeClip = gl.getUniformLocation(shadeProgram, 'uClip');
+  const shadeSource = gl.getUniformLocation(shadeProgram, 'uSource'), shadeClip = gl.getUniformLocation(shadeProgram, 'uClip'), shadeSoft = gl.getUniformLocation(shadeProgram, 'uSoft'), shadePage = gl.getUniformLocation(shadeProgram, 'uPage');
   const quad = gl.createVertexArray()!; // no attributes: the quad's corners come from gl_VertexID
   interface Target { texture: WebGLTexture; buffer: WebGLFramebuffer }
   let masks: [Target, Target] | null = null, maskSize = { width: 0, height: 0 };
@@ -302,6 +306,9 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.useProgram(shadeProgram); gl.uniform1i(shadeSource, 0); gl.bindTexture(gl.TEXTURE_2D, a.texture);
         gl.uniform3f(shadeClip, s.x / canvas.width, unit(left / CROSS), unit(right / CROSS));
+        const run = Math.max(1, look.soft * scale);
+        gl.uniform3f(shadeSoft, run / canvas.width, Math.min(0.5, run / canvas.width), Math.min(0.5, Math.min(run, s.y, canvas.height - s.y - s.height) / canvas.height));
+        gl.uniform2f(shadePage, 1 - (s.y + s.height) / canvas.height, 1 - s.y / canvas.height);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.useProgram(program);
       }
@@ -309,7 +316,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
       gl.uniform1f(uniforms.perspective, scene.perspective); gl.uniform1i(uniforms.shadow, 0); gl.uniform1i(uniforms.twoSided, 1);
       sheets.forEach((one, n) => {
         // Depth is for the folds of one sheet; between sheets the order is the caller's (two that lie on each other would flicker).
-        if (n) gl.clear(gl.DEPTH_BUFFER_BIT);
+        if (n && !(one.among && sheets[n - 1].among)) gl.clear(gl.DEPTH_BUFFER_BIT);
         place(one, n);
         gl.uniform1i(uniforms.hasBack, one.back ? 1 : 0);
         if (one.back) {

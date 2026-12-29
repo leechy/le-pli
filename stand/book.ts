@@ -7,7 +7,7 @@ import type { LePliElement } from 'le-pli-element';
 import { makeBook, scaleType } from './book-pages';
 import { assetsReady } from './fixture';
 import { drawSection } from './side-view';
-import type { Section } from 'le-pli';
+import type { Look, Section } from 'le-pli';
 
 const TEXT_PAGES = 12;
 const params = new URLSearchParams(location.search);
@@ -25,8 +25,14 @@ const LOOKS = [
   ['shadowLift', 'edge lift', 0, 10, 0.5, LOOK.lift], ['focus', 'defocus', 0, 6, 0.1, LOOK.focus],
 ] as const;
 const look: Record<string, number> = Object.fromEntries(LOOKS.map(([key, , , , , v]) => { const s = params.get(key); return [key, s !== null && Number.isFinite(Number(s)) ? Number(s) : v]; }));
+// Only what has been set here: the rest is the book's own (it lights one page with the other half raised differently).
+const touched = new Set<string>(LOOKS.map(l => l[0]).filter(k => params.has(k)));
 const applyLook = (): void => {
-  el.look = { light: [look.lightX, look.lightY], distance: look.distance, size: look.size, blur: look.blur, darkness: look.darkness, far: look.far, fade: look.fade, lift: look.shadowLift, focus: look.focus };
+  const l: Partial<Look> = {};
+  for (const k of ['distance', 'size', 'blur', 'darkness', 'far', 'fade', 'focus'] as const) if (touched.has(k)) l[k] = look[k];
+  if (touched.has('shadowLift')) l.lift = look.shadowLift;
+  if (touched.has('lightX') || touched.has('lightY')) l.light = [look.lightX, look.lightY];
+  el.look = l;
 };
 applyLook();
 const values: Record<string, number> = {};
@@ -58,7 +64,7 @@ bar.innerHTML = `
   <span data-ui=status></span>
   <span class=looks>${LOOKS.map(([key, label, min, max, step]) => `<label>${label} <output data-out=${key}>${look[key]}</output><input type=range data-look=${key} min=${min} max=${max} step=${step} value=${look[key]}></label>`).join('')}</span>`;
 for (const input of bar.querySelectorAll<HTMLInputElement>('[data-look]')) input.oninput = () => {
-  const key = input.dataset.look!; look[key] = Number(input.value);
+  const key = input.dataset.look!; look[key] = Number(input.value); touched.add(key);
   bar.querySelector(`[data-out=${key}]`)!.textContent = input.value; applyLook();
 };
 const ui = <T extends HTMLElement>(name: string): T => bar.querySelector<T>(`[data-ui=${name}]`)!;

@@ -67,3 +67,17 @@ test('paper slides through the hand at the spine: it is not kept bent into a loo
     expect(upTo / Math.hypot(f.x, f.z), paper).toBeLessThan(1.8);
   }
 });
+
+test('with the other half raised, paper slides through the hand too as the page is taken back', () => {
+  for (const paper of ['magazine', 'book', 'card'] as const) {
+    const m = models.rod(); m.reset({ width: 600, height: 800 }, { ...defaults(m), ...PAPERS[paper] }, { opening: (105 * Math.PI) / 180 });
+    // To the raised half and half way back, then held there: the hand does not stay clamped on the free edge.
+    for (let n = 1; stepTime(n) < 2000; n++) m.step(STEP, [{ id: 1, x: at([[0, 400], [900, 20], [1500, 300]], stepTime(n)), y: 400 }]);
+    const p = m.section!.points, f = m.section!.finger!; let length = 0, upTo = 0, near = Infinity;
+    for (let i = 2; i < p.length; i += 2) {
+      length += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+      const d = Math.hypot(p[i] - f.x, p[i + 1] - (f.z - f.radius)); if (d < near) { near = d; upTo = length; }
+    }
+    expect(upTo / Math.hypot(f.x, f.z), paper).toBeLessThan(1.7);
+  }
+});

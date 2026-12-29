@@ -59,10 +59,13 @@ const RISE_BEND = 0.2;       // … a finger on the page rises freely up to here
 const RISE_TOP = -0.3;       // … at its highest here, on the other side already
 const RISE_LEAST = 0.54;     // of the lift: how high that is at the least, wherever the page was taken
 const LAND = -0.85;          // of the page width: here the hand has laid the page on the other side
+const WOUND = 4.1;            // rad: a sheet whose direction turns more than this along its length is winding up into a loop …
+const UNCURL = 200;           // … and gets up to this many times stiffer for as long as it does: it is in its own way
 const TIP = 4000;            // px/s² at the free edge of an upright page: the binding never lets a page balance on its spine
 const SWEEP_RATE = 5;        // rad/s: the fastest a page sent across the spine is swept round it
 const SWEEP_MIN = 1.5;       // rad/s: … and the slowest: a page let go at the spine always goes over
 const SWEEP_GAIN = 4;        // rad/s²: how gently the follow-through picks up speed toward the end
+const BRISK = 1.8;            // with the other half of the book raised, it all goes this much faster: the way is shorter
 const CATCH_UP = 6;          // 1/s: a part of the sheet that lags behind the follow-through closes the gap this fast
 const RELEASE_SPREAD = 1.2;  // let go, no point turns about the spine faster than this many times the sheet's pace
 const SPEED_TIME = 0.05;     // s: the sheet's turning speed is followed over about this long
@@ -77,6 +80,7 @@ type Contact = 'above' | 'slipping' | 'below' | 'carried' | 'edge' | 'caught';
 const CARRY_EASE = 0.12;    // s: the sheet comes into the hand that starts to carry it over this long
 const CARRY_SPEED = 2400;   // px/s: the hand that carries the page follows a flicking finger no faster than this
 const RAISE_FROM = 0.32;    // of the page width: with the other half raised, a page taken further in is carried up to it from here on
+const STANDING_PACE = 0.6;  // … and this much slower where it stands the page up: it has the page's length to go meanwhile
 const CARRY_SLACK = 1.6;    // the paper between spine and hand slides out until there is no more than this many times the way there
 const CATCH_TOP = 0.75;     // of the page width: how high a caught edge goes over the spine …
 const CATCH_END = 0.2;      // … and how high it still is at either end of its way
@@ -158,6 +162,8 @@ class RodModel implements PaperModel {
   private side: 1 | -1 = 1; // which side of the spine the sheet lies on while at rest
   // The other half of the book: the angle it stands at (π: flat open, as a spread is), and its direction from the spine.
   private open = Math.PI; private ox = -1; private oz = 0;
+  private uncurl = 1;       // how many times stiffer the sheet is now, wound up as it is
+  private down = false;     // let go of to lie down on the page it came from, not on its own weight only
   private turned = false;   // it started on the other half: a shorter way than half brings it back
   // Caught in the air: where the edge and the finger were then.
   private fresh = false; private catchStart = false; // it still stands where it started; it was caught there
@@ -177,7 +183,7 @@ class RodModel implements PaperModel {
     this.takenX = WIDTH / 2; this.takenY = sheet.height / this.k / 2; this.tilt = 0; this.curvature = 0; this.drag = 0;
     this.turn = 0; this.turning = 0; this.sweepRate = SWEEP_MIN;
     this.open = pose.opening ?? Math.PI; this.ox = this.open < Math.PI ? Math.cos(this.open) : -1; this.oz = this.open < Math.PI ? Math.sin(this.open) : 0;
-    this.turned = !!pose.turned; this.grab = 0; this.over = false; this.swept = 0;
+    this.turned = !!pose.turned; this.grab = 0; this.over = false; this.down = false; this.swept = 0;
     this.lay(pose.turned ? -1 : 1);
     // Turned already, it is taken off the other half by the first finger, as a page caught in the air is.
     if (pose.turned) { this.side = -1; this.moving = true; this.turn = this.open; }
@@ -248,17 +254,7 @@ class RodModel implements PaperModel {
       const wanted = toward > 0 ? ((this.v.follow * dy) / (this.takenX * dx)) * toward : 0;
       this.tilt += (wanted - this.tilt) * (1 - Math.exp(-dt / TILT_TIME));
     }
-    else if (this.holder >= 0) {
-      // Let go: from here the sheet moves on its own. A finger that had brought it to the spine from underneath has
-      // sent it across.
-      // So has a page that already leans over to the other side (its free edge past upright), however it got there.
-      const tip = Math.atan2(this.z[N], this.x[N]);
-      const under = this.contact === 'slipping' || this.contact === 'below' || this.contact === 'carried';
-      this.over = (under && this.fingerX <= SPINE_ZONE) || tip > this.open * (this.turned ? 0.7 : 0.5);
-      // The follow-through goes on at the speed the hand had, not at a speed of its own: no jolt as the finger lifts.
-      this.swept = Math.max(0, this.turn); this.sweepRate = Math.min(SWEEP_RATE, Math.max(SWEEP_MIN, Math.abs(this.turning)));
-      this.holder = -1; this.contact = null;
-    }
+    else if (this.holder >= 0) this.letGo();
     // A finger that comes down while the sheet is in the air catches it.
     if (this.holder < 0 && pointers.length && pointers[0].id !== this.ignored) this.catch(pointers[0]);
 
@@ -271,6 +267,7 @@ class RodModel implements PaperModel {
       // out the arithmetic of the fan gives way. Below that it is the straight roll.
       this.curvature = Math.abs(c) < FLAT ? 0 : c;
     }
+    this.uncurl = 1 + UNCURL * Math.min(1, Math.max(0, (this.wound() - WOUND) / (Math.PI * 2 - WOUND)));
     const h = dt / SUBSTEPS;
     for (let s = 1; s <= SUBSTEPS; s++) {
       // The finger travels through the step, it does not jump at its start.
@@ -297,10 +294,49 @@ class RodModel implements PaperModel {
     this.publish(0);
   }
 
+  private letGo(): void {
+    // Let go: from here the sheet moves on its own. A finger that had brought it to the spine from underneath has
+    // sent it across.
+    // So has a page that already leans over to the other side (its free edge past upright), however it got there.
+    const tip = Math.atan2(this.z[N], this.x[N]);
+    const under = this.contact === 'slipping' || this.contact === 'below' || this.contact === 'carried';
+    this.over = (under && this.fingerX <= SPINE_ZONE) || tip > this.open * (this.turned ? 0.7 : 0.5);
+    // The follow-through goes on at the speed the hand had, not at a speed of its own: no jolt as the finger lifts.
+    this.swept = Math.max(0, this.turn); this.sweepRate = Math.min(SWEEP_RATE, Math.max(SWEEP_MIN, Math.abs(this.turning)));
+    this.holder = -1; this.contact = null;
+    // With the other half raised a page that goes back down is laid down too, at the same pace it would be stood up with.
+    this.down = this.open < Math.PI && !this.over;
+    if (this.down) this.swept = this.highest();
+  }
+
+  /** How far the sheet's direction turns along its length, from the one side to the other, rad: 2π is a loop. */
+  private wound(): number {
+    const { x, z } = this; let at = 0, low = 0, high = 0, ax = x[1] - x[0], az = z[1] - z[0];
+    for (let i = 1; i < N; i++) {
+      const bx = x[i + 1] - x[i], bz = z[i + 1] - z[i];
+      at += Math.atan2(ax * bz - az * bx, ax * bx + az * bz); if (at < low) low = at; else if (at > high) high = at;
+      ax = bx; az = bz;
+    }
+    return high - low;
+  }
+
+  /** The farthest any point has turned about the spine, rad. */
+  private highest(): number {
+    let most = 0; for (let i = 1; i <= N; i++) most = Math.max(most, Math.atan2(this.z[i], this.x[i]));
+    return most;
+  }
+
+  /** Lets go of the sheet whoever holds it, and says which side it goes to. */
+  land(): Settled {
+    if (!this.moving) return this.settled ?? (this.side < 0 ? 'flipped' : 'returned');
+    if (this.holder >= 0) this.letGo();
+    return this.over ? 'flipped' : 'returned';
+  }
+
   /** Takes hold of the sheet in the air by its free edge. */
   private catch(p: Pointer): void {
     const { x, z } = this;
-    this.holder = p.id; this.contact = 'caught'; this.held = this.sheet.width; this.pulled = false; this.over = false;
+    this.holder = p.id; this.contact = 'caught'; this.held = this.sheet.width; this.pulled = false; this.over = false; this.down = false;
     this.catchStart = this.fresh; this.fresh = false;
     this.catchX = x[N]; this.catchZ = z[N]; this.catchF = p.x; this.catchWay = 0;
     this.fingerX = this.fingerWas = this.last = p.x; this.fingerYWas = p.y; this.drag = 0;
@@ -339,12 +375,27 @@ class RodModel implements PaperModel {
     this.contact = 'carried'; this.held = i * seg; this.carryX = x[i]; this.carryZ = z[i]; this.carryT = 0; this.carryF = fx; this.carryH = this.held;
   }
 
+  /**
+   * What the carrying hand has of the page, `way` from the spine: the slack beyond a loose bow slides out through it.
+   * `out` 0..1: how near it has to be to the free edge, whatever the slack.
+   */
+  private slip(way: number, out: number, h: number): void {
+    const width = this.sheet.width, bow = way * CARRY_SLACK, rate = Math.min(1, (h * 1000) / this.v.glide);
+    // On the way to the edge it starts from what the hand had, and that loses its slack at the same rate.
+    if (out === 0) this.carryH = this.held; else if (this.carryH > bow) this.carryH -= (this.carryH - bow) * rate;
+    const least = out > 0 ? this.carryH + (width - this.carryH) * out : 0, loose = Math.max(bow, least);
+    // (Not where the paper points back at the spine in the hand: what slid out there would be folded onto itself.)
+    const i = Math.min(N, Math.ceil((this.held - 1e-9) / this.seg)), folded = this.open < Math.PI && this.x[i] < this.x[i - 1];
+    if (this.held > loose && !folded) this.held -= (this.held - loose) * rate;
+    this.held = Math.min(width, Math.max(this.held, 1.02 * way, least));
+  }
+
   private substep(h: number, fx: number): void {
     const { x, z, px, pz, vx, vz, w, seg } = this, v = this.v, width = this.sheet.width;
     const gravity = GRAVITY * v.weight;
     // Bending stiffness of one joint: thickness cubed, on the scale where stiffness and weight balance at BEND_LENGTH.
     const stiffness = (v.thickness ** 3 * BEND_LENGTH ** 3 * GRAVITY) / (seg * seg);
-    const compliance = 1 / (stiffness * h * h);
+    const compliance = 1 / (stiffness * this.uncurl * h * h);
     const drag = Math.max(0, 1 - v.air * h);
     const sharpest = seg / (MIN_RADIUS * Math.sqrt(v.thickness)); // the most one joint may bend
 
@@ -359,7 +410,8 @@ class RodModel implements PaperModel {
     let cx = fx, cz = fz;
     if (this.contact === 'carried') {
       this.carryT += h;
-      const hand = this.carryF += Math.max(-CARRY_SPEED * h, Math.min(CARRY_SPEED * h, fx - this.carryF));
+      const pace = CARRY_SPEED * (this.open < Math.PI ? STANDING_PACE : 1) * h;
+      const hand = this.carryF += Math.max(-pace, Math.min(pace, fx - this.carryF));
       cx = hand; cz = fz = this.height(hand, false);
       // Under the sheet on its own side, on top of it on the other: the finger's height goes out of it on the way.
       cz += v.finger * Math.min(1, Math.max(0, (hand + SPINE_ZONE) / (2 * SPINE_ZONE)));
@@ -367,9 +419,7 @@ class RodModel implements PaperModel {
       cx = this.carryX + (cx - this.carryX) * e; cz = this.carryZ + (cz - this.carryZ) * e;
       // What is bent up between spine and hand pushes out through the hand toward the free edge, the more of it the
       // faster, until it stands as a loose bow; and the sheet never has less than the way there is long.
-      const way = Math.hypot(cx, cz), loose = this.open < Math.PI ? Infinity : way * CARRY_SLACK;
-      if (this.held > loose) this.held -= (this.held - loose) * Math.min(1, (h * 1000) / v.glide);
-      this.held = Math.min(width, Math.max(this.held, 1.02 * way));
+      if (this.open === Math.PI) this.slip(Math.hypot(cx, cz), 0, h);
     } else if (this.contact === 'caught') {
       // Highest over the spine, flattening out toward both ends. What the edge was off this path when it was caught
       // goes away with the finger's travel, for good: a finger that keeps still keeps the page still.
@@ -393,10 +443,10 @@ class RodModel implements PaperModel {
         cz = u * u * top + 2 * t * u * 0.75 * width + t * t * this.oz * width;
       } else if (this.contact === 'carried') {
         // The page is stood up against the raised half on the way to the spine: the held place swings up along it.
-        const t = Math.max(0, Math.min(1, 1 - this.carryF / (RAISE_FROM * width))), e = t * t * (3 - 2 * t), r = 0.97 * width;
-        // (And slides out to its edge meanwhile: what hung out of the hand would fold down over it.)
-        this.held = Math.max(this.held, this.carryH + (width - this.carryH) * Math.min(1, 1.6 * e));
+        const t = Math.max(0, Math.min(1, 1 - this.carryF / (RAISE_FROM * width))), e = t * t * (3 - 2 * t), r = 0.995 * width;
         cx += (r * this.ox - cx) * e; cz += (r * this.oz - cz) * e;
+        // (And slides out to its edge meanwhile: what hung out of the hand would fold down over it.)
+        this.slip(Math.hypot(cx, cz), Math.min(1, 1.6 * e), h);
       } else if (this.contact === 'caught' && fx < 0) cz = Math.max(cz, CATCH_TOP * width);
       const into = cx * this.oz - cz * this.ox; // how far it would go into the other half (negative)
       if (into < 0) { cx -= into * this.oz; cz += into * this.ox; }
@@ -539,9 +589,20 @@ class RodModel implements PaperModel {
     let round = -1;
     // Let go, the sheet's pace picks up gently from the hand's: it lies down briskly instead of drifting the last part
     // of the way, and without a jolt at the start.
-    if (this.holder < 0) this.sweepRate = Math.min(SWEEP_RATE, this.sweepRate + SWEEP_GAIN * h);
+    const brisk = this.open < Math.PI ? BRISK : 1;
+    if (this.holder < 0) this.sweepRate = Math.min(SWEEP_RATE * brisk, this.sweepRate + SWEEP_GAIN * brisk * brisk * brisk * h);
     if (this.over && this.holder < 0) {
       round = this.swept = Math.min(this.open, this.swept + this.sweepRate * h);
+    }
+    if (this.down && this.holder < 0) {
+      // Down again: what stands higher than the hand's way back is turned down about the spine, not faster than it goes.
+      const cap = this.swept = Math.max(0, this.swept - this.sweepRate * h);
+      for (let i = 1; i <= N; i++) {
+        const r = Math.sqrt(x[i] * x[i] + z[i] * z[i]); if (r < 1) continue;
+        const at = Math.atan2(z[i], x[i]); if (at <= cap) continue;
+        const to = Math.max(cap, at - 2 * this.sweepRate * h);
+        x[i] = r * Math.cos(to); z[i] = r * Math.sin(to);
+      }
     }
     if (round > 0) {
       // A lagging part comes along at the sweep's own speed plus some of the gap, at most twice as fast as the sweep:
