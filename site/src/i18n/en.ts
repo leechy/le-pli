@@ -76,6 +76,8 @@ export const en = {
   'missing.home': 'Home',
   'ex.index.title': 'Examples',
   'ex.index.lead': 'Six books, each one working on its page beside the source that makes it. Copy any of them as a start.',
+  'ex.single.lead': 'One page at a time, for phones and narrow columns. The pages and the paper are the same; only the display attribute differs.',
+  'ex.covers.lead': 'Hard covers that swing like board, endpapers glued inside them, and soft pages in between. The book starts closed.',
 };
 
 export type Key = keyof typeof en;

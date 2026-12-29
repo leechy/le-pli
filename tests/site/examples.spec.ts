@@ -92,10 +92,41 @@ test('Examples is marked current in the header on gallery and example pages', as
   }
 });
 
-test.fixme('previous and next walk the examples', async ({ page }) => {
+test('previous and next walk the examples', async ({ page }) => {
   await open(page, 'spread');
   await expect(page.locator('a[data-prev]')).toHaveCount(0);
   await expect(page.locator('a[data-next]')).toHaveAttribute('href', '/examples/single/');
   await open(page, 'single');
   await expect(page.locator('a[data-prev]')).toHaveAttribute('href', '/examples/spread/');
 });
+
+test('the single example shows one page at a time', async ({ page }) => {
+  await open(page, 'single');
+  await expect.poll(() => count(page)).toBe(6);
+  expect(await book(page).evaluate((el: any) => el.display)).toBe('single');
+  expect(await page.locator('[data-source] pre').innerText()).toContain('display="single"');
+});
+
+test('the covers example has hard covers and pasted endpapers, and says so in its source', async ({ page }) => {
+  await open(page, 'covers');
+  await expect.poll(() => count(page)).toBeGreaterThan(2);
+  const pages = page.locator('[data-example-book] le-pli-page');
+  await expect(pages).toHaveCount(10);
+  expect(await pages.first().getAttribute('paper')).toBe('hard');
+  expect(await pages.last().getAttribute('paper')).toBe('hard');
+  expect(await pages.nth(1).evaluate((el) => el.hasAttribute('pasted'))).toBe(true);
+  expect(await pages.nth(8).evaluate((el) => el.hasAttribute('pasted'))).toBe(true);
+  const shown = await page.locator('[data-source] pre').innerText();
+  expect(shown).toContain('paper="hard"');
+  expect(shown).toContain('pasted');
+});
+
+for (const slug of ['spread', 'single', 'covers']) {
+  test(`next() turns a page in the ${slug} example`, async ({ page }) => {
+    await open(page, slug);
+    await expect.poll(() => count(page)).toBeGreaterThan(1);
+    const before = await book(page).evaluate((el: any) => el.page);
+    await expect.poll(() => book(page).evaluate((el: any) => el.next())).toBe(true);
+    await expect.poll(() => book(page).evaluate((el: any) => el.page), { timeout: 15000 }).toBeGreaterThan(before);
+  });
+}

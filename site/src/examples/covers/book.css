@@ -1,0 +1,47 @@
+.board {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  background: #2e4a5a;
+  color: #f6efe2;
+  font: 15px/1.4 Georgia, 'Times New Roman', serif;
+  text-align: center;
+}
+.board h1 {
+  margin: 0;
+  font-family: inherit;
+  font-size: 3em;
+  font-weight: normal;
+  letter-spacing: 0.04em;
+}
+.board p {
+  margin: 0;
+  font-style: italic;
+  opacity: 0.8;
+}
+/* An endpaper: a small repeating pattern, the same inside both covers. */
+.endpaper {
+  background-color: #e9c46a;
+  background-image: radial-gradient(#c98b6b 18%, transparent 20%);
+  background-size: 22px 22px;
+}
+.leaf {
+  box-sizing: border-box;
+  padding: 11% 11%;
+  background: #f6efe2;
+  color: #3a3129;
+  font: 15px/1.55 Georgia, 'Times New Roman', serif;
+}
+.leaf h2 {
+  margin: 0 0 0.6em;
+  font-family: inherit;
+  font-size: 1.7em;
+  font-weight: normal;
+  line-height: 1.1;
+}
+.leaf p {
+  margin: 0;
+}

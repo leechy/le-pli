@@ -20,6 +20,8 @@ export interface Example {
 
 export const examples: Example[] = [
   { slug: 'spread', attrs: { display: 'spread', paper: 'book', page: '1' }, titleKey: 'cap.spread.title', leadKey: 'ex.spread.lead' },
+  { slug: 'single', attrs: { display: 'single', paper: 'book' }, titleKey: 'cap.single.title', leadKey: 'ex.single.lead' },
+  { slug: 'covers', attrs: { display: 'spread', paper: 'book' }, titleKey: 'cap.covers.title', leadKey: 'ex.covers.lead' },
 ];
 
 const raw = import.meta.glob<string>('../examples/*/*.{html,css,txt}', { query: '?raw', import: 'default', eager: true });
