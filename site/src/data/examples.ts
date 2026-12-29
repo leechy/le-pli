@@ -22,6 +22,8 @@ export const examples: Example[] = [
   { slug: 'spread', attrs: { display: 'spread', paper: 'book', page: '1' }, titleKey: 'cap.spread.title', leadKey: 'ex.spread.lead' },
   { slug: 'single', attrs: { display: 'single', paper: 'book' }, titleKey: 'cap.single.title', leadKey: 'ex.single.lead' },
   { slug: 'covers', attrs: { display: 'spread', paper: 'book' }, titleKey: 'cap.covers.title', leadKey: 'ex.covers.lead' },
+  { slug: 'backgrounds', attrs: { display: 'spread', paper: 'magazine', page: '1' }, titleKey: 'cap.backgrounds.title', leadKey: 'ex.backgrounds.lead' },
+  { slug: 'album', attrs: { display: 'spread', paper: 'card', aspect: '4/3' }, titleKey: 'cap.album.title', leadKey: 'ex.album.lead' },
 ];
 
 const raw = import.meta.glob<string>('../examples/*/*.{html,css,txt}', { query: '?raw', import: 'default', eager: true });

@@ -1,0 +1,34 @@
+.ground {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 10%;
+  color: #3a3129;
+  font: 15px/1.5 Georgia, 'Times New Roman', serif;
+}
+.ground h2 {
+  margin: 0 0 0.3em;
+  font-family: inherit;
+  font-size: 2em;
+  font-weight: normal;
+  line-height: 1.1;
+}
+.ground p { margin: 0; }
+
+.ground.flat { background: #e9c46a; }
+.ground.fade { background: linear-gradient(#c98b6b, #e9c46a); }
+.ground.dots {
+  background-color: #f6efe2;
+  background-image: radial-gradient(#7a8f7b 16%, transparent 18%);
+  background-size: 26px 26px;
+}
+/* A picture from the same site: a page cannot be captured with images from another origin. */
+.ground.picture {
+  background: url('/examples/album/03.svg') center / cover;
+  color: #f6efe2;
+}
+.ground.night { background: #2e4a5a; color: #f6efe2; }
+.ground.stripes { background: repeating-linear-gradient(135deg, #f6efe2 0 18px, #e7ddcb 18px 36px); }
+.ground.split { background: linear-gradient(#7a8f7b 50%, #f6efe2 50%); }
+.ground.plain { background: #f6efe2; }

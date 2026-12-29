@@ -130,3 +130,47 @@ for (const slug of ['spread', 'single', 'covers']) {
     await expect.poll(() => book(page).evaluate((el: any) => el.page), { timeout: 15000 }).toBeGreaterThan(before);
   });
 }
+
+test('backgrounds: pages carry their own grounds, and one is a picture', async ({ page }) => {
+  await open(page, 'backgrounds');
+  await expect.poll(() => count(page)).toBe(8);
+  const grounds = await page.locator('[data-example-book] le-pli-page').evaluateAll((els) =>
+    els.map((el) => { const s = getComputedStyle(el); return s.backgroundImage + '|' + s.backgroundColor; }));
+  expect(new Set(grounds).size).toBeGreaterThanOrEqual(5);
+  expect(grounds.some((g) => g.includes('/examples/album/'))).toBe(true);
+});
+
+test('album: every picture loads from this site and has alt text', async ({ page }) => {
+  const failed: string[] = [];
+  page.on('response', (r) => { if (r.url().includes('/examples/album/') && !r.ok()) failed.push(r.url()); });
+  await open(page, 'album');
+  await expect.poll(() => count(page)).toBe(8);
+  const imgs = page.locator('[data-example-book] img');
+  expect(await imgs.count()).toBeGreaterThanOrEqual(6);
+  for (const alt of await imgs.evaluateAll((els) => els.map((e) => e.getAttribute('alt')))) expect(alt!.length).toBeGreaterThan(3);
+  await expect.poll(() => imgs.evaluateAll((els) => els.every((e) => (e as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  expect(new Set(await imgs.evaluateAll((els) => els.map((e) => new URL((e as HTMLImageElement).src).origin)))).toEqual(new Set([SITE]));
+  expect(failed).toEqual([]);
+});
+
+test('album: the last pages are ordinary markup, a list and a table', async ({ page }) => {
+  await open(page, 'album');
+  await expect.poll(() => count(page)).toBe(8);
+  const pages = page.locator('[data-example-book] le-pli-page');
+  expect(await pages.nth(6).locator('dl dt').count()).toBeGreaterThan(2);
+  expect(await pages.nth(7).locator('table tr').count()).toBeGreaterThan(2);
+});
+
+test('album pages are wider than tall', async ({ page }) => {
+  await open(page, 'album');
+  await expect.poll(() => count(page)).toBe(8);
+  expect(await book(page).evaluate((el: any) => el.aspect)).toBeCloseTo(4 / 3, 2);
+});
+
+test('the album SVGs carry no script, no text and no embedded images', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = 'site/public/examples/album/';
+  const files = readdirSync(dir).filter((f) => f.endsWith('.svg'));
+  expect(files.length).toBe(6);
+  for (const f of files) expect(readFileSync(dir + f, 'utf8'), f).not.toMatch(/<script|<text|<image|<foreignObject|href=|on\w+=/i);
+});

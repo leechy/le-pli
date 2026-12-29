@@ -78,6 +78,8 @@ export const en = {
   'ex.index.lead': 'Six books, each one working on its page beside the source that makes it. Copy any of them as a start.',
   'ex.single.lead': 'One page at a time, for phones and narrow columns. The pages and the paper are the same; only the display attribute differs.',
   'ex.covers.lead': 'Hard covers that swing like board, endpapers glued inside them, and soft pages in between. The book starts closed.',
+  'ex.backgrounds.lead': 'A page is an element, and its background is whatever CSS can draw: a colour, a gradient, a pattern, a picture. Each side of a sheet has its own.',
+  'ex.album.lead': 'Wide pages of pictures in different arrangements, on card stock. The last two pages are a menu and a price list: any markup is a page.',
 };
 
 export type Key = keyof typeof en;
