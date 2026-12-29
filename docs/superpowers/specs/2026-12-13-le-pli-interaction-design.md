@@ -193,6 +193,25 @@ link is captured by the host and does not reach the link.
   is no stop of its own, it is the back of the cover.
 - **In the hand** the paper keeps sliding as on a spread: what is slack beyond a loose bow goes out through the fingers.
 
+### How a jump looks (decided 2026-12-29; the sketch is `stand/jump.html`, not in the library yet)
+
+- **A stream:** the leaves go over one after another, hurrying in the middle. A few pages: all of them. Many: at most 12,
+  the first two, the last and some real ones between, evenly. 1 to 1.3 s however far. (A sheaf and a thumb riffle were
+  tried and dropped.) Drawn curves, not the paper model.
+- **The finger:** where the paper is held back, in fractions of the page. Given by the caller, or by default somewhere on
+  the lower part of the page, different every time, as are the rhythm and the hold.
+- **`bend`:** how much the leaves curl; 0.6 on a spread, 0.4 with one page shown.
+- **No waiting:** the open page's neighbours are kept captured, the rest are captured in flight; one that is not there yet
+  flies by as its nearest neighbour. A first frame of up to about 80 ms is accepted.
+- Still to do: jumps from and onto a hard cover.
+
+### Later
+
+- **Turning by itself** (proposed, not agreed in detail): a made-up hand on the real paper model, its place, path and speed
+  different each time or given; an interval; a touch stops it.
+- **Shadows** (between leaves in the air, and in general) wait until after the framework components. They live in the
+  renderer alone; `look` is the only part of them in the public API.
+
 ### What a jump over many pages (`goToPage(n)`) will need
 
 - The renderer takes a list of sheets (`Scene.sheets`, back to front) with one shadow for all: a bundle of leaves in the
