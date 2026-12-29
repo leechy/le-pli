@@ -7,3 +7,5 @@ test-results/
 playwright-report/
 dist-stand/
 stand/out/
+site/dist/
+site/.astro/

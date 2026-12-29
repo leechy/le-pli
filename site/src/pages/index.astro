@@ -1,0 +1,24 @@
+---
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>le-pli</title>
+    <style>
+      le-pli { display: block; width: min(100%, 900px); margin: 40px auto; }
+      le-pli-page { background: #f6efe2; padding: 24px; box-sizing: border-box; }
+    </style>
+  </head>
+  <body>
+    <le-pli display="spread" paper="book">
+      <le-pli-page>One</le-pli-page>
+      <le-pli-page>Two</le-pli-page>
+      <le-pli-page>Three</le-pli-page>
+    </le-pli>
+    <script>
+      import 'le-pli-element/define';
+    </script>
+  </body>
+</html>

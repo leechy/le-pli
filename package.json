@@ -13,7 +13,9 @@
     "stand:deploy": "vite build -c vite.stand.config.ts --mode hosted && firebase deploy --only hosting,firestore:rules",
     "stand:replay": "node --experimental-strip-types stand/tools/replay.mjs",
     "stand:report": "node --experimental-strip-types stand/tools/report.mjs",
-    "stand:side": "node --experimental-strip-types stand/tools/side.mjs"
+    "stand:side": "node --experimental-strip-types stand/tools/side.mjs",
+    "site:dev": "npm run dev -w le-pli-site",
+    "site:build": "npm run build -w le-pli-site"
   },
   "repository": {
     "type": "git",
@@ -47,6 +49,7 @@
   },
   "private": true,
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "site"
   ]
 }

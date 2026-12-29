@@ -1,0 +1,18 @@
+{
+  "name": "le-pli-site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The le-pli website.",
+  "license": "ISC",
+  "scripts": {
+    "dev": "astro dev --host 127.0.0.1 --port 5191",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "astro": "^6.4.8",
+    "le-pli": "*",
+    "le-pli-element": "*"
+  }
+}
