@@ -1,5 +1,5 @@
 // The EPUB stand: a small book of our own (stand/epub/make.mjs), or any the visitor picks or drops here, set by foliate-js.
-// ?display=single, ?interaction=turn|read|select, ?size=120, ?capture=fo (the foreignObject capture), ?at=<a link of the contents, or a CFI>.
+// ?cover (made from the book's own title and author), ?display=single, ?interaction=turn|read|select, ?size=120, ?capture=fo (the foreignObject capture), ?at=<a link of the contents, or a CFI>.
 import 'le-pli-element/define';
 import type { LePliElement } from 'le-pli-element';
 import { openBook, type BookController, type Location, type TocItem } from 'le-pli-foliate';
@@ -27,6 +27,17 @@ function list(items: readonly TocItem[]): HTMLElement {
   }
   return ol;
 }
+/** foliate gives a name as a string, by language, or with its role; and one author or several. */
+const text = (v: unknown): string => typeof v === 'string' ? v : Array.isArray(v) ? v.map(text).filter(Boolean).join(', ') : v && typeof v === 'object' ? text((v as { name?: unknown }).name ?? Object.values(v)[0]) : '';
+const cover = ui<HTMLInputElement>('cover'); cover.checked = params.has('cover');
+function bind(): void {
+  const about = open?.book.metadata, say = { 'cover-title': text(about?.title) || 'Untitled', 'cover-author': text(about?.author), 'cover-color': '#2c4a3e', 'page-numbers': '' };
+  for (const [name, value] of Object.entries(say)) if (open && cover.checked) book.setAttribute(name, value); else book.removeAttribute(name);
+}
+/** (The covers are not the book's pages: it says nothing about them.) */
+const here = (): void => { if (!open) return; if (open.location) where(open.location); else status.textContent = 'cover'; };
+cover.onchange = () => { bind(); setTimeout(here); };
+book.addEventListener('pagechange', here);
 function where(l: Location): void {
   status.textContent = `page ${l.page + 1} of ${l.pageCount}${l.complete ? '' : '…'} · ${Math.round(l.fraction * 100)} %`;
   for (const [item, b] of buttons) b.classList.toggle('here', item === l.tocItem);
@@ -38,8 +49,8 @@ async function show(source: File | string): Promise<void> {
     const from = performance.now();
     const next = await openBook(book, source, { styles: styles(), onrelocate: where, start: source === sampleUrl ? params.get('at') ?? undefined : undefined });
     if (mine !== turn) { next.dispose(); return; }
-    open = next; toc.append(list(open.toc)); if (open.location) where(open.location);
-    const shown = performance.now() - from; await open.complete;
+    open = next; bind(); toc.append(list(open.toc)); if (open.location) where(open.location);
+    const shown = performance.now() - from; await open.complete; here();
     Object.assign(window, { epubStand: { book, open, shown, laidOut: performance.now() - from } });
     document.title = 'ready';
   } catch (e) { console.error(e); if (mine === turn) status.textContent = `cannot open this book: ${(e as Error).message}`; }
