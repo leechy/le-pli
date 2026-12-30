@@ -1,5 +1,6 @@
 ---
-// The live book on the first screen: twelve pages between hard covers.
+// The live book on the first screen: ten pages; the hard cover, its endpapers and the page numbers are the
+// library's own (cover-title, cover-color, page-numbers), and so is the turning by itself (le-pli/autoplay).
 // Until the library has taken over (or if it never does) the same pages show as plain HTML, an open spread.
 import AutoTurnControl from './AutoTurnControl.astro';
 import { t, type Locale } from '../i18n';
@@ -17,16 +18,14 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
 ---
 <div class="hero-book book-frame flat flat-spread" data-hero-book>
   <div class="desk">
-    <le-pli display="spread" paper="book" page="1">
-      <le-pli-page paper="hard" class="cover"><span class="cover-title">le-pli</span></le-pli-page>
-      {inside.map((p, i) => (
+    <le-pli display="spread" paper="book" page="3" scroll-through page-numbers
+      cover-title="le-pli" cover-color="#A8401F">
+      {inside.map((p) => (
         <le-pli-page class="leaf">
           <h3>{p.title}</h3>
           <p>{p.text}</p>
-          <span class="folio mono">{i + 1}</span>
         </le-pli-page>
       ))}
-      <le-pli-page paper="hard" class="cover back"></le-pli-page>
     </le-pli>
   </div>
   <AutoTurnControl locale={locale} />
@@ -58,7 +57,7 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
     /* The pages: two 3:4 pages side by side, never taller than about 60% of the window. The room is added on. */
     inline-size: calc(min(100% - 48px, 900px, 92vh) + 2 * var(--room-inline));
   }
-  .leaf, .cover { box-sizing: border-box; }
+  .leaf { box-sizing: border-box; }
   .leaf {
     /* Set here, not inherited: a captured page does not see styles that come down from <body>. */
     font-family: 'Mulish Variable', system-ui, sans-serif;
@@ -75,16 +74,8 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
   }
   .leaf h3 { font-family: 'Viaoda Libre', Georgia, serif; font-weight: 400; margin: 0; font-size: 2.3em; line-height: 1.05; }
   .leaf p { margin: 0; }
-  .leaf .folio { font-family: 'JetBrains Mono', ui-monospace, monospace; }
-  .leaf .folio { margin-block-start: auto; font-size: 0.8em; color: var(--rule); }
-  .cover {
-    background: #A8401F;
-    color: #F6EFE2;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .cover-title { font-family: 'Viaoda Libre', Georgia, serif; font-size: 56px; }
+  /* The library's cover, in the site's display face. */
+  le-pli { --le-pli-cover-font: 'Viaoda Libre', Georgia, serif; }
 
   /* Nothing turns in a flat book, so it offers no pause. */
   .flat :global(.auto-turn) { visibility: hidden; }
@@ -94,12 +85,11 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
     .desk { --room-block: 64px; --room-inline: 44px; --gap: 20px; }
     le-pli { inline-size: calc(min(100% - 8px, 44vh) + 2 * var(--room-inline)); }
     .leaf { font-size: 13px; }
-    .cover-title { font-size: 40px; }
   }
 </style>
 
 <script>
-  import { createAutoTurn, type TurnableBook } from '../lib/auto-turn';
+  import { createAutoplay, type PlayableBook } from 'le-pli/autoplay';
   import { makeLive } from '../lib/live-book';
 
   const narrow = window.matchMedia('(max-width: 700px)');
@@ -107,7 +97,7 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
   for (const root of document.querySelectorAll<HTMLElement>('[data-hero-book]')) void live(root);
 
   async function live(root: HTMLElement): Promise<void> {
-    const book = (await makeLive(root)) as (TurnableBook & { display: string }) | null;
+    const book = (await makeLive(root)) as (HTMLElement & PlayableBook & { display: string }) | null;
     const button = root.querySelector<HTMLButtonElement>('[data-auto-turn]');
     if (!book || !button) return;
 
@@ -123,7 +113,8 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
       button.setAttribute('aria-label', label);
       button.title = label;
     };
-    const auto = createAutoTurn(book, { surface: root.querySelector<HTMLElement>('.desk') ?? root, onchange: show });
+    // It carries on ten seconds after the visitor's last touch; left out, a touch would stop it for good.
+    const auto = createAutoplay(book, { resumeAfter: 10000, surface: root.querySelector<HTMLElement>('.desk') ?? root, onchange: show });
     show(auto.running);
     button.addEventListener('click', () => (auto.running ? auto.stop() : auto.start()));
   }

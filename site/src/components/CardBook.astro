@@ -26,6 +26,9 @@ const width = single ? 300 : 640;
 const [w, h = '1'] = (example?.attrs.aspect ?? '3/4').split('/');
 const pageWidth = (width - 2 * ROOM.inline) / (single ? 1 : 2);
 const height = Math.round(pageWidth / (Number(w) / Number(h)) + 2 * ROOM.block);
+// As on the example's page, but opened at its first spread, and never taking a touch.
+const { 'scroll-through': _, ...shown } = example?.attrs ?? {};
+const attrs = { ...shown, page: example?.attrs.page ?? '1' };
 const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice(0, PAGES).join('') : '';
 ---
 <div class="card-book" data-card-book>
@@ -33,7 +36,7 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
   {live && (
     <template data-book>
       <div class="stage book-frame flat flat-spread" aria-hidden="true" style={`inline-size: ${width}px; block-size: ${height}px`}>
-        <le-pli {...example.attrs} page="1" set:html={pages} />
+        <le-pli {...attrs} set:html={pages} />
       </div>
     </template>
   )}
@@ -58,11 +61,22 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
 </style>
 
 <script>
+  import { createAutoplay, type Autoplay, type PlayableBook } from 'le-pli/autoplay';
   import { makeLive } from '../lib/live-book';
 
   const mouse = window.matchMedia('(hover: hover) and (pointer: fine)');
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-  type Book = HTMLElement & { next(): boolean; page: number; pageCount: number; turning: boolean };
+  type Book = HTMLElement & PlayableBook;
+  /** How often a card's book turns while it plays, ms. Quicker than a book one reads: it is a preview. */
+  const EVERY = 2600;
+  /** The library's own turning, one per live book; `wanted` says which cards should be playing right now. */
+  const autos = new Map<HTMLElement, Autoplay>();
+  const wanted = new Set<HTMLElement>();
+  function want(holder: HTMLElement, on: boolean): void {
+    if (on) wanted.add(holder); else wanted.delete(holder);
+    const auto = autos.get(holder);
+    if (auto) (on ? auto.start() : auto.stop());
+  }
 
   const holders = [...document.querySelectorAll<HTMLElement>('[data-card-book]')].filter((h) => h.querySelector('template[data-book]'));
 
@@ -84,9 +98,14 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
     if (!book || !stage.isConnected) return stage.remove(); // not live here, or the card left meanwhile
     holder.classList.add('live');
     fit(holder, stage);
+    const auto = createAutoplay(book, { interval: EVERY });
+    autos.set(holder, auto);
+    if (!wanted.has(holder)) auto.stop(); // it starts by itself; a card plays only when asked to
   }
 
   function close(holder: HTMLElement): void {
+    autos.get(holder)?.dispose();
+    autos.delete(holder);
     holder.querySelector('.stage')?.remove(); // disconnecting <le-pli> frees its canvas
     holder.classList.remove('live');
   }
@@ -106,15 +125,6 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
     }
   });
 
-  // A leaf every couple of seconds, and from the last page back to the first. Deliberately plain: the library
-  // is getting an auto-turn of its own, and this is to be replaced by it.
-  const EVERY = 2200;
-  function turn(holder: HTMLElement): void {
-    const book = holder.querySelector<Book>('le-pli');
-    if (!book || book.turning || !book.pageCount) return;
-    if (!book.next()) book.page = 0;
-  }
-
   // ---- With a mouse: every card near the screen holds a book, and the one under the pointer turns. ----
   const near = new IntersectionObserver((entries) => {
     if (!mouse.matches) return; // without a mouse the middle card plays instead (below)
@@ -129,16 +139,14 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
   // plays, one book at a time. The book takes no touch, so it never gets in the way of scrolling. ----
   const cards = [...document.querySelectorAll<HTMLElement>('[data-capability]')];
   let playing: HTMLElement | null = null;
-  let playTimer: number | undefined;
 
   function play(holder: HTMLElement | null): void {
     if (holder === playing) return;
-    window.clearInterval(playTimer);
-    if (playing) close(playing);
+    if (playing) { want(playing, false); close(playing); }
     playing = holder;
     if (!holder) return;
+    want(holder, true);
     void open(holder);
-    playTimer = window.setInterval(() => turn(holder), EVERY);
   }
 
   /** The card whose middle is nearest the middle of the screen, if that middle is on screen at all. */
@@ -174,14 +182,8 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
     fits.observe(holder);
     // While the pointer is on a card its book turns by itself.
     const card = holder.closest<HTMLElement>('[data-capability]');
-    let timer: number | undefined;
-    card?.addEventListener('pointerenter', () => {
-      if (!mouse.matches) return;
-      window.clearInterval(timer);
-      turn(holder);
-      timer = window.setInterval(() => turn(holder), EVERY);
-    });
-    card?.addEventListener('pointerleave', () => window.clearInterval(timer));
+    card?.addEventListener('pointerenter', () => { if (mouse.matches) want(holder, true); });
+    card?.addEventListener('pointerleave', () => { if (mouse.matches) want(holder, false); });
   }
   // A mouse plugged in or out, or the motion setting changed: look again.
   const again = () => {

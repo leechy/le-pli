@@ -40,6 +40,9 @@ const { html, css } = exampleFiles(example.slug);
     inline-size: calc(min(100% - 48px, 900px, 92vh) + 2 * var(--room-inline));
   }
   le-pli[display="single"] { inline-size: calc(min(100% - 48px, 420px, 46vh) + 2 * var(--room-inline)); }
+  /* With one page shown the other half of the book stands up beside it and reaches well above and below the
+     page: here the neighbours keep their distance instead of lying over it. */
+  .desk:has(le-pli[display="single"]) { --gap: 104px; }
   @media (max-width: 700px) {
     .desk { --room-block: 64px; --room-inline: 44px; --gap: 20px; }
     /* A spread takes the whole width it has; a single page is held to a height that leaves room to scroll. */

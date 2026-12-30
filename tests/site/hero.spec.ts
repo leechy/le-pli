@@ -6,13 +6,14 @@ const pageOf = (page: Page) => book(page).evaluate((el: any) => el.page as numbe
 /** The book is live: the element is upgraded and has read its pages. */
 const ready = (page: Page) => expect.poll(() => book(page).evaluate((el: any) => el.pageCount ?? 0)).toBeGreaterThan(2);
 
-test('the hero book has twelve pages between hard covers', async ({ page }) => {
+test('the hero book is ten pages in the library\'s own hard cover, with page numbers', async ({ page }) => {
   await gotoHome(page);
   await ready(page);
-  expect(await book(page).evaluate((el: any) => el.pageCount)).toBe(12);
-  const papers = await page.locator('[data-hero-book] le-pli-page').evaluateAll((els) => els.map((e) => e.getAttribute('paper')));
-  expect(papers[0]).toBe('hard');
-  expect(papers[11]).toBe('hard');
+  // Ten pages of ours; the cover and its endpapers are pages the library adds, two at each end.
+  expect(await page.locator('[data-hero-book] le-pli-page.leaf').count()).toBe(10);
+  expect(await book(page).evaluate((el: any) => el.pageCount)).toBe(14);
+  await expect(page.locator('[data-hero-book] .le-pli-cover-front')).toContainText('le-pli');
+  expect(await book(page).evaluate((el) => el.hasAttribute('page-numbers') && el.hasAttribute('scroll-through'))).toBe(true);
 });
 
 test('the book turns by itself', async ({ page }) => {
@@ -30,6 +31,7 @@ test('touching the book stops it, and it resumes after ten seconds', async ({ pa
   await ready(page);
   // On the desk around the book, where a press on the book bubbles to: a press on a page itself would also start a drag.
   await page.locator('[data-hero-book] .desk').dispatchEvent('pointerdown');
+  await page.locator('[data-hero-book] .desk').dispatchEvent('pointerup');
   const held = await pageOf(page);
   await page.clock.runFor(8000);
   expect(await pageOf(page)).toBe(held);

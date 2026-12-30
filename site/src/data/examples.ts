@@ -12,7 +12,7 @@ import type { Key } from '../i18n/en';
 
 export interface Example {
   slug: string;
-  /** Attributes of the <le-pli> itself, as written in the shown source. */
+  /** Attributes of the <le-pli> itself, as written in the shown source. An empty value is a bare attribute. */
   attrs: Record<string, string>;
   titleKey: Key;
   leadKey: Key;
@@ -20,13 +20,20 @@ export interface Example {
   extra?: 'epub';
 }
 
+// Every example lets a finger that goes up or down over the book scroll the page (scroll-through): a book in a
+// page that scrolls should.
 export const examples: Example[] = [
-  { slug: 'spread', attrs: { display: 'spread', paper: 'book', page: '1' }, titleKey: 'cap.spread.title', leadKey: 'ex.spread.lead' },
-  { slug: 'single', attrs: { display: 'single', paper: 'book' }, titleKey: 'cap.single.title', leadKey: 'ex.single.lead' },
-  { slug: 'covers', attrs: { display: 'spread', paper: 'book' }, titleKey: 'cap.covers.title', leadKey: 'ex.covers.lead' },
-  { slug: 'backgrounds', attrs: { display: 'spread', paper: 'magazine', page: '1' }, titleKey: 'cap.backgrounds.title', leadKey: 'ex.backgrounds.lead' },
-  { slug: 'album', attrs: { display: 'spread', paper: 'card', aspect: '4/3' }, titleKey: 'cap.album.title', leadKey: 'ex.album.lead' },
-  { slug: 'parser', attrs: { display: 'spread', paper: 'book' }, titleKey: 'cap.parser.title', leadKey: 'ex.parser.lead', extra: 'epub' },
+  { slug: 'spread', attrs: { display: 'spread', paper: 'book', page: '1', 'scroll-through': '' }, titleKey: 'cap.spread.title', leadKey: 'ex.spread.lead' },
+  { slug: 'single', attrs: { display: 'single', paper: 'book', 'scroll-through': '' }, titleKey: 'cap.single.title', leadKey: 'ex.single.lead' },
+  {
+    slug: 'covers',
+    attrs: { display: 'spread', paper: 'book', 'cover-title': 'Covers', 'cover-author': 'a short book about boards', 'cover-color': '#2e4a5a', endpaper: 'endpaper', 'scroll-through': '' },
+    titleKey: 'cap.covers.title',
+    leadKey: 'ex.covers.lead',
+  },
+  { slug: 'backgrounds', attrs: { display: 'spread', paper: 'magazine', page: '1', 'scroll-through': '' }, titleKey: 'cap.backgrounds.title', leadKey: 'ex.backgrounds.lead' },
+  { slug: 'album', attrs: { display: 'spread', paper: 'card', aspect: '4/3', 'scroll-through': '' }, titleKey: 'cap.album.title', leadKey: 'ex.album.lead' },
+  { slug: 'parser', attrs: { display: 'spread', paper: 'book', 'scroll-through': '' }, titleKey: 'cap.parser.title', leadKey: 'ex.parser.lead', extra: 'epub' },
 ];
 
 const raw = import.meta.glob<string>('../examples/*/*.{html,css,txt}', { query: '?raw', import: 'default', eager: true });
@@ -38,7 +45,7 @@ export function exampleFiles(slug: string): { html: string; css: string } {
 }
 
 const attributes = (attrs: Record<string, string>): string =>
-  Object.entries(attrs).map(([name, value]) => ` ${name}="${value}"`).join('');
+  Object.entries(attrs).map(([name, value]) => (value === '' ? ` ${name}` : ` ${name}="${value}"`)).join('');
 const indent = (text: string): string => text.split('\n').map((line) => (line ? `  ${line}` : line)).join('\n');
 
 /** The complete snippet a reader would copy: the import (or the example's script), the book, its styles. */

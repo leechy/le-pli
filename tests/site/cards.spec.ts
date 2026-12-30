@@ -167,10 +167,14 @@ test('a card book turns by itself while the pointer is on the card, and stops wh
   const second = await at();
   await slow.poll(at).not.toBe(second); // it keeps going
   await page.mouse.move(5, 5);
-  await page.waitForTimeout(3500); // a turn in flight may still land
+  // A turn in flight, or the leafing back to the first page, may still land: wait until the book is at rest.
+  await slow.poll(() => b.evaluate((el: any) => el.turning)).toBe(false);
+  await page.waitForTimeout(600);
+  await slow.poll(() => b.evaluate((el: any) => el.turning)).toBe(false);
   const rest = await at();
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(6000); // two of its intervals
   expect(await at()).toBe(rest);
+  expect(await b.evaluate((el: any) => el.turning)).toBe(false);
 });
 
 // ---- touch screens: no pointer to hover with, so the card nearest the middle of the screen plays ----

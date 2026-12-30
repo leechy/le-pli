@@ -21,7 +21,8 @@ test('without WebGL2 the book is flat readable pages and offers no auto-turn', a
   page.on('pageerror', (e) => errors.push(e.message));
   await gotoHome(page);
   await page.waitForLoadState('networkidle');
-  const firstLeaf = page.locator('[data-hero-book] le-pli-page.leaf').first();
+  // The flat book shows the spread the live one opens at: the second and third of its pages.
+  const firstLeaf = page.locator('[data-hero-book] le-pli-page.leaf').nth(1);
   await expect(firstLeaf).toBeVisible();
   expect((await firstLeaf.boundingBox())!.height).toBeGreaterThan(100);
   await expect(page.locator('[data-auto-turn]')).toBeHidden();
@@ -34,7 +35,7 @@ test('if the library cannot load, it really did not, and an inside page shows', 
   await gotoHome(page);
   await page.waitForLoadState('networkidle');
   expect(await page.evaluate(() => customElements.get('le-pli'))).toBeUndefined();
-  await expect(page.locator('[data-hero-book] le-pli-page.leaf').first()).toBeVisible();
+  await expect(page.locator('[data-hero-book] le-pli-page.leaf').nth(1)).toBeVisible();
   await expect(page.locator('[data-auto-turn]')).toBeHidden();
 });
 

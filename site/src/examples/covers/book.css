@@ -1,28 +1,5 @@
-.board {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6em;
-  background: #2e4a5a;
-  color: #f6efe2;
-  font: 15px/1.4 Georgia, 'Times New Roman', serif;
-  text-align: center;
-}
-.board h1 {
-  margin: 0;
-  font-family: inherit;
-  font-size: 3em;
-  font-weight: normal;
-  letter-spacing: 0.04em;
-}
-.board p {
-  margin: 0;
-  font-style: italic;
-  opacity: 0.8;
-}
-/* An endpaper: a small repeating pattern, the same inside both covers. */
+/* The cover and its endpapers come from the book's attributes: cover-title, cover-author, cover-color, endpaper.
+   `endpaper` names a class of your own, with any background. */
 .endpaper {
   background-color: #e9c46a;
   background-image: radial-gradient(#c98b6b 18%, transparent 20%);

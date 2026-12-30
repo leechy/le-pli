@@ -22,7 +22,7 @@ test('the source panel shows exactly what runs', async ({ page }) => {
   await expect.poll(() => count(page)).toBe(8);
   const shown = await page.locator('[data-source] pre').innerText();
   expect(shown).toContain(`import 'le-pli-element/define';`);
-  expect(shown).toContain('<le-pli display="spread" paper="book" page="1">');
+  expect(shown).toContain('<le-pli display="spread" paper="book" page="1" scroll-through>');
   expect(shown).toContain('<style>');
   // Every page of the running book appears in the shown source, in order.
   const running = await book(page).evaluate((el) => [...el.children].map((c) => c.querySelector('h2, h1, p')!.textContent!.trim().slice(0, 30)));
@@ -107,18 +107,27 @@ test('the single example shows one page at a time', async ({ page }) => {
   expect(await page.locator('[data-source] pre').innerText()).toContain('display="single"');
 });
 
-test('the covers example has hard covers and pasted endpapers, and says so in its source', async ({ page }) => {
+test('the covers example gets its cover and endpapers from attributes, and says so in its source', async ({ page }) => {
   await open(page, 'covers');
-  await expect.poll(() => count(page)).toBeGreaterThan(2);
-  const pages = page.locator('[data-example-book] le-pli-page');
-  await expect(pages).toHaveCount(10);
-  expect(await pages.first().getAttribute('paper')).toBe('hard');
-  expect(await pages.last().getAttribute('paper')).toBe('hard');
-  expect(await pages.nth(1).evaluate((el) => el.hasAttribute('pasted'))).toBe(true);
-  expect(await pages.nth(8).evaluate((el) => el.hasAttribute('pasted'))).toBe(true);
+  // Six pages of ours; the library binds them in a cover with endpapers, two pages at each end.
+  await expect.poll(() => count(page)).toBe(10);
+  expect(await page.locator('[data-example-book] le-pli-page.inside').count()).toBe(6);
+  await expect(page.locator('[data-example-book] .le-pli-cover-front')).toContainText('Covers');
+  await expect(page.locator('[data-example-book] .le-pli-cover-front')).toContainText('a short book about boards');
+  expect(await page.locator('[data-example-book] .le-pli-endpaper.endpaper, [data-example-book] .le-pli-endpaper .endpaper, [data-example-book] .endpaper').count()).toBeGreaterThan(0);
   const shown = await page.locator('[data-source] pre').innerText();
-  expect(shown).toContain('paper="hard"');
-  expect(shown).toContain('pasted');
+  expect(shown).toContain('cover-title="Covers"');
+  expect(shown).toContain('endpaper="endpaper"');
+  expect(shown).not.toContain('paper="hard"');
+});
+
+test('every example lets a vertical swipe scroll the page, and shows the bare attribute', async ({ page }) => {
+  for (const slug of SLUGS) {
+    await open(page, slug);
+    expect(await book(page).evaluate((el) => el.hasAttribute('scroll-through')), slug).toBe(true);
+    const shown = await page.locator('[data-source] pre').innerText();
+    if (slug !== 'parser') expect(shown, slug).toMatch(/<le-pli [^>]*\bscroll-through>/);
+  }
 });
 
 for (const slug of ['spread', 'single', 'covers']) {
