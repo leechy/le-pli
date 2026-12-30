@@ -181,6 +181,8 @@ for (const capture of ['', '&capture=fo']) {
     const spine = await page.evaluate(() => { const r = window.elTest.el.querySelectorAll('le-pli-page')[2].getBoundingClientRect(); return Math.round(r.left); });
     const beside = () => pixel(page, spine - 40, 300), rgb = async () => { const c = await beside(); return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); };
     await expect.poll(() => pixel(page, spine + 100, 300)).toBe('#0000ff');
+    expect(await page.evaluate(() => window.elTest.el.opening)).toBe(100); // raised, unless told otherwise
+    const raised = await beside(); await page.evaluate(() => { window.elTest.el.opening = 180; }); await expect.poll(beside).not.toBe(raised);
     const flat = await beside(); // the book lies flat: nothing there
     await page.evaluate(() => { window.elTest.el.setAttribute('opening', '105'); window.elTest.el.setAttribute('show-through', '1'); });
     await expect.poll(beside).not.toBe(flat);

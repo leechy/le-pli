@@ -38,7 +38,7 @@ const applyLook = (): void => {
 };
 applyLook();
 const values: Record<string, number> = {};
-for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', 'pages', 'auto', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
+for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', 'pages', 'auto', 'scroll', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
 el.values = values;
 el.paper = params.get('paper') ?? 'book';
 el.perspective = Number(params.get('perspective') ?? 0.4);
@@ -46,6 +46,7 @@ if (params.get('display') === 'single') el.display = 'single';
 const mode = params.get('interaction');
 if (mode === 'turn' || mode === 'read' || mode === 'select') el.interaction = mode;
 el.tapToTurn = params.has('tap');
+el.scrollThrough = params.has('scroll');
 if (params.has('opening')) el.opening = Number(params.get('opening'));
 if (params.has('show')) el.showThrough = Number(params.get('show'));
 
@@ -59,6 +60,7 @@ bar.innerHTML = `
   <label>view <select data-ui=display><option value=spread>spread</option><option value=single${el.display === 'single' ? ' selected' : ''}>single page</option></select></label>
   <label>mode <select data-ui=interaction>${['turn', 'read', 'select'].map(m => `<option${m === el.interaction ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
   <label><input type=checkbox data-ui=tap${el.tapToTurn ? ' checked' : ''}> tap turns</label>
+  <label><input type=checkbox data-ui=scroll${el.scrollThrough ? ' checked' : ''}> up and down scrolls</label>
   <label><input type=checkbox data-ui=auto> turns by itself, every <input type=number data-ui=interval min=0.5 max=30 step=0.5 value=${Number(params.get('auto')) || 6} style="width:3.5em"> s</label>
   <label><input type=checkbox data-ui=side${params.has('side') ? ' checked' : ''}> side view</label>
   <label>single page: other half at <output data-out=opening>${el.opening}°</output><input type=range data-ui=opening min=90 max=180 step=1 value=${el.opening}></label>
@@ -89,6 +91,7 @@ function autoplay(on: boolean): void {
 ui<HTMLInputElement>('auto').onchange = e => autoplay((e.target as HTMLInputElement).checked);
 ui<HTMLInputElement>('interval').onchange = () => { if (auto?.running) autoplay(true); };
 if (params.has('auto')) autoplay(true);
+ui<HTMLInputElement>('scroll').onchange = e => { el.scrollThrough = (e.target as HTMLInputElement).checked; };
 ui<HTMLInputElement>('tap').onchange = e => { el.tapToTurn = (e.target as HTMLInputElement).checked; };
 ui<HTMLInputElement>('side').onchange = e => { sideView((e.target as HTMLInputElement).checked); };
 ui<HTMLInputElement>('opening').oninput = e => { el.opening = Number((e.target as HTMLInputElement).value); bar.querySelector('[data-out=opening]')!.textContent = `${el.opening}°`; };

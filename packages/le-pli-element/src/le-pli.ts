@@ -1,7 +1,7 @@
 // <le-pli>: a book of <le-pli-page> children that turn like paper. All the book's logic is in the core (`le-pli`):
 // this element only builds its shadow root, reads its attributes and properties, follows its size and children,
 // and turns the book's notifications into DOM events. It never writes to its children or to its own attributes.
-import { SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Hand, type Interaction, type JumpOptions, type Look, type Section, type View } from 'le-pli';
+import { OPENING, SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Hand, type Interaction, type JumpOptions, type Look, type Section, type View } from 'le-pli';
 import { Base, upgradeProperties } from './base';
 import type { LePliPageElement } from './le-pli-page';
 
@@ -34,7 +34,7 @@ const MODE_STYLE: Record<Interaction, string> = {
   select: ':host { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default }',
 };
 const INTERACTIONS: readonly Interaction[] = ['turn', 'read', 'select'];
-const PROPS = ['page', 'display', 'paper', 'interaction', 'tapToTurn', 'opening', 'showThrough', 'perspective', 'aspect', 'room', 'values', 'look', 'backend'] as const;
+const PROPS = ['page', 'display', 'paper', 'interaction', 'tapToTurn', 'scrollThrough', 'opening', 'showThrough', 'perspective', 'aspect', 'room', 'values', 'look', 'backend'] as const;
 const DISPLAYS: readonly Display[] = ['single', 'spread'];
 
 /** '3/4', '0.75' → 0.75; anything else → null. */
@@ -47,7 +47,7 @@ function ratio(value: string | number | null): number | null {
 }
 
 export class LePliElement extends Base {
-  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'tap-to-turn', 'opening', 'show-through', 'perspective', 'aspect', 'room'];
+  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'tap-to-turn', 'scroll-through', 'opening', 'show-through', 'perspective', 'aspect', 'room'];
 
   readonly #book: Book;
   #view: View | null = null;
@@ -113,14 +113,20 @@ export class LePliElement extends Base {
     // What the finger was doing ends with the mode: a turn goes back, a finger is let go.
     this.#book.cancel(); this.#view?.release();
     this.#interaction = value; this.#book.setInteraction(value);
-    if (this.#mode) this.#mode.textContent = MODE_STYLE[value];
+    this.#styleTouch();
     // Text that can no longer be selected keeps no selection (a browser may keep it, unreachable).
     if (leaving === 'select') { const sel = this.ownerDocument.getSelection(); if (sel?.anchorNode && this.contains(sel.anchorNode)) sel.removeAllRanges(); }
   }
   /** Whether a tap on blank space turns the page (right page forward, left back). Off by default. */
   get tapToTurn(): boolean { return this.#book.tapToTurn; }
   set tapToTurn(value: boolean) { this.#book.setTapToTurn(!!value); }
-  /** Single page: the angle the half of the book that is not shown stands at to the page, degrees, 90 to 180 (flat, the default).
+  /**
+   * Whether a finger that goes up or down over the book scrolls the page the book is on (off by default: any finger turns).
+   * On touch screens a finger then turns only when it goes across. For a book that fills most of a phone's screen.
+   */
+  get scrollThrough(): boolean { return this.#book.scrollThrough; }
+  set scrollThrough(value: boolean) { this.#book.setScrollThrough(!!value); this.#styleTouch(); }
+  /** Single page: the angle the half of the book that is not shown stands at to the page, degrees, 90 to 180 (flat); default 100.
    *  Raised, the page turned last stays standing on it. */
   get opening(): number { return this.#book.opening; }
   set opening(value: number) { this.#book.setOpening(Number(value)); if (!this.#book.turning) this.#view?.draw(); }
@@ -185,8 +191,9 @@ export class LePliElement extends Base {
   attributeChangedCallback(name: string, _old: string | null, value: string | null): void {
     if (value === null) {
       if (name === 'room') this.room = null;
-      if (name === 'opening') this.opening = 180;
+      if (name === 'opening') this.opening = OPENING;
       if (name === 'show-through') this.showThrough = SHOW_THROUGH;
+      if (name === 'scroll-through') this.scrollThrough = false;
       if (name === 'tap-to-turn') this.tapToTurn = false; // a boolean attribute: gone is off
       return; // other settings keep their value: removing an attribute does not reset what a property set
     }
@@ -198,6 +205,7 @@ export class LePliElement extends Base {
       case 'show-through': this.showThrough = Number(value); break;
       case 'opening': this.opening = Number(value); break;
       case 'tap-to-turn': this.tapToTurn = true; break;
+      case 'scroll-through': this.scrollThrough = true; break;
       case 'perspective': this.perspective = Number(value); break;
       case 'aspect': this.aspect = value; break;
       case 'room': this.room = value; break;
@@ -233,11 +241,15 @@ export class LePliElement extends Base {
   }
 
   // ---- inside ----
+  /** What the browser itself does with a finger: by the mode, and whether it may scroll the page with it. */
+  #styleTouch(): void {
+    if (this.#mode) this.#mode.textContent = MODE_STYLE[this.#interaction] + (this.#book.scrollThrough ? ':host { touch-action: pan-y }' : '');
+  }
   #build(): void {
     const root = this.#root = this.attachShadow({ mode: 'open', slotAssignment: 'manual' });
     const style = document.createElement('style'); style.textContent = STYLE;
     this.#sizes = document.createElement('style');
-    this.#mode = document.createElement('style'); this.#mode.textContent = MODE_STYLE[this.#interaction];
+    this.#mode = document.createElement('style'); this.#styleTouch();
     const canvas = this.#canvas = document.createElement('canvas');
     const slot = (name: string): HTMLSlotElement => { const s = document.createElement('slot'); s.className = name; return s; };
     const others = this.#others = slot('others'), left = this.#left = slot('left'), right = this.#right = slot('right');

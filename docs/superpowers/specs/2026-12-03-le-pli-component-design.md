@@ -168,6 +168,8 @@ Attributes and properties:
   `card`) or `hard`. Default `book`.
 - `interaction` — `turn` only in this step; `select` and `read` are reserved.
 - `perspective` — 0..1, default 0.4.
+- `opening` — with one page shown, the angle of the half that is not, 90..180°, default 100 (added later, like the next one; see the interaction design).
+- `scroll-through` — boolean, off by default: a finger that goes up or down over the book scrolls the site.
 
 Read-only properties: `pageCount`, `turning` (a leaf is moving).
 

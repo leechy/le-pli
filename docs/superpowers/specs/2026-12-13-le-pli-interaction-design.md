@@ -179,7 +179,7 @@ link is captured by the host and does not reach the link.
 
 ## One page shown (added 2026-12-28)
 
-- **`opening`** (90..180°, default 180): the half of the book that is not shown stands at this angle to the page. A
+- **`opening`** (90..180°, default 100): the half of the book that is not shown stands at this angle to the page. A
   leaf leans on it instead of crossing a page nobody sees, and the page turned last stays standing on it. It is drawn on
   the canvas like any sheet, so there is no seam between the turn and the rest; at rest nothing is redrawn.
 - **`showThrough`** (0..1, default 0.2): how much of a page's print shows through its blank back.
@@ -238,9 +238,16 @@ and another in its picture, and jumped as it turned.
   not begin by itself with reduced motion.
 - A tap still turns by the edge, wherever it falls.
 
+### Scrolling the site over the book: `scroll-through` (2026-12-30)
+
+- Off by default: any finger turns, whichever way it goes. On, a finger (not a mouse, not a pen) that goes up or down
+  over the book is the browser's, to scroll the page the book is on (`touch-action: pan-y`), and the book does not stir.
+- The finger takes a leaf once it has gone 6 px across, and more across than up or down; from there it may go aslant as it
+  likes. Until then nothing lifts and the application is told nothing. Taps are as before.
+- A page in the air is caught the same way: not by a finger that scrolls past.
+- Turning by itself is not stopped by such a scroll (it waits while the finger is down).
+
 ### Later
 
-- **Scrolling the site over the book:** vertical swipes, by touch above all, may be let through to the page's own scrolling.
-  Details to be discussed.
 - **Shadows** (between leaves in the air, and in general) wait until after the framework components. They live in the
   renderer alone; `look` is the only part of them in the public API, and may change.

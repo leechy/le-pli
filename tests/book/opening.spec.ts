@@ -32,7 +32,7 @@ test('opening is kept within 90 and 180, and a spread ignores it', () => {
   const b = createBook({ papers: Array(6).fill(undefined), opening: 105 }); b.setPageSize({ width: W, height: H });
   expect(b.flip('forward', 0)).toBe(true); for (let t = 0; t < 5000 && b.turning; t += 8) b.advance(t);
   expect(b.page).toBe(1);
-  b.setOpening(20); expect(b.opening).toBe(90); b.setOpening(NaN); expect(b.opening).toBe(180);
+  b.setOpening(20); expect(b.opening).toBe(90); b.setOpening(NaN); expect(b.opening).toBe(100); expect(createBook({ papers: [] }).opening).toBe(100);
 });
 
 test('flip turns both ways with the other half raised', () => {

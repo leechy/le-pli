@@ -80,6 +80,16 @@ export function createAutoplay(book: PlayableBook, options: AutoplayOptions = {}
     running = on; wait(interval * FIRST);
     options.onchange?.(running);
   }
+  /** A finger is down: it waits for what comes of it. One that scrolls the page the book is on (the browser takes it) is not a hand on the book. */
+  let down = false;
+  function pressed(): void {
+    if (!running) return;
+    down = true; clearTimeout(timer);
+  }
+  function ended(e: Event): void {
+    if (!down) return;
+    down = false; if (e.type === 'pointercancel') wait(pace()); else taken();
+  }
   /** Somebody has the book: it is theirs, for a while or for good. */
   function taken(): void {
     if (!running) return;
@@ -88,8 +98,9 @@ export function createAutoplay(book: PlayableBook, options: AutoplayOptions = {}
   const follow = (): void => set(!calm.matches);
 
   // (Not the wheel: a page scrolled past the book is not a hand on it.)
-  const INPUT = ['pointerdown', 'pointerup', 'pointercancel', 'keydown'] as const;
-  for (const type of INPUT) surface.addEventListener(type, taken, { passive: true });
+  const END = ['pointerup', 'pointercancel'] as const;
+  surface.addEventListener('pointerdown', pressed, { passive: true }); surface.addEventListener('keydown', taken);
+  for (const type of END) document.addEventListener(type, ended, { passive: true, capture: true }); // (it may end elsewhere)
   calm.addEventListener('change', follow);
   // Only while at least a part of it is on the screen.
   const watcher = book instanceof Element ? new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; }) : null;
@@ -102,7 +113,8 @@ export function createAutoplay(book: PlayableBook, options: AutoplayOptions = {}
     stop: () => set(false),
     dispose() {
       set(false);
-      for (const type of INPUT) surface.removeEventListener(type, taken);
+      surface.removeEventListener('pointerdown', pressed); surface.removeEventListener('keydown', taken);
+      for (const type of END) document.removeEventListener(type, ended, { capture: true });
       calm.removeEventListener('change', follow); watcher?.disconnect();
     },
   };

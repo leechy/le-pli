@@ -81,7 +81,14 @@ export interface Book extends BookEvents {
   readonly tapToTurn: boolean;
   setTapToTurn(on: boolean): void;
   /**
-   * Single display: the angle the half of the book that is not shown stands at to the page, degrees (default 180: flat
+   * Whether a finger that goes up or down over the book is the page's, to scroll it (default false: any finger turns). A
+   * finger then takes a leaf only once it goes across; a mouse and a pen are not concerned. The host has to let the
+   * browser scroll (`touch-action: pan-y`), and passes on the `cancel` it then gets.
+   */
+  readonly scrollThrough: boolean;
+  setScrollThrough(on: boolean): void;
+  /**
+   * Single display: the angle the half of the book that is not shown stands at to the page, degrees (default 100; 180: flat
    * open). Raised toward the reader, a leaf that is turned leans on it instead of crossing a page nobody sees.
    */
   readonly opening: number;
@@ -121,8 +128,12 @@ export interface BookOptions {
   values?: Record<string, number>;
   interaction?: Interaction;
   tapToTurn?: boolean;
+  scrollThrough?: boolean;
   opening?: number;
 }
+
+/** The other half of the book by default, with one page shown, degrees: raised. */
+export const OPENING = 100;
 
 const MAX_SETTLE_MS = 5000;
 /** A touch not decided yet decides once it has gone this far, CSS px. */
@@ -202,11 +213,12 @@ export function createBook(options: BookOptions): Book {
   const ignored = new Set<number>();
   let interaction: Interaction = options.interaction ?? 'turn';
   let tapToTurn = options.tapToTurn ?? false;
-  const angle = (d: number): number => (Number.isFinite(d) ? Math.max(90, Math.min(180, d)) : 180);
-  let opening = angle(options.opening ?? 180);
+  const angle = (d: number): number => (Number.isFinite(d) ? Math.max(90, Math.min(180, d)) : OPENING);
+  let opening = angle(options.opening ?? OPENING);
+  let scrollThrough = options.scrollThrough ?? false;
   /** A touch the book has not decided about yet: its events so far, the leaf it would take, what it came down on. */
-  // (`held`: the finger is the book's, only which leaf it takes is open.)
-  let pending: { id: number; taken: { direction: Direction; leaf: number } | 'aim'; events: Touch[]; over: Over; held: boolean; tap: boolean } | null = null;
+  // (`held`: the finger is the book's, only which leaf it takes is open; `yields`: or it is the page's, if it goes up or down.)
+  let pending: { id: number; taken: { direction: Direction; leaf: number } | 'aim'; events: Touch[]; over: Over; held: boolean; tap: boolean; yields?: boolean } | null = null;
 
   /** A jump on its way, from its first step on; and the one to make as soon as nothing is in the air. */
   let jump: { play: Jump; leaves: JumpLeaf[]; to: number; forward: boolean; start: number; from: Frame; there: Frame; leaf: number } | null = null;
@@ -537,6 +549,8 @@ export function createBook(options: BookOptions): Book {
     setInteraction(mode) { if (mode === interaction) return; drop(); interaction = mode; },
     get tapToTurn() { return tapToTurn; },
     setTapToTurn(on) { tapToTurn = !!on; },
+    get scrollThrough() { return scrollThrough; },
+    setScrollThrough(on) { if (!!on === scrollThrough) return; drop(); scrollThrough = !!on; },
     get opening() { return opening; },
     setOpening(d) { const next = angle(d); if (next === opening) return; cancel(); opening = next; },
 
@@ -560,11 +574,13 @@ export function createBook(options: BookOptions): Book {
             return 'take';
           }
           const dx = t.x - d0.x;
-          if (gesture && flying(gesture) && Math.abs(dx) >= AIM && onLeaf(gesture, d0.x, d0.y)) { // it was no tap: the leaf in the air is caught
+          if (gesture && flying(gesture) && Math.abs(dx) >= AIM && (!p.yields || Math.abs(dx) > Math.abs(t.y - d0.y)) && onLeaf(gesture, d0.x, d0.y)) { // it was no tap: the leaf in the air is caught
             pending = null; if (gesture.scripted) unscript(gesture, t.t);
             record({ ...d0, t: t.t - 8 }); return record(t);
           }
-          const taken = Math.abs(dx) >= AIM ? take(d0.x, d0.y, dx) : null;
+          // (Where the page may be scrolled, only more across than up or down: the rest is not the book's.)
+          const across = Math.abs(dx) >= AIM && (!p.yields || Math.abs(dx) > Math.abs(t.y - d0.y));
+          const taken = !across ? null : p.taken === 'aim' ? take(d0.x, d0.y, dx) : p.taken;
           if (!taken || taken === 'aim') return 'take'; // not yet, or there is no page that way
           // From where it came down, but as of now: what it did before it moved is not to be lived through again.
           const from: Touch = { ...d0, t: t.t - 8 };
@@ -591,10 +607,11 @@ export function createBook(options: BookOptions): Book {
         return 'take';
       }
       // A finger that comes down beside the leaf in the air is for the next one, and that one gets on with it.
-      if (!gesture || (t.type === 'down' && flying(gesture) && (tapToTurn || !onLeaf(gesture, t.x, t.y)))) {
+      const yields = scrollThrough && t.type === 'down' && (t.pointer ?? 'touch') === 'touch';
+      if (!gesture || (t.type === 'down' && flying(gesture) && (tapToTurn || yields || !onLeaf(gesture, t.x, t.y)))) {
         if (t.type !== 'down') return 'leave';
         const taken = take(t.x, t.y);
-        if (!taken && !(gesture && tapToTurn)) return 'leave';
+        if (!taken && !(gesture && (tapToTurn || yields))) return 'leave';
         const over = off(t.x, t.y) ? 'blank' : t.over ?? 'blank';
         // Off the pages and on blank space the leaf is taken. A control waits for a tap or a drag (in every mode).
         // Text comes first, up to the edge of the page: it is the leaf's in `turn`, waits for a flick or the finger along
@@ -606,7 +623,8 @@ export function createBook(options: BookOptions): Book {
         const tap = tapToTurn && over !== 'control';
         if (answer === 'wait') { if (!taken) return 'leave'; pending = { id: t.id, taken, events: [t], over, held: false, tap }; return 'wait'; }
         // Which leaf, the way the finger goes will say. (With taps on, so it is while a leaf is in the air: a second tap is not to catch it.)
-        if (!taken || taken === 'aim' || (tap && gesture)) { pending = { id: t.id, taken: 'aim', events: [t], over, held: true, tap }; return 'take'; }
+        if (!taken || taken === 'aim' || (tap && gesture)) { pending = { id: t.id, taken: 'aim', events: [t], over, held: true, tap, yields }; return 'take'; }
+        if (yields) { pending = { id: t.id, taken: gesture ? 'aim' : taken, events: [t], over, held: true, tap, yields }; return 'take'; }
         if (gesture && taken.leaf === gesture.leaf) { if (gesture.scripted) unscript(gesture, t.t); return record(t); } // the same leaf again: caught
         begin(t, taken);
         if (tap) gesture!.tap = { x: t.x, y: t.y, t: t.t };
