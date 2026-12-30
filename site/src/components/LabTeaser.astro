@@ -1,0 +1,50 @@
+---
+import { localePath, t, type Locale } from '../i18n';
+import type { Key } from '../i18n/en';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+// A picture of the lab's paper presets, not controls: the real ones are on the lab page.
+const papers: { key: Key; chosen?: boolean }[] = [
+  { key: 'lab.paper.newspaper' }, { key: 'lab.paper.book', chosen: true }, { key: 'lab.paper.card' }, { key: 'lab.paper.hard' },
+];
+---
+<div class="teaser" data-lab-teaser>
+  <div class="words">
+    <h2>{t(locale, 'lab.title')}</h2>
+    <p>{t(locale, 'lab.text')}</p>
+    <ul class="papers">
+      {papers.map((p) => <li class:list={{ chosen: p.chosen }}>{t(locale, p.key)}</li>)}
+    </ul>
+    <a class="link-arrow" href={localePath(locale, '/lab/')}>{t(locale, 'lab.link')}</a>
+  </div>
+  <svg viewBox="0 0 440 200" role="img" aria-label={t(locale, 'lab.drawing')}>
+    <line x1="20" y1="170" x2="420" y2="170" stroke="var(--line)" stroke-width="2" />
+    <line x1="220" y1="164" x2="220" y2="176" stroke="var(--muted)" stroke-width="2" />
+    <path d="M220 170C250 110 300 50 372 44" fill="none" stroke="var(--line)" stroke-width="3" stroke-dasharray="5 7" />
+    <path d="M220 170C236 96 280 60 330 86" fill="none" stroke="var(--fg)" stroke-width="4" stroke-linecap="round" />
+    <circle cx="330" cy="86" r="8" fill="var(--muted)" />
+  </svg>
+</div>
+
+<style>
+  .teaser {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 40px;
+    padding: 40px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  .words { flex: 1 1 320px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+  h2 { font-size: clamp(34px, 4vw, 48px); }
+  p { color: var(--muted); }
+  .papers { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+  .papers li { padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .papers li.chosen { background: var(--sel); border-color: var(--sel); color: var(--fg); font-weight: 600; }
+  svg { flex: 1 1 320px; min-inline-size: 0; block-size: auto; }
+  @media (max-width: 700px) { .teaser { padding: 24px; } }
+</style>

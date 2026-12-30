@@ -1,0 +1,23 @@
+{
+  "name": "le-pli-site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The le-pli website.",
+  "license": "ISC",
+  "scripts": {
+    "dev": "astro dev --host 127.0.0.1 --port 5191",
+    "build": "astro build",
+    "preview": "astro preview",
+    "make:epub": "node tools/make-sample-epub.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/mulish": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.1",
+    "@fontsource/viaoda-libre": "^6.0.1",
+    "astro": "^6.4.8",
+    "jszip": "^3.10.2",
+    "le-pli": "*",
+    "le-pli-element": "*"
+  }
+}

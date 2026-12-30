@@ -1,0 +1,19 @@
+/* Set fonts and colours on the page itself: a page does not inherit them from the document.
+   Pad in em, not %: a percentage is a share of the parent's width, and a page's parent is the whole book. */
+.story {
+  box-sizing: border-box;
+  padding: 2.6em 2.8em;
+  background: #f6efe2;
+  color: #3a3129;
+  font: 15px/1.55 Georgia, 'Times New Roman', serif;
+}
+.story h2 {
+  margin: 0 0 0.6em;
+  font-family: inherit;
+  font-size: 1.7em;
+  font-weight: normal;
+  line-height: 1.1;
+}
+.story p {
+  margin: 0 0 0.8em;
+}

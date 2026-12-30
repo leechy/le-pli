@@ -1,0 +1,42 @@
+---
+// A code sample for the chosen framework, with the framework buttons as its tabs.
+import FrameworkButtons from './FrameworkButtons.astro';
+import { defaultFramework } from '../data/frameworks';
+
+interface Props {
+  label: string;
+}
+const { label } = Astro.props;
+---
+<div class="sample" data-code-sample>
+  <div class="tabs" role="group" aria-label={label}>
+    <FrameworkButtons />
+  </div>
+  <pre class="mono" translate="no" tabindex="0">{defaultFramework.code}</pre>
+</div>
+
+<style>
+  .sample {
+    min-inline-size: 0;
+    background: var(--code);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 8px;
+    border-block-end: 1px solid var(--line);
+  }
+  .tabs :global(.control) { border-radius: 8px; padding-inline: 14px; font-size: 14px; }
+  pre {
+    margin: 0;
+    padding: 24px;
+    font-size: 14px;
+    line-height: 1.75;
+    color: var(--fg);
+    overflow-x: auto;
+  }
+</style>

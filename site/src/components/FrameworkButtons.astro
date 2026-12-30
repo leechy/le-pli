@@ -1,0 +1,11 @@
+---
+// The row of framework buttons, used by the switch under the book and by the code sample's tabs.
+import { defaultFramework, frameworks } from '../data/frameworks';
+---
+{frameworks.map((f) => (
+  <button class="control" type="button" data-framework={f.id} aria-pressed={f.id === defaultFramework.id ? 'true' : 'false'}>{f.label}</button>
+))}
+
+<script>
+  import '../lib/framework';
+</script>

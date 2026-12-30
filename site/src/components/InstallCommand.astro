@@ -1,0 +1,25 @@
+---
+// The install command for the chosen framework. Never translated.
+import { defaultFramework } from '../data/frameworks';
+---
+<code class="mono install" data-install-command translate="no">{defaultFramework.install}</code>
+
+<style>
+  .install {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    box-sizing: border-box;
+    font-size: 14px;
+    color: var(--fg);
+    background: var(--code);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding-inline: 20px;
+    white-space: nowrap;
+  }
+</style>
+
+<script>
+  import '../lib/framework';
+</script>

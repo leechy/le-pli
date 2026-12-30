@@ -1,0 +1,88 @@
+---
+// The body of an example page, shared by every language.
+import Base from '../layouts/Base.astro';
+import ExampleBook from './ExampleBook.astro';
+import SourcePanel from './SourcePanel.astro';
+import EpubReader from './EpubReader.astro';
+import CapabilityDrawing from './CapabilityDrawing.astro';
+import { examples, type Example } from '../data/examples';
+import { localePath, t, type Locale } from '../i18n';
+
+interface Props {
+  example: Example;
+  locale: Locale;
+}
+const { example, locale } = Astro.props;
+const title = t(locale, example.titleKey);
+const at = examples.findIndex((e) => e.slug === example.slug);
+const prev = examples[at - 1];
+const next = examples[at + 1];
+const href = (e: Example) => localePath(locale, `/examples/${e.slug}/`);
+---
+<Base locale={locale} title={`${title} — le-pli`}>
+  <section class="wrap head over-book">
+    <div class="eyebrow">{t(locale, 'ex.eyebrow')}</div>
+    <h1>{title}</h1>
+    <p class="lead">{t(locale, example.leadKey)}</p>
+  </section>
+  <section class="wrap">
+    <ExampleBook example={example} />
+    {example.extra === 'epub' && <EpubReader locale={locale} />}
+  </section>
+  <section class="wrap code over-book">
+    <SourcePanel example={example} locale={locale} />
+  </section>
+  <nav class="wrap around" aria-label={t(locale, 'ex.index.title')}>
+    {[{ example: prev, key: 'ex.prev', mark: 'data-prev' }, { example: next, key: 'ex.next', mark: 'data-next' }].map((side) =>
+      side.example ? (
+        <a class="neighbour" href={href(side.example)} {...{ [side.mark]: '' }}>
+          <span class="picture"><CapabilityDrawing slug={side.example.slug} /></span>
+          <span class="words">
+            <span class="eyebrow">{t(locale, side.key as 'ex.prev' | 'ex.next')}</span>
+            <span class="name">{t(locale, side.example.titleKey)}</span>
+          </span>
+        </a>
+      ) : <span class="neighbour none"></span>
+    )}
+  </nav>
+</Base>
+
+<style>
+  .head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 20px;
+    padding-block-start: 56px;
+  }
+  h1 { font-size: clamp(44px, 6vw, 84px); max-inline-size: 900px; }
+  .lead { max-inline-size: 620px; font-size: 19px; line-height: 1.55; color: var(--muted); }
+  .code { padding-block-start: 40px; }
+  /* The neighbouring examples, as cards: where to go next is as visible as the example itself. */
+  .around { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding-block-start: 40px; }
+  .neighbour {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 20px;
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    color: var(--fg);
+    text-decoration: none;
+  }
+  .neighbour.none { visibility: hidden; }
+  .neighbour:hover { border-color: var(--muted); }
+  .neighbour:hover .name { color: var(--accent); }
+  .picture { flex: 0 0 min(40%, 190px); }
+  .words { display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; }
+  .name { font-family: 'Viaoda Libre', Georgia, serif; font-size: 32px; line-height: 1.05; }
+  /* The second card is the way forward: its words sit at its far end. */
+  .neighbour[data-next] { flex-direction: row-reverse; text-align: end; }
+  .neighbour[data-next] .words { margin-inline-start: auto; }
+  @media (max-width: 700px) {
+    .around { grid-template-columns: 1fr; }
+    .neighbour.none { display: none; }
+  }
+</style>
