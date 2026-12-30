@@ -16,7 +16,16 @@ const TEXT_PAGES = Math.max(4, Math.min(1000, 2 * Math.round(Number(params.get('
 const bar = document.getElementById('bar')!;
 const el = document.querySelector('le-pli') as LePliElement;
 
-const book = makeBook(el, TEXT_PAGES), pages = book.map(p => p.el);
+const book = makeBook(el, TEXT_PAGES);
+// ?dress: the cover, the endpapers and the page numbers the component makes itself, from its attributes.
+if (params.has('dress')) {
+  for (const p of book.filter(p => p.el.hasAttribute('cover') || p.el.hasAttribute('pasted'))) p.el.remove();
+  for (const n of el.querySelectorAll('.num')) n.remove();
+  const say: Record<string, string> = { 'cover-title': 'La feuille et la main', 'cover-author': 'essai sur la page qui tourne', 'cover-color': '#7a2e2a', 'cover-back': 'A sheet of paper, a hand, and what comes of it.', endpaper: 'marbled', 'page-numbers': '' };
+  for (const [name, value] of Object.entries(say)) el.setAttribute(name, params.get(name) ?? value);
+  for (const name of ['cover-inset', 'gutter']) if (params.has(name)) el.setAttribute(name, params.get(name)!);
+}
+const pages = [...el.children].filter((p): p is HTMLElement => p.classList.contains('bk'));
 // Light, shadow and focus (renderer), by their own names in the address: lightX, lightY, distance, size, blur, darkness,
 // far, fade, shadowLift, focus.
 const LOOKS = [
@@ -38,7 +47,7 @@ const applyLook = (): void => {
 };
 applyLook();
 const values: Record<string, number> = {};
-for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', 'pages', 'auto', 'scroll', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
+for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', 'pages', 'auto', 'scroll', 'gutter', 'page-numbers', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
 el.values = values;
 el.paper = params.get('paper') ?? 'book';
 el.perspective = Number(params.get('perspective') ?? 0.4);
@@ -66,7 +75,7 @@ bar.innerHTML = `
   <label>single page: other half at <output data-out=opening>${el.opening}°</output><input type=range data-ui=opening min=90 max=180 step=1 value=${el.opening}></label>
   <label>shows through <output data-out=show>${el.showThrough}</output><input type=range data-ui=show min=0 max=1 step=0.05 value=${el.showThrough}></label>
   <label>perspective <input type=range data-ui=perspective min=0 max=1 step=0.05 value=${el.perspective}></label>
-  <form data-ui=goto><label>go to page <input name=page type=number min=0 max=${pages.length - 1} value=${pages.length - 1} style="width:4.5em"></label> <button>go</button></form>
+  <form data-ui=goto><label>go to page <input name=page type=number min=0 max=${el.children.length - 1} value=${el.children.length - 1} style="width:4.5em"></label> <button>go</button></form>
   <label>bend <output data-out=bend>auto</output><input type=range data-ui=bend min=0 max=1.2 step=0.05 value=0.6></label>
   <span data-ui=status></span>
   <span class=looks>${LOOKS.map(([key, label, min, max, step]) => `<label>${label} <output data-out=${key}>${look[key]}</output><input type=range data-look=${key} min=${min} max=${max} step=${step} value=${look[key]}></label>`).join('')}</span>`;
@@ -147,8 +156,8 @@ sideView(params.has('side'));
 /** Text page numbers lying open, or the cover. */
 function status(): void {
   const open = el.display === 'spread' ? [el.page % 2 ? el.page : el.page - 1, el.page % 2 ? el.page + 1 : el.page] : [el.page];
-  const numbers = open.filter(i => i >= 0 && i < pages.length).map(i => book[i].number).filter(n => n > 0);
-  ui('status').textContent = el.page === 0 ? 'cover' : el.page >= pages.length - 1 && !numbers.length ? 'back cover'
+  const numbers = open.map(i => book.find(b => b.el === el.children[i])?.number ?? 0).filter(n => n > 0);
+  ui('status').textContent = el.page === 0 ? 'cover' : el.page >= el.children.length - 1 && !numbers.length ? 'back cover'
     : numbers.length ? `${numbers.length > 1 ? 'pp.' : 'p.'} ${numbers.join('–')} of ${TEXT_PAGES}` : 'endpaper';
 }
 el.addEventListener('pagechange', status);

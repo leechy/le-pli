@@ -149,7 +149,7 @@ test('a page sees custom properties it inherits from the book', async ({ page })
 
 test('a page is drawn whole: its first margin and a rounded picture leave no gap', async ({ page }) => {
   // The first paragraph has a 40 px margin; for the picture see backface-visibility in the element's CSS.
-  await page.goto(`${STAND}/element-test.html?rounded&page=3`);
+  await page.goto(`${STAND}/element-test.html?rounded&page=3&gutter=none`);
   await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
   await expect.poll(() => pixel(page, SPINE.x + PAGE.width - 8, 500)).toBe('#ff00ff');
   expect(await pixel(page, SPINE.x + 8, 8)).toBe('#ff00ff');
@@ -168,7 +168,7 @@ for (const capture of ['', '&capture=fo']) {
 }
 
 test('a page styled display: block leaves no gap above its first margin', async ({ page }) => {
-  await page.goto(`${STAND}/element-test.html?layout=block`);
+  await page.goto(`${STAND}/element-test.html?layout=block&gutter=none`);
   await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
   await expect.poll(() => pixel(page, SPINE.x + 200, 260)).toBe('#ff0000');
   expect(await pixel(page, SPINE.x + 8, 8)).toBe('#ff0000');
@@ -198,7 +198,7 @@ test.describe('@2x', () => {
   test.use({ deviceScaleFactor: 2 });
   test('one page is drawn whole wherever it lies', async ({ page }) => {
     // Chrome used to take a page into its texture together with the CSS transform that placed it: a black strip.
-    await page.goto(`${STAND}/element-test.html?single&page=2&rounded`);
+    await page.goto(`${STAND}/element-test.html?single&page=2&rounded&gutter=none`);
     await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
     for (const width of [640, 653, 727]) {
       const box = await page.evaluate(w => { const e = window.elTest.el; e.style.width = `${w}px`; return new Promise<number[]>(r => setTimeout(() => { const b = e.querySelectorAll('le-pli-page')[2].getBoundingClientRect(); r([b.left, b.right, b.bottom]); }, 250)); }, width);

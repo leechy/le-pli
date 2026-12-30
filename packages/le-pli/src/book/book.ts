@@ -64,8 +64,9 @@ export interface Book extends BookEvents {
   /** For tools: the turning leaf's cross-section (models that have one), in the model's frame (`frame().sheet.mirror`). */
   readonly section: Section | null;
   /**
-   * `pasted[i]`: page i is glued to the inside of a cover. A spread shows it like any page. With one page shown it is no
-   * page to stop at: it is the back of the cover it shares a leaf with.
+   * `pasted[i]`: page i is glued to the inside of a cover. A spread shows it like any page. With one page shown the
+   * front endpaper is no page to stop at: it is the back of the cover. The back one is the last page before the cover, and
+   * the two turn as one board.
    */
   setPages(papers: readonly (string | undefined)[], pasted?: readonly boolean[]): void;
   setPage(page: number): void;
@@ -110,6 +111,8 @@ export interface Book extends BookEvents {
    * book is there already.
    */
   goToPage(page: number, now: number, options?: JumpOptions): boolean;
+  /** The paper a page's leaf turns with: a name from PAPERS, or 'hard'. */
+  paperOf(page: number): string;
   /** Whether a page is on a cover's leaf (a board): it looks like no other page. */
   isCover(page: number): boolean;
   /** The pages worth having pictures of, those needed first first: around the open ones, and on a jump all it shows. */
@@ -189,15 +192,19 @@ export function createBook(options: BookOptions): Book {
   let pageSize: Size = { width: 0, height: 0 };
   let gesture: Gesture | null = null;
   const clamp = (p: number): number => Math.max(0, Math.min(Math.max(0, papers.length - 1), Math.round(p) || 0));
+  /** Single display: a page glued to the back of the one before it (the front endpaper): never shown by itself. */
+  const hidden = (p: number): boolean => !!pasted[p] && p % 2 === 1;
   /** Single display: the page to stop at that way from page p; null at the end of the book. */
   function beside(p: number, way: 1 | -1): number | null {
-    let i = p + way; while (i >= 0 && i < papers.length && pasted[i]) i += way;
+    let i = p + way; while (i >= 0 && i < papers.length && hidden(i)) i += way;
     return i >= 0 && i < papers.length ? i : null;
   }
   /** Single display: the page glued to the back of page p, if any: the other side of its leaf in a spread. */
-  function backOf(p: number): number | null { const other = p % 2 ? p - 1 : p + 1; return pasted[other] && !pasted[p] ? other : null; }
+  function backOf(p: number): number | null { return p % 2 === 0 && p + 1 < papers.length && (pasted[p] || pasted[p + 1]) ? p + 1 : null; }
+  /** The paper a leaf turns with: glued together, a page and a cover are one board. */
+  function paperOf(leaf: number): string { const other = display === 'single' ? backOf(leaf) : null; return other !== null && papers[other] === 'hard' ? 'hard' : leafPaper(leaf, papers, paper, display); }
   /** Page p, or the one next to it where p is no page to stop at. */
-  function stop(p: number): number { const at = clamp(p); return display === 'single' && pasted[at] ? beside(at, 1) ?? beside(at, -1) ?? at : at; }
+  function stop(p: number): number { const at = clamp(p); return display === 'single' && hidden(at) ? beside(at, 1) ?? beside(at, -1) ?? at : at; }
   /** The page the book is at after a leaf has turned that way. */
   function after(way: Direction): number {
     const by = way === 'forward' ? 1 : -1;
@@ -237,7 +244,7 @@ export function createBook(options: BookOptions): Book {
   /** The leaf flat again, its turn from `t` on (the same leaf: the application is told nothing new). */
   function restart(g: Gesture, t: Touch, own: Record<string, number> = {}): void {
     free.push(g.model);
-    const { model, values: v } = modelFor(leafPaper(g.leaf, papers, paper, display));
+    const { model, values: v } = modelFor(paperOf(g.leaf));
     const raised = display === 'single' && opening < 180;
     g.lifted = raised && g.direction === 'backward';
     model.reset(pageSize, { ...v, ...own }, raised ? { opening: (opening * Math.PI) / 180, turned: g.lifted } : undefined);
@@ -309,7 +316,7 @@ export function createBook(options: BookOptions): Book {
     if (!forward) all.reverse();
     return jumpLeaves(all.length).map(i => {
       const leaf = all[i], { front, back } = leafSides(leaf, papers.length, display);
-      return { leaf, sides: { front, back: display === 'single' ? backOf(front) : back, hard: leafPaper(leaf, papers, paper, display) === 'hard' } };
+      return { leaf, sides: { front, back: display === 'single' ? backOf(front) : back, hard: paperOf(leaf) === 'hard' } };
     });
   }
   function startJump(to: number, options: JumpOptions, now: number): void {
@@ -691,7 +698,8 @@ export function createBook(options: BookOptions): Book {
       return goTo(to, options, now);
     },
 
-    isCover(p) { return leafPaper(display === 'spread' ? Math.floor(p / 2) : p, papers, paper, display) === 'hard' || !!pasted[p]; },
+    paperOf(p) { const name = paperOf(display === 'spread' ? Math.floor(p / 2) : p); return known(name) ? name : paper; },
+    isCover(p) { return paperOf(display === 'spread' ? Math.floor(p / 2) : p) === 'hard' || !!pasted[p]; },
 
     needs() {
       const out = new Set<number>(), add = (p: number | null | undefined): void => { if (p !== null && p !== undefined && p >= 0 && p < papers.length) out.add(p); };

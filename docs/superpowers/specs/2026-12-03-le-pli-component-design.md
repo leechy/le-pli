@@ -244,3 +244,48 @@ keeps working on the lower-level modules, as the laboratory for paper.
 - Test layout: model and book logic in Node-side tests like `tests/paper`, the element in browser tests like
   `tests/stand`. Browser tests cover the fallback everywhere and HTML-in-Canvas where the test browser has it.
 - Build tooling for the two entries and the type declarations (Vite library mode plus `tsc` declarations is fine).
+
+## Ready-made looks (2026-12-30)
+
+What a book used to need by hand, from attributes. Every rule of ours has no weight (`:where`), so any style of the
+author's wins over it.
+
+- **The shade by the spine** is drawn by the book itself, on the pages in the air and on those that lie, always on the
+  spine's side. How dark, the paper says (`book` 0.13, `magazine` 0.1, `newspaper` 0.07, `card` 0.05, covers none).
+  `gutter="none"`, a number 0..1, or `--le-pli-gutter` in CSS.
+- **A hard cover**, once any of these is given: `cover-title`, `cover-author`, `cover-color`, `cover-back` (the text on the
+  back). The ink goes with the colour. `endpaper`: a colour, or a class of the author's with any background;
+  Classes to style: `.le-pli-cover` (`-front`, `-back`), `.le-pli-cover-title`, `-author`, `-text`, `.le-pli-endpaper`,
+  `.le-pli-endpaper-sheet`; or `--le-pli-cover-ink`, `--le-pli-cover-font`.
+- These covers are `<le-pli-page>` children the component adds itself, so that the document's styles reach them. It is the
+  one case where it adds to its content; the author's pages are not touched. They count as pages. With an odd number of
+  pages a blank one is bound in before the back endpaper, as printers do.
+- **The boards are larger than the pages**, as in a real book: they reach past them at the top, the bottom and the free
+  edge, and are seen under both halves whenever the book is open, and round a page in the air. `cover-inset`: how far, px or
+  a share of the page's width (default 2.5 %, `0` for as large as the pages). `aspect` is the pages'.
+  So it is for the covers made here, and for the author's own: `<le-pli-page cover>` at both ends (a board, as
+  `paper="hard"`). Endpapers, if the author has put none beside them (`pasted`), are added in the cover's colour.
+  The book's page is then the board (touches, the paper models); a leaf is drawn smaller on it, cut at its own edges, so
+  its shadow is its own too. `--le-pli-inset` tells the author's styles how much it came to.
+- **`page-numbers`** (from 1, or from the number given): at the foot, by the outer edge, not on covers and endpapers.
+  `--le-pli-number-color`, `-font`, `-align`, `-bottom`, or rules for `le-pli-page::after`. To say which page is which it
+  sets two custom properties in the pages' own `style`, only while it is on.
+- **Running heads** are not automatic: what they should say (the title, the chapter) is to be thought over, after a look
+  at how EPUB readers do it.
+- A page with no background of its own is plain paper (it used to be drawn black).
+
+## Books from foliate-js (agreed direction, not designed yet)
+
+Splitting text into pages is not to be written here: [foliate-js](https://github.com/johnfactotum/foliate-js) does it, for
+books that flow and for fixed layouts (EPUB, MOBI, KF8, FB2, CBZ, experimentally PDF); MIT. le-pli is to show its pages.
+What its source says (read 2026-12-30):
+
+- Each section is a same-origin iframe in a closed shadow root. `foliate-paginator` lays it out in CSS columns and moves
+  by scrolling a container; it holds one section at a time. `foliate-fxl` has an iframe per page, scaled by a transform.
+- From outside: `open(book)`, `goTo({ index, anchor })`, `next()`, `prev()`, `getContents()` (the live documents), `page`,
+  `pages`, the events `load` and `relocate`; `heads` and `feet`, elements for running heads and page numbers, which it
+  leaves empty for the host to fill. The book object (`sections`, `toc`, `load()`) works without its renderers.
+- To solve: pictures of the neighbouring pages while only one is laid out (a second paginator, or our own capture of the
+  section's document by column); the neighbouring section at a chapter's end; page numbers over the whole book, which are
+  not known until every section has been laid out; keeping the place in the text when the size changes.
+- It calls itself unstable and has no release: pin a commit, and keep it behind an adapter in a package of its own.

@@ -3,7 +3,9 @@ import type { PaperModel } from '../paper/model';
 import { BLUR_FRAGMENT, FILL_FRAGMENT, FRAGMENT, QUAD_VERTEX, SHADE_FRAGMENT, VERTEX } from './shaders';
 
 /** A captured page: its texture (row 0 is the top) and where the content lies on the sheet, in fractions. */
-export interface Layer { texture: WebGLTexture; rect: Rect }
+/** `gutter`: how dark it gets toward the spine, 0 (default) .. 1. */
+/** … `cut`: the page is only as large as its content (`rect`): there is no paper round it. */
+export interface Layer { texture: WebGLTexture; rect: Rect; gutter?: number; cut?: boolean }
 
 export interface Scene {
   /** Where the flat sheet lies in the canvas, in device pixels (integers). */
@@ -16,6 +18,8 @@ export interface Scene {
   under: Layer | null;
   /** A page lying flat left of the spine (an open book). */
   left?: Layer | null;
+  /** The boards of a cover, lying flat under the pages on either side of the spine, larger than they are. */
+  boards?: { left: Layer | null; right: Layer | null };
   /** The sheets that do not lie flat, from the farthest back to the one in front: each is drawn over those before it. */
   sheets?: Sheet[];
   /** How much of what is printed on a sheet shows through its back, 0 (opaque paper) .. 1. Default SHOW_THROUGH. */
@@ -93,6 +97,22 @@ function vertices(positions: Float32Array, cols: number, rows: number, out: Floa
   }
 }
 
+/**
+ * Takes a grid's vertices in to the part of the sheet between x0 and x1 across, y0 and y1 down (fractions): those beyond
+ * move to the edge, along the sheet. So a leaf smaller than its sheet has edges as smooth as any, and casts its own shadow.
+ */
+function crop(data: Float32Array, cols: number, rows: number, { x0, x1, y0, y1 }: { x0: number; x1: number; y0: number; y1: number }): void {
+  if (x0 <= 0 && x1 >= 1 && y0 <= 0 && y1 >= 1) return;
+  const from = data.slice();
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const u = c / (cols - 1), v = r / (rows - 1), at = Math.max(x0, Math.min(x1, u)), down = Math.max(y0, Math.min(y1, v));
+    if (at === u && down === v) continue;
+    const cx = Math.min(cols - 2, Math.floor(at * (cols - 1))), ry = Math.min(rows - 2, Math.floor(down * (rows - 1))), s = at * (cols - 1) - cx, t = down * (rows - 1) - ry;
+    const a = (ry * cols + cx) * FLOATS, b = a + FLOATS, d = a + cols * FLOATS, e = d + FLOATS, o = (r * cols + c) * FLOATS;
+    for (let k = 0; k < FLOATS; k++) data[o + k] = (from[a + k] * (1 - s) + from[b + k] * s) * (1 - t) + (from[d + k] * (1 - s) + from[e + k] * s) * t;
+  }
+}
+
 function indices(cols: number, rows: number): Uint16Array {
   const out = new Uint16Array((cols - 1) * (rows - 1) * 6); let n = 0;
   for (let r = 0; r < rows - 1; r++) for (let c = 0; c < cols - 1; c++) {
@@ -122,7 +142,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
   const uniforms = { viewport: u('uViewport'), sheet: u('uSheet'), scale: u('uScale'), perspective: u('uPerspective'), shadow: u('uShadow'),
     texture: u('uTexture'), rect: u('uRect'), paper: u('uPaper'), twoSided: u('uTwoSided'), exact: u('uExact'),
     mirror: u('uMirror'), hasBack: u('uHasBack'), back: u('uBack'), backRect: u('uBackRect'),
-    lamp: u('uLamp'), lift: u('uLift'), shade: u('uShade'), size: u('uSize'), focus: u('uFocus'), show: u('uShow') };
+    lamp: u('uLamp'), lift: u('uLift'), shade: u('uShade'), size: u('uSize'), focus: u('uFocus'), show: u('uShow'), gutter: u('uGutter'), leftFlat: u('uLeftFlat') };
   const grids: Grid[] = [];
 
   // The shadow: drawn into a small mask, blurred there, then laid over the pages.
@@ -168,8 +188,8 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     grids.push(grid);
     return grid;
   }
-  function fill(grid: Grid, positions: Float32Array): void {
-    vertices(positions, grid.cols, grid.rows, grid.data);
+  function fill(grid: Grid, positions: Float32Array, part?: Parameters<typeof crop>[3]): void {
+    vertices(positions, grid.cols, grid.rows, grid.data); if (part) crop(grid.data, grid.cols, grid.rows, part);
     gl.bindVertexArray(grid.vao); gl.bindBuffer(gl.ARRAY_BUFFER, grid.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, grid.data, gl.DYNAMIC_DRAW);
   }
@@ -212,17 +232,22 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
       gl.uniform4f(uniforms.rect, layer.rect.x, layer.rect.y, layer.rect.width, layer.rect.height);
     };
 
+    gl.uniform1i(uniforms.leftFlat, 0);
     const drawFlat = (layer: Layer, x: number): void => {
       flat ??= makeGrid(2, 2);
-      fill(flat, new Float32Array([0, 0, 0, s.width, 0, 0, 0, s.height, 0, s.width, s.height, 0]));
+      const { x: rx, y: ry, width: rw, height: rh } = layer.rect;
+      fill(flat, new Float32Array([0, 0, 0, s.width, 0, 0, 0, s.height, 0, s.width, s.height, 0]), layer.cut ? { x0: rx, x1: rx + rw, y0: ry, y1: ry + rh } : undefined);
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
       gl.uniform4f(uniforms.sheet, x, s.y, s.width, s.height);
       gl.uniform1f(uniforms.scale, 1); gl.uniform1f(uniforms.perspective, 0); gl.uniform1i(uniforms.shadow, 0); gl.uniform1i(uniforms.twoSided, 0);
       gl.uniform1i(uniforms.exact, 1);
+      gl.uniform2f(uniforms.gutter, layer.gutter ?? 0, 0); gl.uniform1i(uniforms.leftFlat, x < s.x ? 1 : 0);
       useLayer(layer);
       gl.drawElements(gl.TRIANGLES, flat.count, gl.UNSIGNED_SHORT, 0);
       gl.uniform4f(uniforms.sheet, s.x, s.y, s.width, s.height);
     };
+    if (scene.boards?.left) drawFlat(scene.boards.left, s.x - s.width);
+    if (scene.boards?.right) drawFlat(scene.boards.right, s.x);
     if (scene.left) drawFlat(scene.left, s.x - s.width);
     if (scene.under) drawFlat(scene.under, s.x);
     if (scene.highlights?.length) {
@@ -246,13 +271,14 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     const sheets = scene.sheets ?? [];
     if (sheets.length) {
       const look = { ...LOOK, ...scene.look }, unit = (v: number): number => Math.max(0, Math.min(1, v));
-      sheets.forEach(({ mesh }, n) => {
+      sheets.forEach(({ mesh, layer }, n) => {
         const has = meshes[n];
         if (!has || has.cols !== mesh.cols || has.rows !== mesh.rows) {
           if (has) { gl.deleteVertexArray(has.vao); gl.deleteBuffer(has.buffer); gl.deleteBuffer(has.elements); grids.splice(grids.indexOf(has), 1); }
           gl.bindVertexArray(null); meshes[n] = makeGrid(mesh.cols, mesh.rows);
         }
-        fill(meshes[n], mesh.positions);
+        // (Across, a sheet runs from the spine, whichever side it is on.)
+        fill(meshes[n], mesh.positions, layer.cut ? { x0: 0, x1: layer.rect.width, y0: layer.rect.y, y1: layer.rect.y + layer.rect.height } : undefined);
       });
       gl.uniform1f(uniforms.focus, Math.max(0, look.focus)); gl.uniform1f(uniforms.show, unit(scene.showThrough ?? SHOW_THROUGH));
       const place = ({ sheetSize, mirror }: Sheet, n: number): void => {
@@ -318,7 +344,8 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         // Depth is for the folds of one sheet; between sheets the order is the caller's (two that lie on each other would flicker).
         if (n && !(one.among && sheets[n - 1].among)) gl.clear(gl.DEPTH_BUFFER_BIT);
         place(one, n);
-        gl.uniform1i(uniforms.hasBack, one.back ? 1 : 0);
+        gl.uniform1i(uniforms.hasBack, one.back ? 1 : 0); gl.uniform1i(uniforms.leftFlat, 0);
+        gl.uniform2f(uniforms.gutter, one.layer.gutter ?? 0, (one.back ?? one.layer).gutter ?? 0);
         if (one.back) {
           gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, one.back.texture); gl.activeTexture(gl.TEXTURE0);
           gl.uniform4f(uniforms.backRect, one.back.rect.x, one.back.rect.y, one.back.rect.width, one.back.rect.height);

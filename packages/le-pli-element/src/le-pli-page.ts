@@ -11,12 +11,19 @@ export class LePliPageElement extends Base {
   constructor() {
     super();
     try { this.#internals = this.attachInternals(); } catch { /* no custom states in this browser */ }
-    upgradeProperties(this, ['paper', 'pasted']);
+    upgradeProperties(this, ['paper', 'pasted', 'cover']);
   }
 
   /** This page's paper: a name from PAPERS (newspaper, book, magazine, card) or 'hard'. Unset: the book's. */
   get paper(): string | null { return this.getAttribute('paper'); }
   set paper(value: string | null) { if (value === null || value === undefined) this.removeAttribute('paper'); else this.setAttribute('paper', String(value)); }
+
+  /**
+   * A cover: the first and the last page of a hard-bound book. It is a board (as `paper="hard"`), and with one at either end
+   * the boards reach a little past the pages, which are bound in between (see `cover-inset` of the book).
+   */
+  get cover(): boolean { return this.hasAttribute('cover'); }
+  set cover(value: boolean) { this.toggleAttribute('cover', !!value); }
 
   /** Glued to the inside of the cover, as an endpaper is: with one page shown it is the back of the cover, not a page of its own. */
   get pasted(): boolean { return this.hasAttribute('pasted'); }

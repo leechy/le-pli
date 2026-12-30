@@ -23,6 +23,8 @@ if (params.has('nested')) { const host = document.createElement('div'); document
 if (params.has('tabwrap')) document.getElementById('wrap')!.tabIndex = 0;
 if (params.has('interaction')) el.setAttribute('interaction', params.get('interaction')!);
 if (params.has('tap')) el.setAttribute('tap-to-turn', '');
+// ?gutter=none…, ?cover-title=…: these attributes as they are.
+for (const name of ['gutter', 'cover-title', 'cover-author', 'cover-color', 'cover-back', 'endpaper', 'cover-inset', 'page-numbers']) if (params.has(name)) el.setAttribute(name, params.get(name)!);
 if (params.get('capture') === 'fo') el.backend = 'foreign-object';
 const clicks: string[] = [];
 document.addEventListener('click', e => { const a = (e.target as Element).closest?.('a'); if (a) { e.preventDefault(); clicks.push(a.getAttribute('href')!); } });
