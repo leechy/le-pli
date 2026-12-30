@@ -3,18 +3,29 @@
 // ?thickness=0.5&fall=60… : model parameters over the paper's own (the component's unstable `values` property).
 import 'le-pli-element/define';
 import { LOOK, PAPERS } from 'le-pli';
+import { createAutoplay } from 'le-pli/autoplay';
 import type { LePliElement } from 'le-pli-element';
 import { makeBook, scaleType } from './book-pages';
 import { assetsReady } from './fixture';
 import { drawSection } from './side-view';
 import type { Look, Section } from 'le-pli';
 
-const TEXT_PAGES = 12;
 const params = new URLSearchParams(location.search);
+// ?pages=200: a longer book (an even number of text pages).
+const TEXT_PAGES = Math.max(4, Math.min(1000, 2 * Math.round(Number(params.get('pages') ?? 12) / 2) || 12));
 const bar = document.getElementById('bar')!;
 const el = document.querySelector('le-pli') as LePliElement;
 
-const book = makeBook(el, TEXT_PAGES), pages = book.map(p => p.el);
+const book = makeBook(el, TEXT_PAGES);
+// ?dress: the cover, the endpapers and the page numbers the component makes itself, from its attributes.
+if (params.has('dress')) {
+  for (const p of book.filter(p => p.el.hasAttribute('cover') || p.el.hasAttribute('pasted'))) p.el.remove();
+  for (const n of el.querySelectorAll('.num')) n.remove();
+  const say: Record<string, string> = { 'cover-title': 'La feuille et la main', 'cover-author': 'essai sur la page qui tourne', 'cover-color': '#7a2e2a', 'cover-back': 'A sheet of paper, a hand, and what comes of it.', endpaper: 'marbled', 'page-numbers': '' };
+  for (const [name, value] of Object.entries(say)) el.setAttribute(name, params.get(name) ?? value);
+  for (const name of ['cover-inset', 'gutter']) if (params.has(name)) el.setAttribute(name, params.get(name)!);
+}
+const pages = [...el.children].filter((p): p is HTMLElement => p.classList.contains('bk'));
 // Light, shadow and focus (renderer), by their own names in the address: lightX, lightY, distance, size, blur, darkness,
 // far, fade, shadowLift, focus.
 const LOOKS = [
@@ -36,7 +47,7 @@ const applyLook = (): void => {
 };
 applyLook();
 const values: Record<string, number> = {};
-for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
+for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', 'pages', 'auto', 'scroll', 'gutter', 'page-numbers', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
 el.values = values;
 el.paper = params.get('paper') ?? 'book';
 el.perspective = Number(params.get('perspective') ?? 0.4);
@@ -44,6 +55,7 @@ if (params.get('display') === 'single') el.display = 'single';
 const mode = params.get('interaction');
 if (mode === 'turn' || mode === 'read' || mode === 'select') el.interaction = mode;
 el.tapToTurn = params.has('tap');
+el.scrollThrough = params.has('scroll');
 if (params.has('opening')) el.opening = Number(params.get('opening'));
 if (params.has('show')) el.showThrough = Number(params.get('show'));
 
@@ -57,10 +69,14 @@ bar.innerHTML = `
   <label>view <select data-ui=display><option value=spread>spread</option><option value=single${el.display === 'single' ? ' selected' : ''}>single page</option></select></label>
   <label>mode <select data-ui=interaction>${['turn', 'read', 'select'].map(m => `<option${m === el.interaction ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
   <label><input type=checkbox data-ui=tap${el.tapToTurn ? ' checked' : ''}> tap turns</label>
+  <label><input type=checkbox data-ui=scroll${el.scrollThrough ? ' checked' : ''}> up and down scrolls</label>
+  <label><input type=checkbox data-ui=auto> turns by itself, every <input type=number data-ui=interval min=0.5 max=30 step=0.5 value=${Number(params.get('auto')) || 6} style="width:3.5em"> s</label>
   <label><input type=checkbox data-ui=side${params.has('side') ? ' checked' : ''}> side view</label>
   <label>single page: other half at <output data-out=opening>${el.opening}°</output><input type=range data-ui=opening min=90 max=180 step=1 value=${el.opening}></label>
   <label>shows through <output data-out=show>${el.showThrough}</output><input type=range data-ui=show min=0 max=1 step=0.05 value=${el.showThrough}></label>
   <label>perspective <input type=range data-ui=perspective min=0 max=1 step=0.05 value=${el.perspective}></label>
+  <form data-ui=goto><label>go to page <input name=page type=number min=0 max=${el.children.length - 1} value=${el.children.length - 1} style="width:4.5em"></label> <button>go</button></form>
+  <label>bend <output data-out=bend>auto</output><input type=range data-ui=bend min=0 max=1.2 step=0.05 value=0.6></label>
   <span data-ui=status></span>
   <span class=looks>${LOOKS.map(([key, label, min, max, step]) => `<label>${label} <output data-out=${key}>${look[key]}</output><input type=range data-look=${key} min=${min} max=${max} step=${step} value=${look[key]}></label>`).join('')}</span>`;
 for (const input of bar.querySelectorAll<HTMLInputElement>('[data-look]')) input.oninput = () => {
@@ -71,6 +87,20 @@ const ui = <T extends HTMLElement>(name: string): T => bar.querySelector<T>(`[da
 ui<HTMLSelectElement>('paper').onchange = e => { el.paper = (e.target as HTMLSelectElement).value; };
 ui<HTMLSelectElement>('display').onchange = e => { el.display = (e.target as HTMLSelectElement).value as 'single' | 'spread'; status(); };
 ui<HTMLSelectElement>('interaction').onchange = e => { el.interaction = (e.target as HTMLSelectElement).value as 'turn' | 'read' | 'select'; };
+let bend: number | undefined;
+ui<HTMLInputElement>('bend').oninput = e => { bend = Number((e.target as HTMLInputElement).value); bar.querySelector('[data-out=bend]')!.textContent = String(bend); };
+ui<HTMLFormElement>('goto').onsubmit = e => { e.preventDefault(); el.goToPage(Number(new FormData(e.target as HTMLFormElement).get('page')), { bend }); };
+// Turning by itself (?auto, or ?auto=2 for every 2 s): a touch on the book stops it, the box starts it again.
+let auto: ReturnType<typeof createAutoplay> | null = null;
+function autoplay(on: boolean): void {
+  auto?.dispose(); auto = null; ui<HTMLInputElement>('auto').checked = on; if (!on) return;
+  auto = createAutoplay(el, { interval: Number(ui<HTMLInputElement>('interval').value) * 1000, onchange: running => { ui<HTMLInputElement>('auto').checked = running; } });
+  auto.start();
+}
+ui<HTMLInputElement>('auto').onchange = e => autoplay((e.target as HTMLInputElement).checked);
+ui<HTMLInputElement>('interval').onchange = () => { if (auto?.running) autoplay(true); };
+if (params.has('auto')) autoplay(true);
+ui<HTMLInputElement>('scroll').onchange = e => { el.scrollThrough = (e.target as HTMLInputElement).checked; };
 ui<HTMLInputElement>('tap').onchange = e => { el.tapToTurn = (e.target as HTMLInputElement).checked; };
 ui<HTMLInputElement>('side').onchange = e => { sideView((e.target as HTMLInputElement).checked); };
 ui<HTMLInputElement>('opening').oninput = e => { el.opening = Number((e.target as HTMLInputElement).value); bar.querySelector('[data-out=opening]')!.textContent = `${el.opening}°`; };
@@ -126,8 +156,8 @@ sideView(params.has('side'));
 /** Text page numbers lying open, or the cover. */
 function status(): void {
   const open = el.display === 'spread' ? [el.page % 2 ? el.page : el.page - 1, el.page % 2 ? el.page + 1 : el.page] : [el.page];
-  const numbers = open.filter(i => i >= 0 && i < pages.length).map(i => book[i].number).filter(n => n > 0);
-  ui('status').textContent = el.page === 0 ? 'cover' : el.page >= pages.length - 1 && !numbers.length ? 'back cover'
+  const numbers = open.map(i => book.find(b => b.el === el.children[i])?.number ?? 0).filter(n => n > 0);
+  ui('status').textContent = el.page === 0 ? 'cover' : el.page >= el.children.length - 1 && !numbers.length ? 'back cover'
     : numbers.length ? `${numbers.length > 1 ? 'pp.' : 'p.'} ${numbers.join('–')} of ${TEXT_PAGES}` : 'endpaper';
 }
 el.addEventListener('pagechange', status);

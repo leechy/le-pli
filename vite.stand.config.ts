@@ -12,6 +12,7 @@ export default defineConfig({
     alias: [
       { find: /^le-pli-element\/define$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli-element/src/define.ts') },
       { find: /^le-pli-element$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli-element/src/index.ts') },
+      { find: /^le-pli\/autoplay$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli/src/autoplay.ts') },
       { find: /^le-pli$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli/src/index.ts') },
     ],
   },

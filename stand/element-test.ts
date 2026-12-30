@@ -5,6 +5,8 @@ const params = new URLSearchParams(location.search);
 const el = document.getElementById('book') as HTMLElement & Record<string, unknown>;
 // Each page: a line of text (30 px type, near the top) and a link under it.
 const addPages = () => { for (const c of COLORS) { const p = document.createElement('le-pli-page'); p.style.setProperty('--c', c); p.innerHTML = `<p style="font:30px/40px serif;margin:40px 20px 0">Words on ${c}</p><p style="margin:20px"><a href="#${c.slice(1)}" style="font:30px serif">a link</a></p>`; el.append(p); } };
+// ?many=100: that many pages, their colours over and over.
+if (params.has('many')) while (COLORS.length < Number(params.get('many'))) COLORS.push(COLORS[COLORS.length - 6]);
 if (!params.has('late')) addPages();
 // ?var: the first page takes its colour from a custom property set on <le-pli>, not on the page.
 if (params.has('var')) { const first = el.firstElementChild as HTMLElement; first.style.removeProperty('--c'); first.className = 'var'; }
@@ -21,6 +23,8 @@ if (params.has('nested')) { const host = document.createElement('div'); document
 if (params.has('tabwrap')) document.getElementById('wrap')!.tabIndex = 0;
 if (params.has('interaction')) el.setAttribute('interaction', params.get('interaction')!);
 if (params.has('tap')) el.setAttribute('tap-to-turn', '');
+// ?gutter=none…, ?cover-title=…: these attributes as they are.
+for (const name of ['gutter', 'cover-title', 'cover-author', 'cover-color', 'cover-back', 'endpaper', 'cover-inset', 'page-numbers']) if (params.has(name)) el.setAttribute(name, params.get(name)!);
 if (params.get('capture') === 'fo') el.backend = 'foreign-object';
 const clicks: string[] = [];
 document.addEventListener('click', e => { const a = (e.target as Element).closest?.('a'); if (a) { e.preventDefault(); clicks.push(a.getAttribute('href')!); } });
@@ -29,7 +33,8 @@ for (const type of ['turnstart', 'turnend', 'pagechange']) el.addEventListener(t
 const children = () => [...el.children].map(c => c.outerHTML.replace(/ drawable=""/g, ''));
 const before = children();
 const { underPoint } = await import('le-pli');
-Object.assign(window, { elTest: { el, log, children, before, addPages, underPoint, clicks } });
+const { createAutoplay } = await import('le-pli/autoplay');
+Object.assign(window, { elTest: { el, log, children, before, addPages, underPoint, clicks, createAutoplay } });
 await import('le-pli-element/define');
 await customElements.whenDefined('le-pli');
 await new Promise(r => setTimeout(r, 300)); // first textures

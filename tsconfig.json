@@ -18,6 +18,9 @@
       "le-pli": [
         "./packages/le-pli/src/index.ts"
       ],
+      "le-pli/autoplay": [
+        "./packages/le-pli/src/autoplay.ts"
+      ],
       "le-pli-element": [
         "./packages/le-pli-element/src/index.ts"
       ],

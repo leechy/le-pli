@@ -56,7 +56,7 @@ test('the shadow of a lifted cover fades without steps', async ({ page }) => {
     return row;
   });
   // The lit part of the title page right of the cover: from where the shadow starts to where it is gone.
-  const start = line.findIndex(v => v > 150), shade = line.slice(start).filter(v => v > 150);
+  const start = line.findIndex(v => v > 150) + 1, shade = line.slice(start).filter(v => v > 150); // (+ 1: the first may be the cover's own edge, half cover and half page)
   expect(shade.length).toBeGreaterThan(40);
   expect(Math.max(...shade) - Math.min(...shade)).toBeGreaterThan(20); // there is a half-shadow to look at
   // A smooth fade: no jump between neighbours (4 device px apart) bigger than a few levels.

@@ -5,7 +5,8 @@ interface HicContext extends WebGL2RenderingContext {
   texElementSubImage2D(target: GLenum, level: GLint, xoffset: GLint, yoffset: GLint, element: Element): void;
 }
 export interface HicCanvas extends HTMLCanvasElement {
-  onpaint: (() => void) | null;
+  /** `changedElements`: the drawable children that look different from the last pass. */
+  onpaint: ((e?: Event & { changedElements?: readonly Element[] }) => void) | null;
   requestPaint(): void;
 }
 
