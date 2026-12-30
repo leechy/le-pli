@@ -24,6 +24,7 @@ export function underPoint(x: number, y: number, root: Document | ShadowRoot = d
   if (pages && !page) return 'blank';
   const control = el.closest(CONTROLS);
   if (control && (!page || page.contains(control))) return 'control';
+  if (el.shadowRoot) return underShadow(x, y, el.shadowRoot);
   const d = (root instanceof Document ? root : root.ownerDocument) as CaretDocument;
   let node: Node | null = null, offset = 0;
   // Inside a shadow root the caret has to be asked for with that root, or the answer stops at its host.
@@ -36,6 +37,21 @@ export function underPoint(x: number, y: number, root: Document | ShadowRoot = d
   for (const i of [offset, offset - 1]) {
     if (i < 0 || i >= text.length) continue;
     range.setStart(text, i); range.setEnd(text, i + 1);
+    for (const r of range.getClientRects()) if (x >= r.left - SLACK && x <= r.right + SLACK && y >= r.top - SLACK && y <= r.bottom + SLACK) return 'text';
+  }
+  return 'blank';
+}
+
+/** The same inside a page's own shadow root (a book's content kept apart from the site's styles), however deep. */
+function underShadow(x: number, y: number, root: ShadowRoot): Over {
+  const el = root.elementFromPoint(x, y);
+  if (!el || el.getRootNode() !== root) return 'blank';
+  if (el.closest(CONTROLS)) return 'control';
+  if (el.shadowRoot) return underShadow(x, y, el.shadowRoot);
+  // Not every browser gives the caret inside a shadow root: the lines of the element's own text say the same.
+  const range = root.ownerDocument.createRange();
+  for (const n of el.childNodes) if (n.nodeType === Node.TEXT_NODE && n.nodeValue!.trim()) {
+    range.selectNodeContents(n);
     for (const r of range.getClientRects()) if (x >= r.left - SLACK && x <= r.right + SLACK && y >= r.top - SLACK && y <= r.bottom + SLACK) return 'text';
   }
   return 'blank';

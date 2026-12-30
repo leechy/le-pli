@@ -1,0 +1,24 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>le-pli epub</title>
+<style>
+  :root,:root body{margin:0;background:#5b5048;color:#eee;font:14px system-ui,sans-serif}
+  body{display:flex;flex-direction:column;height:100dvh}
+  #bar{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:8px 12px;min-height:32px}
+  #bar a{color:#ffd9a8} #status{margin-left:auto;font-variant-numeric:tabular-nums}
+  #main{flex:1;min-height:0;display:flex}
+  #toc{width:230px;overflow:auto;padding:12px;box-sizing:border-box} #toc ol{list-style:none;margin:0;padding:0} #toc ol ol{padding-left:14px}
+  #toc button{all:unset;box-sizing:border-box;display:block;width:100%;padding:4px 6px;border-radius:4px;cursor:pointer} #toc button:hover,#toc button:focus-visible{background:#6b5f56} #toc button.here{color:#ffd9a8}
+  le-pli{flex:1;min-width:0;--le-pli-room:34px 16px} le-pli-page{background:#fbf6ea}
+  body.over{outline:3px dashed #ffd9a8;outline-offset:-6px}
+  @media (max-width:700px){#toc{display:none}}
+</style>
+<body>
+<div id=bar>
+  <a href="./">← stand</a>
+  <label>book <input type=file data-ui=file accept=".epub,.mobi,.azw3,.fb2,.fbz,.cbz"></label>
+  <span><button data-ui=smaller aria-label="smaller type">A−</button> <output data-ui=size>100%</output> <button data-ui=larger aria-label="larger type">A+</button></span>
+  <label>view <select data-ui=display><option value=spread>spread</option><option value=single>single page</option></select></label>
+  <label>mode <select data-ui=interaction><option>turn</option><option>read</option><option selected>select</option></select></label>
+  <span id=status></span>
+</div>
+<div id=main><nav id=toc aria-label=Contents></nav><le-pli interaction=select></le-pli></div>
+<script type=module src="./epub.ts"></script>

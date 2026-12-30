@@ -1,0 +1,25 @@
+{
+  "name": "le-pli-foliate",
+  "version": "0.0.0",
+  "description": "Books paginated with foliate-js (EPUB and the rest it reads) in <le-pli>.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "foliate-js": "github:johnfactotum/foliate-js#78914aef4466eb960965702401634c2cb348e9b1",
+    "le-pli": "*",
+    "le-pli-element": "*"
+  },
+  "license": "ISC",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json"
+  }
+}

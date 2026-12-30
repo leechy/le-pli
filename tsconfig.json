@@ -26,6 +26,9 @@
       ],
       "le-pli-element/define": [
         "./packages/le-pli-element/src/define.ts"
+      ],
+      "le-pli-foliate": [
+        "./packages/le-pli-foliate/src/index.ts"
       ]
     }
   },

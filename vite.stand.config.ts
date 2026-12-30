@@ -12,6 +12,7 @@ export default defineConfig({
     alias: [
       { find: /^le-pli-element\/define$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli-element/src/define.ts') },
       { find: /^le-pli-element$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli-element/src/index.ts') },
+      { find: /^le-pli-foliate$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli-foliate/src/index.ts') },
       { find: /^le-pli\/autoplay$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli/src/autoplay.ts') },
       { find: /^le-pli$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli/src/index.ts') },
     ],
@@ -19,12 +20,12 @@ export default defineConfig({
   // Saved recordings land in stand/data/: do not reload the page under the person's finger when one is written.
   server: { fs: { allow: ['..'] }, watch: { ignored: ['**/stand/data/**', '**/stand/out/**'] } },
   // Pre-bundle at start-up: discovered lazily, these make the dev server reload the page on its first visit.
-  optimizeDeps: { include: ['firebase/app', 'firebase/firestore/lite'] },
+  optimizeDeps: { include: ['firebase/app', 'firebase/firestore/lite'], exclude: ['foliate-js'] }, // (foliate's modules load each other as a book needs them)
   build: {
     outDir: '../dist-stand',
     emptyOutDir: true,
     target: 'esnext',
     // Absolute paths: relative ones are resolved against `root` by the dev server's dependency scan and are not found.
-    rollupOptions: { input: ['index', 'check', 'replay', 'side', 'book', 'view-test', 'element-test'].map(n => path.resolve(import.meta.dirname, `stand/${n}.html`)) },
+    rollupOptions: { input: ['index', 'check', 'replay', 'side', 'book', 'view-test', 'element-test', 'epub', 'epub-test'].map(n => path.resolve(import.meta.dirname, `stand/${n}.html`)) },
   },
 });
