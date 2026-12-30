@@ -93,7 +93,7 @@ test('nothing to grab', () => {
 });
 
 test('single display turns one page at a time', () => {
-  const b = createBook({ papers: Array(5).fill(undefined), display: 'single' }); b.setPageSize(PAGE);
+  const b = createBook({ papers: Array(5).fill(undefined), display: 'single', opening: 180 }); b.setPageSize(PAGE);
   const log = listen(b);
   drag(b, 360, -300, 500);
   expect(b.page).toBe(1);

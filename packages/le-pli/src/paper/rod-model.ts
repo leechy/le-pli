@@ -73,6 +73,7 @@ const DIRECTION = 12;        // how far the finger has to go (toward the spine, 
 const TOWARD = 40;           // … and how much further toward the spine for it to count in full
 const TILT_TIME = 0.1;       // s: how quickly the fold's tilt follows the finger's direction
 const FLAT = 1e-7;           // a cone flatter than this (its apex further than 1 / FLAT) is drawn as none
+const STOOD_TIME = 0.05;     // s: let go before it stands, the page loses the rest of its cone this quickly
 const APEX_ROOM = 40;        // how far beyond the page's top or bottom edge the cone's apex stays, at the least
 const SPINE_ZONE = 90;      // px: near the spine the support leans in, so that a page pushed to the spine goes over
 
@@ -148,6 +149,8 @@ class RodModel implements PaperModel {
   // The cone (see cone.ts). Where the sheet was taken; the curvature the finger's direction asks for, smoothed; the
   // curvature in force (1 / (apex − base line), negative: apex above; 0: no cone); and the fan itself.
   private takenX = 0; private takenY = 0; private tilt = 0; private curvature = 0;
+  /** How far the page has been stood up against the raised half, 0..1: there it is flat, whatever way it came. */
+  private stood = 0;
   /** How far along the spine the finger has carried the paper under it (it slides over the rest); where it was. */
   private drag = 0; private fingerYWas = 0;
   private readonly fan = createFan(N);
@@ -180,7 +183,7 @@ class RodModel implements PaperModel {
     // A value that is not given is the default: a missing one would turn the whole sheet into NaN.
     this.v = { ...Object.fromEntries(this.params.map(p => [p.key, p.value])), ...values }; this.seg = WIDTH / N;
     this.moving = false; this.holder = -1; this.contact = null; this.settled = null; this.quiet = 0; this.ignored = -1; this.waiting = -1; this.side = 1;
-    this.takenX = WIDTH / 2; this.takenY = sheet.height / this.k / 2; this.tilt = 0; this.curvature = 0; this.drag = 0;
+    this.takenX = WIDTH / 2; this.takenY = sheet.height / this.k / 2; this.tilt = 0; this.curvature = 0; this.drag = 0; this.stood = 0;
     this.turn = 0; this.turning = 0; this.sweepRate = SWEEP_MIN;
     this.open = pose.opening ?? Math.PI; this.ox = this.open < Math.PI ? Math.cos(this.open) : -1; this.oz = this.open < Math.PI ? Math.sin(this.open) : 0;
     this.turned = !!pose.turned; this.grab = 0; this.over = false; this.down = false; this.swept = 0;
@@ -262,7 +265,12 @@ class RodModel implements PaperModel {
       // The apex stays outside the page, a little beyond its top or its bottom edge. (Let go of, the sheet keeps the
       // cone it had until it lies still.)
       const high = this.real.height / k;
-      const c = Math.max(-1 / (this.takenY + APEX_ROOM), Math.min(1 / (high - this.takenY + APEX_ROOM), this.v.cone / 1000 + this.tilt));
+      // Against the raised half it has to come out flat by the time the hand lets go: it straightens as it is stood up.
+      if (this.open < Math.PI && (this.contact === 'carried' || (this.holder < 0 && this.over))) {
+        const t = this.contact === 'carried' ? Math.max(0, Math.min(1, 1 - this.carryF / (RAISE_FROM * this.sheet.width))) : 1, e = t * t * (3 - 2 * t);
+        this.stood += (e - this.stood) * (this.contact === 'carried' ? 1 : 1 - Math.exp(-dt / STOOD_TIME));
+      }
+      const c = (1 - this.stood) * Math.max(-1 / (this.takenY + APEX_ROOM), Math.min(1 / (high - this.takenY + APEX_ROOM), this.v.cone / 1000 + this.tilt));
       // A tilt that is dying away never quite gets to nothing; an apex ten million units off is no cone, and further
       // out the arithmetic of the fan gives way. Below that it is the straight roll.
       this.curvature = Math.abs(c) < FLAT ? 0 : c;

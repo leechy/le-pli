@@ -51,6 +51,9 @@ void main() {
   vLight = 1.0 - 0.35 * (1.0 - abs(normalize(aNormal).z));
 }`;
 
+/** The shade by the spine: its colour, and how far it reaches, as a fraction of the page's width. */
+export const GUTTER_TINT = [60, 40, 0] as const, GUTTER_WIDTH = 0.09;
+
 export const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;   // uShadow is shared with the vertex shader, where int is highp
@@ -69,6 +72,8 @@ uniform sampler2D uBack;
 uniform vec4 uBackRect;
 uniform float uLift;
 uniform vec4 uShade;         // shadow: darkness at the page, darkness far above it, height (sheet units) it fades over, lamp height (sheet units)
+uniform vec2 uGutter;        // how dark the page gets where it goes down to the spine: the front, the back (0: not)
+uniform int uLeftFlat;       // a page lying left of the spine: its x runs from the outer edge
 uniform float uShow;         // how much of the front shows through the back, 0..1
 uniform float uFocus;        // depth of field: how fast what rises off the page goes out of focus (0: never)
 
@@ -81,9 +86,17 @@ out vec4 color;
 // The eye is focused on the page: what rises off it is seen from a coarser mip level, the higher the coarser.
 float defocus() { return uFocus > 0.0 ? log2(1.0 + max(vHeight, 0.0) * uFocus / 100.0) : 0.0; }
 
+// Toward the spine a page of an open book goes down into the fold: the light falls off over its last GUTTER of the width.
+vec3 fold(vec3 c, float strength, float fromSpine) {
+  return mix(c, vec3(GUTTER_TINT), strength * clamp(1.0 - fromSpine / GUTTER_WIDTH, 0.0, 1.0));
+}
+
+// A page with no background of its own is plain paper.
+vec3 onPaper(vec4 c) { return mix(uPaper, c.rgb, c.a); }
+
 vec3 page(sampler2D t, vec4 rect, vec2 at) {
   vec2 uv = (at - rect.xy) / rect.zw;
-  return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? uPaper : texture(t, uv, defocus()).rgb;
+  return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? uPaper : onPaper(texture(t, uv, defocus()));
 }
 
 void main() {
@@ -99,14 +112,16 @@ void main() {
     return;
   }
   bool back = uTwoSided == 1 && !gl_FrontFacing;
-  // vUv.x runs from the spine outwards. A page lying left of the spine has its texture's x the other way round,
+  // A pixel on the very edge is sampled a hair beyond it: that is still the page, not the paper around its content.
+  vec2 on = clamp(vUv, 0.0, 1.0);
+  // on.x runs from the spine outwards. A page lying left of the spine has its texture's x the other way round,
   // and so does the back of a sheet that lies right of it.
   if (back && uHasBack == 1) {
-    vec2 at = vec2(uMirror == 1 ? vUv.x : 1.0 - vUv.x, vUv.y);
-    color = vec4(page(uBack, uBackRect, at) * vLight, 1.0);
+    vec2 at = vec2(uMirror == 1 ? on.x : 1.0 - on.x, on.y);
+    color = vec4(fold(page(uBack, uBackRect, at), uGutter.y, on.x) * vLight, 1.0);
     return;
   }
-  vec2 at = vec2(uMirror == 1 ? 1.0 - vUv.x : vUv.x, vUv.y);
+  vec2 at = vec2(uMirror == 1 ? 1.0 - on.x : on.x, on.y);
   vec2 uv = (at - uRect.xy) / uRect.zw;
   vec3 c;
   ivec2 size = textureSize(uTexture, 0);
@@ -115,12 +130,13 @@ void main() {
     ivec2 pixel = ivec2(floor(vec2(gl_FragCoord.x - uSheet.x, uViewport.y - gl_FragCoord.y - uSheet.y)));
     ivec2 texel = pixel - ivec2(round(uRect.xy * uSheet.zw));
     bool inside = texel.x >= 0 && texel.y >= 0 && texel.x < size.x && texel.y < size.y;
-    c = inside ? texelFetch(uTexture, texel, 0).rgb : uPaper;
+    c = inside ? onPaper(texelFetch(uTexture, texel, 0)) : uPaper;
   } else c = page(uTexture, uRect, at);
   // The sheet is wound clockwise on screen, so with frontFace(CW) its face is "front" (CCW when mirrored).
   if (back) c = mix(uPaper, c, uShow);
-  color = vec4(c * vLight, 1.0);
-}`;
+  color = vec4(fold(c, uGutter.x, uLeftFlat == 1 ? 1.0 - on.x : on.x) * vLight, 1.0);
+}`
+  .replaceAll('GUTTER_TINT', GUTTER_TINT.map(v => (v / 255).toFixed(5)).join(', ')).replaceAll('GUTTER_WIDTH', GUTTER_WIDTH.toFixed(4));
 
 /** A triangle covering the whole target; vUv 0..1 over it. Drawn with no vertex attributes. */
 export const QUAD_VERTEX = `#version 300 es

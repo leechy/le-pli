@@ -169,12 +169,18 @@ export function createCapturer(options: CapturerOptions): Capturer {
     });
   }
 
+  /** Pages whose picture was asked for: the next paint pass takes them whether or not they changed. */
+  const asked = new Set<Page>();
   /** One html-in-canvas paint pass: the browser calls this whenever a drawable page changed, or after requestPaint(). */
-  function paint(): void {
+  function paint(e?: Event & { changedElements?: readonly Element[] }): void {
+    // Only what changed is taken again: a page takes some milliseconds, and a pass comes for any one of them.
+    const changed = e?.changedElements && [...e.changedElements];
+    const stale = (page: Page): boolean => !changed || !page.texture || asked.has(page) || changed.some(el => el === page.el || page.el.contains(el));
     const updated: Page[] = [], demoted: Page[] = [], limit = textureLimit(), ratio = pixelRatio();
     withCleanState(() => {
       for (const page of pages.values()) {
-        if (page.backend !== 'html-in-canvas' || !page.el.isConnected) continue;
+        // (A page shown beside the canvas for the time being keeps the picture it has.)
+        if (page.backend !== 'html-in-canvas' || !page.el.isConnected || !isCanvasDescendant(page.el, canvas)) continue;
         const known = painted.has(page); painted.add(page);
         const css = page.place();
         const width = Math.round(css.width * ratio), height = Math.round(css.height * ratio);
@@ -188,7 +194,9 @@ export function createCapturer(options: CapturerOptions): Capturer {
           continue;
         }
         try {
-          if (!page.texture || page.size.width !== width || page.size.height !== height) {
+          const resized = !page.texture || page.size.width !== width || page.size.height !== height;
+          if (!resized && !stale(page)) continue;
+          if (resized) {
             page.texture ??= gl.createTexture();
             gl.bindTexture(gl.TEXTURE_2D, page.texture);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -207,6 +215,7 @@ export function createCapturer(options: CapturerOptions): Capturer {
         if (known) updated.push(page);
       }
     });
+    asked.clear();
     const resolve = waiting; waiting = [];
     // A demoted page must be recaptured by the fallback; one that is inside capture() itself continues there on its own.
     for (const page of demoted) { watch(page); if (!capturing.has(page)) void page.refresh(); }
@@ -234,7 +243,8 @@ export function createCapturer(options: CapturerOptions): Capturer {
         // Nothing is painted for a canvas or page outside the document: resolve without a texture rather than hang.
         if (!canvas.isConnected || !page.el.isConnected) return;
         await page.el.ownerDocument.fonts.ready;
-        capturing.add(page);
+        if (page.released) return;
+        capturing.add(page); asked.add(page);
         try { await new Promise<void>(done => { waiting.push(done); (canvas as HicCanvas).requestPaint(); }); } finally { capturing.delete(page); }
         if (page.backend === 'html-in-canvas' || page.released) return;
         // The paint pass moved this page to the fallback (too large): finish the capture there.
@@ -244,8 +254,9 @@ export function createCapturer(options: CapturerOptions): Capturer {
     release(page) {
       page.released = true;
       page.unwatch?.(); page.unwatch = undefined;
-      freeTexture(page);
-      if (pages.get(page.el) === page) pages.delete(page.el);
+      freeTexture(page); asked.delete(page);
+      // The browser need not paint a page nobody asks for (unless it is taken again by then).
+      if (pages.get(page.el) === page) { pages.delete(page.el); page.el.removeAttribute('drawable'); }
       if (unwatchStyles && !fallbackPages().length) { unwatchStyles(); unwatchStyles = undefined; }
     },
   };

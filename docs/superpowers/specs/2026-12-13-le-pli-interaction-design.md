@@ -179,7 +179,7 @@ link is captured by the host and does not reach the link.
 
 ## One page shown (added 2026-12-28)
 
-- **`opening`** (90..180°, default 180): the half of the book that is not shown stands at this angle to the page. A
+- **`opening`** (90..180°, default 100): the half of the book that is not shown stands at this angle to the page. A
   leaf leans on it instead of crossing a page nobody sees, and the page turned last stays standing on it. It is drawn on
   the canvas like any sheet, so there is no seam between the turn and the rest; at rest nothing is redrawn.
 - **`showThrough`** (0..1, default 0.2): how much of a page's print shows through its blank back.
@@ -189,33 +189,66 @@ link is captured by the host and does not reach the link.
 - **Taps** (`tap-to-turn`): the first quarter turns back, the rest turns on.
 - **The next page while one is still flying:** a touch or tap beside it takes the next leaf; the flying one finishes at
   three times the speed, within 260 ms. The same on a spread.
-- **`pasted`** (on a page): it is glued to the inside of a cover. A spread shows it like any page; with one page shown it
-  is no stop of its own, it is the back of the cover.
+- **`pasted`** (on a page): it is glued to the inside of a cover. A spread shows it like any page. With one page shown the
+  front endpaper is no stop of its own, it is the back of the cover; the back one is the last page before the cover, and
+  the two turn as one board.
 - **In the hand** the paper keeps sliding as on a spread: what is slack beyond a loose bow goes out through the fingers.
 
-### How a jump looks (decided 2026-12-29; the sketch is `stand/jump.html`, not in the library yet)
+### The open pages at rest are HTML (2026-12-29)
+
+With HTML-in-Canvas the open pages used to stay inside the canvas, and the browser was told where they were drawn
+(`updateElementGeometry`). On Android (Edge) the offset got into the page's picture once text was selected: the page slid
+aside by its own offset over black, and the selection's handles stood elsewhere. Now, as without HTML-in-Canvas, the open
+pages lie over the canvas while the book is at rest, and go under it when a page turns: selection, handles, links and
+scrolling are the browser's own. The other pages stay in the canvas, to be captured. The component moves pages between two
+slots (assigned by hand; the children are not touched). A page changed while it lay open is captured anew as it is turned:
+for a frame or two its old picture may show. `createView` without `onrest` works as before.
+
+Pages are laid out in whole px, size and place: at a fraction of one the lines of a page were rounded one way where it lay
+and another in its picture, and jumped as it turned.
+
+### A jump over many pages: `goToPage(page, { finger, bend })` (2026-12-29)
 
 - **A stream:** the leaves go over one after another, hurrying in the middle. A few pages: all of them. Many: at most 12,
-  the first two, the last and some real ones between, evenly. 1 to 1.3 s however far. (A sheaf and a thumb riffle were
-  tried and dropped.) Drawn curves, not the paper model.
-- **The finger:** where the paper is held back, in fractions of the page. Given by the caller, or by default somewhere on
-  the lower part of the page, different every time, as are the rhythm and the hold.
-- **`bend`:** how much the leaves curl; 0.6 on a spread, 0.4 with one page shown.
-- **No waiting:** the open page's neighbours are kept captured, the rest are captured in flight; one that is not there yet
-  flies by as its nearest neighbour. A first frame of up to about 80 ms is accepted.
-- Still to do: jumps from and onto a hard cover.
+  the first two, the last and some real ones between, evenly. 1 to 1.3 s however far, a little more with a cover.
+  (A sheaf and a thumb riffle were tried and dropped; the trial is `stand/jump.html`.) Drawn curves, not the paper model.
+- **`finger`:** where the paper is held back, in fractions of the page (x from the spine, y from the top). By default
+  somewhere on the lower part of the page, different every time, as are the rhythm and the hold.
+- **`bend`:** how much the leaves curl, 0 to 1.2; 0.6 on a spread, 0.4 with one page shown.
+- **A cover** turns as a board, with room before and after it so that no paper goes through it.
+- **For the application** it is one turn: `turnstart`, `turnend`, then `pagechange` with reason `jump`. Asked for again on
+  the way, it goes there next (the last one asked for counts). Touches on the way are left alone. What interrupts a jump
+  (a resize, `page = n`) finds the book at its end. `page = n` still jumps with no animation.
+- **Memory:** only the pages around the open one (five on either side) have textures; on a jump, those it shows, in the
+  order they are seen. One that is not there yet flies by as its nearest neighbour. (Before: every page of the book, 836 MB
+  for 100 pages.) Of pages the browser paints itself only those that changed are taken again.
+
+### A hand from code, and turning by itself (2026-12-29)
+
+- **`next(hand)`, `prev(hand)`:** a made-up hand on the real paper. `finger`: where it takes the page, in fractions (x from
+  the spine, y from the top; back with one page shown, only y counts); `drift`: how far down it goes on the way (up:
+  negative), which turns the page aslant; `speed` (1 as usual); `pause`: a stop halfway, ms. Left out, all is as before. A hand with
+  a drift takes the paper along the spine with it (a finger slides over it), the more the greater the drift.
+- **`createAutoplay(book, options)`** is in a file of its own, `le-pli/autoplay`, and uses only the book's public methods.
+  Every turn has a hand of its own, which takes the page anywhere from 30 % of the way from the spine to the edge, at any
+  height, all places alike, and goes aslant from there: the higher, the steeper down. Or `finger` says where, or `hand()`
+  gives the whole of it. `interval` 6 s, a little uneven; the first turn sooner. At the end it leafs back
+  to the first page, or stops (`atEnd`).
+- **A touch or a key** on the book stops it, for good or until `resumeAfter` ms have passed since the last one. The wheel
+  does not: a site scrolled past the book is not a hand on it. It waits while the book or the tab is not seen, and does
+  not begin by itself with reduced motion.
+- A tap still turns by the edge, wherever it falls.
+
+### Scrolling the site over the book: `scroll-through` (2026-12-30)
+
+- Off by default: any finger turns, whichever way it goes. On, a finger (not a mouse, not a pen) that goes up or down
+  over the book is the browser's, to scroll the page the book is on (`touch-action: pan-y`), and the book does not stir.
+- The finger takes a leaf once it has gone 6 px across, and more across than up or down; from there it may go aslant as it
+  likes. Until then nothing lifts and the application is told nothing. Taps are as before.
+- A page in the air is caught the same way: not by a finger that scrolls past.
+- Turning by itself is not stopped by such a scroll (it waits while the finger is down).
 
 ### Later
 
-- **Turning by itself** (proposed, not agreed in detail): a made-up hand on the real paper model, its place, path and speed
-  different each time or given; an interval; a touch stops it.
 - **Shadows** (between leaves in the air, and in general) wait until after the framework components. They live in the
-  renderer alone; `look` is the only part of them in the public API.
-
-### What a jump over many pages (`goToPage(n)`) will need
-
-- The renderer takes a list of sheets (`Scene.sheets`, back to front) with one shadow for all: a bundle of leaves in the
-  air is more of the same. The book still has one leaf in the hand; a jump needs several at once, each with its model.
-- A jump over hundreds of pages shows a few leaves, not hundreds: those that leave, those that arrive, and paper between.
-- **Before that:** every page of the book is captured at once. Measured at 534×668 CSS px, @2x: 100 pages take 836 MB of
-  textures and block Chrome for 1.7 s. Only the pages around the open one, and those a jump lands on, may be captured.
+  renderer alone; `look` is the only part of them in the public API, and may change.

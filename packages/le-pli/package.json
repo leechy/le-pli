@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./autoplay": {
+      "types": "./dist/autoplay.d.ts",
+      "import": "./dist/autoplay.js"
     }
   },
   "license": "ISC",
