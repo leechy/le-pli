@@ -5,6 +5,8 @@ import type { LePliPageElement } from './le-pli-page';
 
 export interface Cover {
   title: string | null; author: string | null; color: string | null;
+  /** The colour round the endpapers, front and back, where it is not the cover's `color` (taken from a picture, say). */
+  lining?: [string | null, string | null];
   /** The text on the back of the book. */
   back: string | null;
   /** A colour, or the class (or classes) of the paper glued inside the covers. */
@@ -62,7 +64,8 @@ export function makeCover(doc: Document): Dress {
     update(c) {
       say(title, c.title); say(author, c.author); say(text, c.back);
       const color = c.color || COLOR, ink = inkOn(color, doc);
-      for (const p of [cover, inside, outside, last]) { p.style.setProperty('--le-pli-cover-color', color); p.style.setProperty('--le-pli-auto-ink', ink); }
+      const [front, back] = c.lining ?? [null, null];
+      for (const [p, own] of [[cover, null], [inside, front], [outside, back], [last, null]] as const) { p.style.setProperty('--le-pli-cover-color', own ?? color); p.style.setProperty('--le-pli-auto-ink', ink); }
       // A colour is a colour; anything else names a class, whose background may be whatever it likes.
       const plain = !!c.endpaper && CSS.supports('color', c.endpaper);
       for (const s of sheets) {

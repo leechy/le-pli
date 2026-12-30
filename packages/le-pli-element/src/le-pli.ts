@@ -1,7 +1,7 @@
 // <le-pli>: a book of <le-pli-page> children that turn like paper. All the book's logic is in the core (`le-pli`):
 // this element only builds its shadow root, reads its attributes and properties, follows its size and children,
 // and turns the book's notifications into DOM events. It never writes to its children or to its own attributes.
-import { GUTTER_TINT, GUTTER_WIDTH, OPENING, SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Hand, type Inset, type Interaction, type JumpOptions, type Look, type Section, type View } from 'le-pli';
+import { BOARD, GUTTER_TINT, GUTTER_WIDTH, OPENING, SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Hand, type Inset, type Interaction, type JumpOptions, type Look, type Section, type View } from 'le-pli';
 import { Base, upgradeProperties } from './base';
 import { addStyles, makeCover, type Cover, type Dress } from './dress';
 import type { LePliPageElement } from './le-pli-page';
@@ -44,7 +44,7 @@ const MODE_STYLE: Record<Interaction, string> = {
   select: ':host { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default }',
 };
 const INTERACTIONS: readonly Interaction[] = ['turn', 'read', 'select'];
-const PROPS = ['page', 'display', 'paper', 'interaction', 'tapToTurn', 'scrollThrough', 'opening', 'showThrough', 'gutter', 'coverTitle', 'coverAuthor', 'coverColor', 'coverBack', 'endpaper', 'coverInset', 'pageNumbers', 'perspective', 'aspect', 'room', 'values', 'look', 'backend'] as const;
+const PROPS = ['page', 'display', 'paper', 'interaction', 'tapToTurn', 'scrollThrough', 'opening', 'showThrough', 'gutter', 'coverTitle', 'coverAuthor', 'coverColor', 'coverBack', 'endpaper', 'coverInset', 'coverThickness', 'pageNumbers', 'perspective', 'aspect', 'room', 'values', 'look', 'backend'] as const;
 const DISPLAYS: readonly Display[] = ['single', 'spread'];
 
 /** '3/4', '0.75' → 0.75; anything else → null. */
@@ -56,12 +56,13 @@ function ratio(value: string | number | null): number | null {
   return v > 0 && Number.isFinite(v) ? v : null;
 }
 
-const COVER: Record<string, keyof Cover> = { 'cover-title': 'title', 'cover-author': 'author', 'cover-color': 'color', 'cover-back': 'back', endpaper: 'endpaper' };
+type Said = Exclude<keyof Cover, 'lining'>;
+const COVER: Record<string, Said> = { 'cover-title': 'title', 'cover-author': 'author', 'cover-color': 'color', 'cover-back': 'back', endpaper: 'endpaper' };
 
 /** '2.5%', '12px', 12 → how far; anything else → the default. */
-function overhang(value: string | number | null): Inset {
+function measure(value: string | number | null, otherwise: number): Inset {
   const m = /^\s*(\d*\.?\d+)\s*(%|px)?\s*$/.exec(String(value ?? ''));
-  return !m ? { share: 0.025 } : m[2] === '%' ? { share: Number(m[1]) / 100 } : { px: Number(m[1]) };
+  return !m ? { share: otherwise } : m[2] === '%' ? { share: Number(m[1]) / 100 } : { px: Number(m[1]) };
 }
 
 /** A shade: a number 0..1, 'none' → 0; anything else → null (by the paper). */
@@ -72,7 +73,7 @@ function strength(value: number | string | null): number | null {
 }
 
 export class LePliElement extends Base {
-  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'tap-to-turn', 'scroll-through', 'opening', 'show-through', 'gutter', 'cover-title', 'cover-author', 'cover-color', 'cover-back', 'endpaper', 'cover-inset', 'page-numbers', 'perspective', 'aspect', 'room'];
+  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'tap-to-turn', 'scroll-through', 'opening', 'show-through', 'gutter', 'cover-title', 'cover-author', 'cover-color', 'cover-back', 'endpaper', 'cover-inset', 'cover-thickness', 'page-numbers', 'perspective', 'aspect', 'room'];
 
   readonly #book: Book;
   #view: View | null = null;
@@ -101,11 +102,14 @@ export class LePliElement extends Base {
   #gutter: number | null = null;
   #cover: Cover = { title: null, author: null, color: null, back: null, endpaper: null };
   #coverInset: string | number | null = null;
+  #coverThickness: string | number | null = null;
   /** Whether the book has a cover at either end, with its endpapers: then the boards are larger than the pages. */
   #bound = false;
   #dress: Dress | null = null;
   /** Whether the covers are made here, not the author's. */
   #made = false;
+  /** The covers' colours at their edges, front and back, as they came out in their pictures. */
+  #lining: [string | null, string | null] = [null, null];
   #numbers: number | null = null;
   #folds: Record<'left' | 'right', HTMLElement | null> = { left: null, right: null };
   #backend: 'auto' | 'foreign-object' = 'auto';
@@ -200,6 +204,9 @@ export class LePliElement extends Base {
    */
   get coverInset(): string | number | null { return this.#coverInset; }
   set coverInset(value: string | number | null) { this.#coverInset = value; this.#layout(); }
+  /** How thick a cover's boards are as they turn: px, or a share of the page's width. Default 0.9%, `0` for as thin as paper. */
+  get coverThickness(): string | number | null { return this.#coverThickness; }
+  set coverThickness(value: string | number | null) { this.#coverThickness = value; this.#thicken(); }
   /**
    * Page numbers at the foot, by the outer edge: true from 1, a number from that one. Covers and endpapers have none and are
    * not counted. Their look: `--le-pli-number-color`, `-font`, `-align`, `-bottom`, or rules for `le-pli-page::after`.
@@ -268,6 +275,7 @@ export class LePliElement extends Base {
       if (name === 'gutter') this.gutter = null;
       if (name === 'page-numbers') this.pageNumbers = false;
       if (name === 'cover-inset') this.coverInset = null;
+      if (name === 'cover-thickness') this.coverThickness = null;
       if (name in COVER) this.#setCover(COVER[name], null);
       if (name === 'scroll-through') this.scrollThrough = false;
       if (name === 'tap-to-turn') this.tapToTurn = false; // a boolean attribute: gone is off
@@ -281,6 +289,7 @@ export class LePliElement extends Base {
       case 'show-through': this.showThrough = Number(value); break;
       case 'gutter': this.gutter = value; break;
       case 'cover-inset': this.coverInset = value; break;
+      case 'cover-thickness': this.coverThickness = value; break;
       case 'page-numbers': this.pageNumbers = value.trim() === '' || !Number.isFinite(Number(value)) ? true : Number(value); break;
       default: if (name in COVER) this.#setCover(COVER[name], value);
       case 'opening': this.opening = Number(value); break;
@@ -301,6 +310,7 @@ export class LePliElement extends Base {
     this.#view.look = this.#look;
     this.#view.showThrough = this.#showThrough;
     if (this.#inCanvas) this.#view.onrest = (pages, shown) => { this.#assign(pages); this.#layer!.classList.toggle('rest', shown); };
+    this.#view.onpicture = i => { if (i === 0 || i === this.#pages.length - 1) this.#match(); };
     this.#view.attach(this);
     this.#resize = new ResizeObserver(() => this.#layout());
     this.#resize.observe(this);
@@ -354,6 +364,11 @@ export class LePliElement extends Base {
     put(this.#left!, l); put(this.#right!, r); put(this.#others!, this.#pages.filter(p => p !== l[0] && p !== r[0]));
   }
 
+  #thicken(): void {
+    const view = this.#view, width = this.#book.pageSize.width; if (!view || !width) return;
+    const { px = 0, share = 0 } = measure(this.#coverThickness, BOARD); view.thickness = share + px / width;
+    if (!this.#book.turning) view.draw();
+  }
   /** The shade by the spine: the view draws it on the pages it draws, this one on those the browser shows. */
   #shade(): void {
     const view = this.#view; if (!view) return;
@@ -363,7 +378,7 @@ export class LePliElement extends Base {
     if (!this.#book.turning) view.draw();
   }
 
-  #setCover(what: keyof Cover, value: string | null): void {
+  #setCover(what: Said, value: string | null): void {
     const v = value === null || value === undefined ? null : String(value);
     if (this.#cover[what] === v) return;
     this.#cover[what] = v;
@@ -371,20 +386,28 @@ export class LePliElement extends Base {
   }
   /** Makes the cover's pages, brings them up to date, or takes them away. */
   #bind(): void {
-    const c = this.#cover, wanted = [c.title, c.author, c.color, c.back].some(v => v !== null);
+    // The author's own covers come first: ours are made only where there are none, and theirs get endpapers if they have none.
+    const c = this.#cover, own = [...this.children].filter(e => e.localName === 'le-pli-page' && !e.classList.contains('le-pli-endpaper') && !e.classList.contains('le-pli-blank') && !e.classList.contains('le-pli-cover'));
+    const first = own[0], last = own[own.length - 1], covers = own.length > 2 && first.hasAttribute('cover') && last.hasAttribute('cover');
+    const wanted = !covers && [c.title, c.author, c.color, c.back].some(v => v !== null);
     this.#made = wanted;
-    // The author's own covers, with no endpapers beside them, get those.
-    const own = [...this.children].filter(e => e.localName === 'le-pli-page' && !e.classList.contains('le-pli-endpaper') && !e.classList.contains('le-pli-blank') && !e.classList.contains('le-pli-cover'));
-    const first = own[0], last = own[own.length - 1], bare = own.length > 2 && first.hasAttribute('cover') && last.hasAttribute('cover') && !own[1].hasAttribute('pasted') && !own[own.length - 2].hasAttribute('pasted');
-    if (!wanted && bare) {
+    if (covers && !own[1].hasAttribute('pasted') && !own[own.length - 2].hasAttribute('pasted')) {
       addStyles(this); this.#dress ??= makeCover(this.ownerDocument);
-      const color = getComputedStyle(first).backgroundColor; this.#dress.update({ ...c, color: /^rgba\(.*, 0\)$|^transparent$/.test(color) ? null : color });
+      const of = (p: Element): string | null => { const color = getComputedStyle(p).backgroundColor; return /^rgba\(.*, 0\)$|^transparent$/.test(color) ? null : color; };
+      this.#dress.update({ ...c, lining: c.color ? undefined : [of(first) ?? this.#lining[0], of(last) ?? this.#lining[1]] });
       return;
     }
     if (!wanted) { if (this.#dress) for (const p of [...this.#dress.front, this.#dress.blank, ...this.#dress.back]) p.remove(); this.#dress = null; return; }
     addStyles(this);
     this.#dress ??= makeCover(this.ownerDocument);
-    this.#dress.update(c);
+    this.#dress.update(c.color ? c : { ...c, lining: this.#lining });
+  }
+  /** With no colour given, the boards are lined in what the covers show at their edges: a picture's, if they are pictures. */
+  #match(): void {
+    const view = this.#view; if (!view || !this.#dress || this.#cover.color) return;
+    const at = (i: number): string | null => { const c = view.edgeColor(i); return c && `rgb(${c.join(' ')})`; }, now: [string | null, string | null] = [at(0), at(this.#pages.length - 1)];
+    if (now[0] === this.#lining[0] && now[1] === this.#lining[1]) return;
+    this.#lining = [now[0] ?? this.#lining[0], now[1] ?? this.#lining[1]]; this.#bind();
   }
   /** The pages in their order: the author's own, between the covers if there are any. */
   #order(): LePliPageElement[] {
@@ -449,12 +472,13 @@ export class LePliElement extends Base {
     // No height from CSS: the element sized itself last time (or is 0 high); let the width decide.
     const auto = this.#ownHeight !== null ? Math.abs(rect.height - this.#ownHeight) < 0.5 : rect.height === 0 && rect.width > 0;
     const roomValue = this.#room ?? (getComputedStyle(this).getPropertyValue('--le-pli-room').trim() || 0);
-    const l = layoutBook({ width: rect.width, height: auto ? null : rect.height }, { display: this.#book.display, aspect: this.#aspect, room: parseRoom(roomValue), inset: this.#bound ? overhang(this.#coverInset) : null });
+    const l = layoutBook({ width: rect.width, height: auto ? null : rect.height }, { display: this.#book.display, aspect: this.#aspect, room: parseRoom(roomValue), inset: this.#bound ? measure(this.#coverInset, 0.025) : null });
     this.#ownHeight = auto ? l.height : null;
     const left = this.#book.display === 'spread' ? l.spine.x - l.page.width : l.spine.x;
     this.#sizes!.textContent = `:host { --le-pli-page-width: ${l.page.width}px; --le-pli-page-height: ${l.page.height}px; --le-pli-inset: ${l.inset}px; `
       + `--le-pli-left-x: ${left}px; --le-pli-right-x: ${l.spine.x}px; --le-pli-top: ${l.spine.y}px${auto ? `; height: ${l.height}px` : ''} }`;
     this.#book.setPageSize(l.page);
+    this.#thicken();
     view.resize({ width: rect.width, height: l.height, dpr: devicePixelRatio, spine: l.spine, page: l.page, inset: l.inset });
     this.#placePages();
   }

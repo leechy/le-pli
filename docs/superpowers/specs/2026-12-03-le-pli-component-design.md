@@ -107,7 +107,8 @@ core, no DOM at all (runs in Node, tested there):
 
 core, browser only, no framework (plain functions and objects, called by every component):
   capture   (exists)  HTML element → WebGL texture
-  render    (exists)  draws flat pages, the turning sheet, its back, its mirror, its shadow
+  render    (exists)  draws flat pages, the turning sheet, its back, its mirror, its shadow (on the pages, and on
+                      itself and the other sheets in the air: `look.self`, 0 .. 1)
   view      (new)     ties them to one canvas: renderer and capturer set up and torn down, textures followed,
                       a frame drawn from the book's state; pointer events turned into the book's touches
                       (coordinates relative to the spine, coalesced events, pointer capture)
@@ -267,6 +268,12 @@ author's wins over it.
   `paper="hard"`). Endpapers, if the author has put none beside them (`pasted`), are added in the cover's colour.
   The book's page is then the board (touches, the paper models); a leaf is drawn smaller on it, cut at its own edges, so
   its shadow is its own too. `--le-pli-inset` tells the author's styles how much it came to.
+- **The boards have a thickness** while they turn: `cover-thickness`, px or a share of the page's width (default 0.9 %, `0`
+  for none). Their sides have the colour the cover shows at its edge just there, as if its cloth, or its picture, went
+  round. Lying down, a board is as it was.
+- **What colour shows round the pages:** `cover-color`; without it the cover's own background colour, and for a cover that
+  is a picture the picture's colour along its free edge, each board from its own cover. With covers of the author's own
+  `cover-color` and `endpaper` say only this, and no others are made.
 - **`page-numbers`** (from 1, or from the number given): at the foot, by the outer edge, not on covers and endpapers.
   `--le-pli-number-color`, `-font`, `-align`, `-bottom`, or rules for `le-pli-page::after`. To say which page is which it
   sets two custom properties in the pages' own `style`, only while it is on.

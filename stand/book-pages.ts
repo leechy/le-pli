@@ -29,6 +29,7 @@ const CSS = `
 .bk.cover p{text-align:center;text-indent:0;font-style:italic;color:#c9b38a}
 .marbled{background:radial-gradient(circle at 20% 30%,#c98b6b 0 6%,transparent 7%) 0 0/5em 4em,radial-gradient(circle at 70% 60%,#e9c46a 0 9%,transparent 10%) 0 0/4em 5em,#d9b48c}
 .bk.endpaper{border:var(--le-pli-inset,0) solid #26364f;background:#d8c7a4 repeating-linear-gradient(45deg,rgba(90,60,30,.12) 0 .5em,transparent .5em 1.6em)}
+.bk.endpaper.l{border-right:0}.bk.endpaper.r{border-left:0}
 `;
 
 const TEXT = [

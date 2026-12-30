@@ -35,7 +35,9 @@ export interface Scene {
  * `back`: the page printed on its back (otherwise the front shows through). `mirror`: the sheet lies left of the
  * spine and turns to the right; the mesh is the model's, mirrored about the spine.
  */
-export interface Sheet { layer: Layer; mesh: PaperModel['mesh']; sheetSize: Size; back?: Layer | null; mirror?: boolean; /** One of several in the air: which is in front, their heights say. */ among?: boolean }
+export interface Sheet { layer: Layer; mesh: PaperModel['mesh']; sheetSize: Size; back?: Layer | null; mirror?: boolean; /** One of several in the air: which is in front, their heights say. */ among?: boolean;
+  /** A board (a sheet that never bends) this thick, in `sheetSize` units: off its resting place it has sides. */ thick?: number;
+  /** Stands where it is, beside the page: the other half of the book, raised. */ still?: boolean }
 export const SHOW_THROUGH = 0.2;
 
 export interface Highlight { page: 'left' | 'under'; rects: { x: number; y: number; width: number; height: number }[]; color: [number, number, number, number] }
@@ -62,8 +64,10 @@ export interface Look {
   focus: number;
   /** Beyond the pages (above, below, beside the book) the shadow runs out over this length toward the spine and the canvas's edges. */
   soft: number;
+  /** How much the sheets in the air shade themselves and each other, against the shadow on the pages (0: not at all). */
+  self: number;
 }
-export const LOOK: Look = { light: [0.02, 0.08], distance: 900, size: 80, blur: 3, darkness: 0.4, far: 0.12, fade: 250, lift: 1, focus: 0.4, soft: 60 };
+export const LOOK: Look = { light: [0.02, 0.08], distance: 900, size: 80, blur: 3, darkness: 0.4, far: 0.12, fade: 250, lift: 1, focus: 0.4, soft: 60, self: 1 };
 /** One page with the other half raised: the page that stands there is a big sheet close by, and its shadow is all of the edge one sees. */
 export const LOOK_RAISED: Partial<Look> = { size: 260, blur: 14, soft: 140 };
 
@@ -72,6 +76,8 @@ export interface SheetRenderer { draw(scene: Scene): void; dispose(): void }
 const FLOATS = 8; // position 3, uv 2, normal 3
 /** The shadow mask is this many times smaller than the canvas each way: a blurred shadow needs no fine detail. */
 const MASK = 4;
+/** Sheet units: how far the edge of a shadow on a sheet itself runs out, and how far above it paper has to be to cast one. */
+const SELF_SOFT = 24, SELF_GAP = 8;
 /** Sheet units: the shadow on a side of the spine is there in full once the sheet reaches this far onto that side. */
 const CROSS = 40;
 
@@ -132,6 +138,31 @@ function restsFlat(mesh: PaperModel['mesh'], size: Size): boolean {
   return true;
 }
 
+/** Which way a board's front looks, from its mesh: it is flat, and turned about the spine. */
+function facing({ cols, positions: p }: PaperModel['mesh']): { x: number; z: number } {
+  const i = (cols - 1) * 3, r = Math.hypot(p[i], p[i + 2]) || 1; return { x: -p[i + 2] / r, z: p[i] / r };
+}
+/** The mesh moved by `by` the way its front looks. Nothing goes down through the pages: by the spine it stays on them. */
+function moved({ positions: p }: PaperModel['mesh'], n: { x: number; z: number }, by: number): Float32Array {
+  const out = p.slice(); for (let i = 0; i < out.length; i += 3) { out[i] += n.x * by; out[i + 2] = Math.max(0, out[i + 2] + n.z * by); } return out;
+}
+/**
+ * The sides of a board between its two faces: along the top, down the free edge, back along the bottom; two rows of
+ * vertices, one on either face. They have the colour the cover has at its edge there, as if its cloth went round.
+ */
+function sides(mesh: PaperModel['mesh'], n: { x: number; z: number }, front: Float32Array, back: Float32Array, out: Float32Array): void {
+  const { cols, rows } = mesh, EDGE = 0.006; let o = 0;
+  for (const face of [front, back]) {
+    const put = (c: number, r: number, nx: number, ny: number, nz: number): void => {
+      const i = (r * cols + c) * 3;
+      out.set([face[i], face[i + 1], face[i + 2], Math.min(1 - EDGE, Math.max(EDGE, c / (cols - 1))), Math.min(1 - EDGE, Math.max(EDGE, r / (rows - 1))), nx, ny, nz], o); o += FLOATS;
+    };
+    for (let c = 0; c < cols; c++) put(c, 0, 0, -1, 0);
+    for (let r = 0; r < rows; r++) put(cols - 1, r, n.z, 0, -n.x);
+    for (let c = cols - 1; c >= 0; c--) put(c, rows - 1, 0, 1, 0);
+  }
+}
+
 interface Grid { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; elements: WebGLBuffer; data: Float32Array; count: number; cols: number; rows: number }
 
 export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
@@ -142,7 +173,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
   const uniforms = { viewport: u('uViewport'), sheet: u('uSheet'), scale: u('uScale'), perspective: u('uPerspective'), shadow: u('uShadow'),
     texture: u('uTexture'), rect: u('uRect'), paper: u('uPaper'), twoSided: u('uTwoSided'), exact: u('uExact'),
     mirror: u('uMirror'), hasBack: u('uHasBack'), back: u('uBack'), backRect: u('uBackRect'),
-    lamp: u('uLamp'), lift: u('uLift'), shade: u('uShade'), size: u('uSize'), focus: u('uFocus'), show: u('uShow'), gutter: u('uGutter'), leftFlat: u('uLeftFlat') };
+    lamp: u('uLamp'), lift: u('uLift'), shade: u('uShade'), size: u('uSize'), focus: u('uFocus'), show: u('uShow'), gutter: u('uGutter'), leftFlat: u('uLeftFlat'), self: u('uSelf'), above: u('uAbove') };
   const grids: Grid[] = [];
 
   // The shadow: drawn into a small mask, blurred there, then laid over the pages.
@@ -155,22 +186,23 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
   const fillFs = compile(gl, gl.FRAGMENT_SHADER, FILL_FRAGMENT);
   const blurProgram = link(blurFs), shadeProgram = link(shadeFs), fillProgram = link(fillFs), fillColor = gl.getUniformLocation(fillProgram, 'uColor');
   const blurUniforms = { source: gl.getUniformLocation(blurProgram, 'uSource'), step: gl.getUniformLocation(blurProgram, 'uStep'), sigma: gl.getUniformLocation(blurProgram, 'uSigma') };
-  const shadeSource = gl.getUniformLocation(shadeProgram, 'uSource'), shadeClip = gl.getUniformLocation(shadeProgram, 'uClip'), shadeSoft = gl.getUniformLocation(shadeProgram, 'uSoft'), shadePage = gl.getUniformLocation(shadeProgram, 'uPage');
+  const shadeSource = gl.getUniformLocation(shadeProgram, 'uSource'), shadeClip = gl.getUniformLocation(shadeProgram, 'uClip'), shadeBeyond = gl.getUniformLocation(shadeProgram, 'uBeyond'), shadeSoft = gl.getUniformLocation(shadeProgram, 'uSoft'), shadePage = gl.getUniformLocation(shadeProgram, 'uPage');
   const quad = gl.createVertexArray()!; // no attributes: the quad's corners come from gl_VertexID
   interface Target { texture: WebGLTexture; buffer: WebGLFramebuffer }
-  let masks: [Target, Target] | null = null, maskSize = { width: 0, height: 0 };
-  function target(width: number, height: number): Target {
+  let masks: [Target, Target, Target] | null = null, maskSize = { width: 0, height: 0 };
+  /** `coarse`: read from coarser copies as well, made anew after it is drawn. Without them it would read as empty: then it must not ask for them. */
+  function target(width: number, height: number, coarse = true): Target {
     const texture = gl.createTexture()!, buffer = gl.createFramebuffer()!;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, coarse ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
     return { texture, buffer };
   }
   function freeMasks(): void { if (masks) for (const m of masks) { gl.deleteTexture(m.texture); gl.deleteFramebuffer(m.buffer); } masks = null; }
-  function ensureMasks(width: number, height: number): [Target, Target] {
-    if (!masks || maskSize.width !== width || maskSize.height !== height) { freeMasks(); masks = [target(width, height), target(width, height)]; maskSize = { width, height }; }
+  function ensureMasks(width: number, height: number): [Target, Target, Target] {
+    if (!masks || maskSize.width !== width || maskSize.height !== height) { freeMasks(); masks = [target(width, height, false), target(width, height), target(width, height)]; maskSize = { width, height }; }
     return masks;
   }
 
@@ -196,6 +228,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
 
   let flat: Grid | undefined;      // 2×2: the page underneath
   let meshes: Grid[] = [];         // one for each sheet, in their order
+  const solids: { back: Grid; sides: Grid }[] = []; // … and for those that are boards, what makes them solid
 
   function draw(scene: Scene): void {
     if (gl.isContextLost()) return; // nothing can be drawn (or queried) until the context is restored
@@ -211,6 +244,8 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
       framebuffer: gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null,
       equation: [gl.getParameter(gl.BLEND_EQUATION_RGB) as GLenum, gl.getParameter(gl.BLEND_EQUATION_ALPHA) as GLenum],
     };
+    gl.activeTexture(gl.TEXTURE2);
+    const texture2 = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
     gl.activeTexture(gl.TEXTURE1);
     const texture1 = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
     gl.activeTexture(gl.TEXTURE0);
@@ -225,7 +260,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     gl.uniform2f(uniforms.viewport, canvas.width, canvas.height);
     gl.uniform4f(uniforms.sheet, s.x, s.y, s.width, s.height);
     gl.uniform3f(uniforms.paper, scene.paper[0], scene.paper[1], scene.paper[2]);
-    gl.uniform1i(uniforms.texture, 0); gl.uniform1i(uniforms.back, 1);
+    gl.uniform1i(uniforms.texture, 0); gl.uniform1i(uniforms.back, 1); gl.uniform1i(uniforms.above, 2); gl.uniform4f(uniforms.self, 0, 0, 0, 0);
     gl.uniform1i(uniforms.mirror, 0); gl.uniform1i(uniforms.hasBack, 0); gl.uniform1f(uniforms.focus, 0);
     const useLayer = (layer: Layer): void => {
       gl.bindTexture(gl.TEXTURE_2D, layer.texture);
@@ -271,11 +306,24 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     const sheets = scene.sheets ?? [];
     if (sheets.length) {
       const look = { ...LOOK, ...scene.look }, unit = (v: number): number => Math.max(0, Math.min(1, v));
-      sheets.forEach(({ mesh, layer }, n) => {
-        const has = meshes[n];
-        if (!has || has.cols !== mesh.cols || has.rows !== mesh.rows) {
-          if (has) { gl.deleteVertexArray(has.vao); gl.deleteBuffer(has.buffer); gl.deleteBuffer(has.elements); grids.splice(grids.indexOf(has), 1); }
-          gl.bindVertexArray(null); meshes[n] = makeGrid(mesh.cols, mesh.rows);
+      const fitted = (has: Grid | undefined, cols: number, rows: number): Grid => {
+        if (has && has.cols === cols && has.rows === rows) return has;
+        if (has) { gl.deleteVertexArray(has.vao); gl.deleteBuffer(has.buffer); gl.deleteBuffer(has.elements); grids.splice(grids.indexOf(has), 1); }
+        gl.bindVertexArray(null); return makeGrid(cols, rows);
+      };
+      const lifted = sheets.map(({ mesh, sheetSize }) => !restsFlat(mesh, sheetSize)), solid = (n: number): boolean => !!sheets[n].thick && lifted[n];
+      sheets.forEach(({ mesh, layer, thick }, n) => {
+        meshes[n] = fitted(meshes[n], mesh.cols, mesh.rows);
+        if (solid(n)) {
+          // The face that is up when it lies, on either side, is where the mesh is; the other a thickness behind. On the
+          // way over the one gives place to the other, so that nothing jumps at either end; past upright it is done, and a
+          // board that stands beside the page (one page, the other half raised) does not reach over it.
+          const look = facing(mesh), ahead = thick! * Math.min(1, 1 - look.z), front = moved(mesh, look, ahead), back = moved(mesh, look, ahead - thick!);
+          const s = solids[n] = { back: fitted(solids[n]?.back, mesh.cols, mesh.rows), sides: fitted(solids[n]?.sides, 2 * mesh.cols + mesh.rows, 2) };
+          fill(meshes[n], front); fill(s.back, back);
+          sides(mesh, look, front, back, s.sides.data);
+          gl.bindVertexArray(s.sides.vao); gl.bindBuffer(gl.ARRAY_BUFFER, s.sides.buffer); gl.bufferData(gl.ARRAY_BUFFER, s.sides.data, gl.DYNAMIC_DRAW);
+          return;
         }
         // (Across, a sheet runs from the spine, whichever side it is on.)
         fill(meshes[n], mesh.positions, layer.cut ? { x0: 0, x1: layer.rect.width, y0: layer.rect.y, y1: layer.rect.y + layer.rect.height } : undefined);
@@ -288,15 +336,14 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         gl.frontFace(mirror ? gl.CCW : gl.CW); gl.uniform1i(uniforms.mirror, mirror ? 1 : 0);
       };
 
-      const lifted = sheets.map(({ mesh, sheetSize }) => !restsFlat(mesh, sheetSize));
       if (lifted.includes(true)) {
         // The sheets' shadow, only of those off their resting place (a sheet at rest is the page itself).
         const scale = s.width / sheets[0].sheetSize.width;
         const w = Math.max(1, Math.ceil(canvas.width / MASK)), h = Math.max(1, Math.ceil(canvas.height / MASK));
-        const [a, b] = ensureMasks(w, h);
+        const [a, b, raw] = ensureMasks(w, h);
         gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
         // 1. The mask: what each point of the sheets casts; where layers overlap the darkest wins (opaque paper).
-        gl.bindFramebuffer(gl.FRAMEBUFFER, a.buffer); gl.viewport(0, 0, w, h);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, raw.buffer); gl.viewport(0, 0, w, h);
         gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
         gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
         gl.uniform1f(uniforms.perspective, 0); gl.uniform1i(uniforms.shadow, 1);
@@ -307,14 +354,16 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         gl.uniform4f(uniforms.shade, unit(look.darkness), unit(look.far), Math.max(0.001, look.fade), distance);
         // How far do the sheets reach on either side of the spine? (Model x is away from it on a sheet's own side.)
         // A side they have nothing on gets no shadow; the shadow comes and goes there over the first CROSS units.
-        let left = 0, right = 0;
+        // With the other half standing beside the page (`still`) its shadow is there all the time: a page only just lifted
+        // brings none of it across the spine, above and below the book it comes as the page rises.
+        let left = 0, right = 0, risen = 0; const still = sheets.some(one => one.still);
         sheets.forEach((one, n) => {
           if (!lifted[n]) return;
           place(one, n); gl.drawElements(gl.TRIANGLES, meshes[n].count, gl.UNSIGNED_SHORT, 0);
           const p = one.mesh.positions, sign = one.mirror ? -1 : 1;
-          for (let i = 0; i < p.length; i += 3) { right = Math.max(right, p[i] * sign); left = Math.max(left, -p[i] * sign); }
+          for (let i = 0; i < p.length; i += 3) { right = Math.max(right, p[i] * sign); left = Math.max(left, -p[i] * sign); if (!one.still) risen = Math.max(risen, Math.min(p[i] * sign, p[i + 2])); }
         });
-        gl.bindTexture(gl.TEXTURE_2D, a.texture); gl.generateMipmap(gl.TEXTURE_2D); // coarse copies for wide blurs
+        gl.bindTexture(gl.TEXTURE_2D, raw.texture); gl.generateMipmap(gl.TEXTURE_2D); // coarse copies for wide blurs
         // 2. Blurred across, then down, as wide as the height of what casts it asks (in mask texels).
         gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
         gl.useProgram(blurProgram); gl.bindVertexArray(quad); gl.uniform1i(blurUniforms.source, 0);
@@ -322,7 +371,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         // Taps cover three of the widest blur (a sheet half way up to the lamp), at least a texel apart.
         const spacing = Math.max(1, (3 * (base + size)) / 6);
         gl.uniform2f(blurUniforms.sigma, base, size);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, b.buffer); gl.bindTexture(gl.TEXTURE_2D, a.texture);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, b.buffer); gl.bindTexture(gl.TEXTURE_2D, raw.texture);
         gl.uniform2f(blurUniforms.step, spacing / w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.bindTexture(gl.TEXTURE_2D, b.texture); gl.generateMipmap(gl.TEXTURE_2D);
         gl.bindFramebuffer(gl.FRAMEBUFFER, a.buffer);
@@ -332,11 +381,15 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.useProgram(shadeProgram); gl.uniform1i(shadeSource, 0); gl.bindTexture(gl.TEXTURE_2D, a.texture);
         gl.uniform3f(shadeClip, s.x / canvas.width, unit(left / CROSS), unit(right / CROSS));
+        gl.uniform2f(shadeBeyond, unit(left / CROSS), unit((still ? Math.min(right, risen) : right) / CROSS));
         const run = Math.max(1, look.soft * scale);
         gl.uniform3f(shadeSoft, run / canvas.width, Math.min(0.5, run / canvas.width), Math.min(0.5, Math.min(run, s.y, canvas.height - s.y - s.height) / canvas.height));
         gl.uniform2f(shadePage, 1 - (s.y + s.height) / canvas.height, 1 - s.y / canvas.height);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.useProgram(program);
+        // … and on the sheets themselves, from the mask as it was before the blur.
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, raw.texture); gl.activeTexture(gl.TEXTURE0);
+        gl.uniform4f(uniforms.self, unit(look.self), SELF_SOFT * scale, SELF_GAP * scale, still ? 0 : unit(Math.min(left, right) / CROSS));
       }
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
       gl.uniform1f(uniforms.perspective, scene.perspective); gl.uniform1i(uniforms.shadow, 0); gl.uniform1i(uniforms.twoSided, 1);
@@ -354,9 +407,16 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         // A sheet that lies flat is copied texel for texel (right of the spine: the exact path counts pixels from it).
         gl.uniform1i(uniforms.exact, lifted[n] || one.mirror ? 0 : 1);
         gl.drawElements(gl.TRIANGLES, meshes[n].count, gl.UNSIGNED_SHORT, 0);
+        if (solid(n)) {
+          gl.bindVertexArray(solids[n].back.vao); gl.drawElements(gl.TRIANGLES, solids[n].back.count, gl.UNSIGNED_SHORT, 0);
+          gl.uniform1i(uniforms.twoSided, 0); gl.uniform2f(uniforms.gutter, 0, 0);
+          gl.bindVertexArray(solids[n].sides.vao); gl.drawElements(gl.TRIANGLES, solids[n].sides.count, gl.UNSIGNED_SHORT, 0);
+          gl.uniform1i(uniforms.twoSided, 1);
+        }
       });
     }
 
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texture2);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texture1); gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture0);
     gl.activeTexture(saved.unit);
@@ -376,7 +436,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
     draw,
     dispose() {
       for (const g of grids) { gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.buffer); gl.deleteBuffer(g.elements); }
-      grids.length = 0; flat = undefined; meshes = [];
+      grids.length = 0; flat = undefined; meshes = []; solids.length = 0;
       freeMasks(); gl.deleteVertexArray(quad);
       gl.deleteProgram(program); gl.deleteShader(vs); gl.deleteShader(fs);
       gl.deleteProgram(blurProgram); gl.deleteProgram(shadeProgram); gl.deleteProgram(fillProgram); gl.deleteShader(fillFs); gl.deleteShader(quadVs); gl.deleteShader(blurFs); gl.deleteShader(shadeFs);

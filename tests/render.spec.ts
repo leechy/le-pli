@@ -54,6 +54,24 @@ for (const dpr of [1, 2]) {
       expect(shaded[0]).toBeLessThan(lit[0] - 8);
     });
 
+    test('a raised flap shades the sheet it belongs to, softly', async ({ page }) => {
+      await open(page);
+      // Folded at x = 450: the flap lies over 300..450, and left of it is the sheet's own front.
+      // The lamp above the fold, or the flap would hide its own shadow.
+      const shot = async (self: number) => PNG.sync.read(await frame(page, { mode: 'outside', fold: 60, foldAt: 450, perspective: 0, look: { self, light: [-0.5, 0.08] } }));
+      const lit = await shot(0), shaded = await shot(1);
+      const dark = Array.from({ length: 60 }, (_, k) => mean(lit, dpr, 298 - k, 450, 1, 300)[0] - mean(shaded, dpr, 298 - k, 450, 1, 300)[0]);
+      expect(dark[0]).toBeGreaterThan(12);
+      expect(dark.slice(1).filter((d, k) => d < dark[k] - 0.3).length).toBeGreaterThan(8);
+      expect(dark[59]).toBeLessThan(0.5);
+    });
+
+    test('a sheet with nothing above it is not shaded by itself', async ({ page }) => {
+      await open(page);
+      const shot = async (self: number) => frame(page, { mode: 'outside', lift: 200, look: { self } });
+      expect(diffRatio(await shot(0), await shot(1))).toBe(0);
+    });
+
     test('a sheet pressed flat but moved shows its edge', async ({ page }) => {
       await open(page);
       const ref2 = PNG.sync.read(await page.locator('#ref2').screenshot()), f = PNG.sync.read(await frame(page, { mode: 'outside', shift: -40 }));

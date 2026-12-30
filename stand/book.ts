@@ -23,24 +23,25 @@ if (params.has('dress')) {
   for (const n of el.querySelectorAll('.num')) n.remove();
   const say: Record<string, string> = { 'cover-title': 'La feuille et la main', 'cover-author': 'essai sur la page qui tourne', 'cover-color': '#7a2e2a', 'cover-back': 'A sheet of paper, a hand, and what comes of it.', endpaper: 'marbled', 'page-numbers': '' };
   for (const [name, value] of Object.entries(say)) el.setAttribute(name, params.get(name) ?? value);
-  for (const name of ['cover-inset', 'gutter']) if (params.has(name)) el.setAttribute(name, params.get(name)!);
+  for (const name of ['cover-inset', 'cover-thickness', 'gutter']) if (params.has(name)) el.setAttribute(name, params.get(name)!);
 }
 const pages = [...el.children].filter((p): p is HTMLElement => p.classList.contains('bk'));
 // Light, shadow and focus (renderer), by their own names in the address: lightX, lightY, distance, size, blur, darkness,
-// far, fade, shadowLift, focus.
+// far, fade, shadowLift, focus, self.
 const LOOKS = [
   ['lightX', 'lamp ←→', -0.5, 0.5, 0.01, LOOK.light[0]], ['lightY', 'lamp ↑↓', -0.5, 0.5, 0.01, LOOK.light[1]],
   ['distance', 'lamp height', 300, 4000, 50, LOOK.distance], ['size', 'lamp size', 0, 300, 5, LOOK.size],
   ['blur', 'blur at the page', 0, 30, 0.5, LOOK.blur], ['darkness', 'shadow at the page', 0, 0.8, 0.01, LOOK.darkness],
   ['far', 'shadow far up', 0, 0.8, 0.01, LOOK.far], ['fade', 'fades over', 20, 1000, 10, LOOK.fade],
   ['shadowLift', 'edge lift', 0, 10, 0.5, LOOK.lift], ['focus', 'defocus', 0, 6, 0.1, LOOK.focus],
+  ['self', 'shade on the leaf', 0, 1, 0.05, LOOK.self],
 ] as const;
 const look: Record<string, number> = Object.fromEntries(LOOKS.map(([key, , , , , v]) => { const s = params.get(key); return [key, s !== null && Number.isFinite(Number(s)) ? Number(s) : v]; }));
 // Only what has been set here: the rest is the book's own (it lights one page with the other half raised differently).
 const touched = new Set<string>(LOOKS.map(l => l[0]).filter(k => params.has(k)));
 const applyLook = (): void => {
   const l: Partial<Look> = {};
-  for (const k of ['distance', 'size', 'blur', 'darkness', 'far', 'fade', 'focus'] as const) if (touched.has(k)) l[k] = look[k];
+  for (const k of ['distance', 'size', 'blur', 'darkness', 'far', 'fade', 'focus', 'self'] as const) if (touched.has(k)) l[k] = look[k];
   if (touched.has('shadowLift')) l.lift = look.shadowLift;
   if (touched.has('lightX') || touched.has('lightY')) l.light = [look.lightX, look.lightY];
   el.look = l;

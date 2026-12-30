@@ -99,7 +99,37 @@ test('pages of your own marked cover: boards, larger than the rest, with endpape
   await open(page); await page.evaluate(() => { const c = window.elTest.el.children; (c[0] as HTMLElement).setAttribute('cover', ''); (c[5] as HTMLElement).setAttribute('cover', ''); }); await page.waitForTimeout(600);
   expect(await page.evaluate(() => [...window.elTest.el.children].map(p => p.className || (p.hasAttribute('cover') ? 'cover' : 'page')))).toEqual(['cover', 'le-pli-endpaper le-pli-endpaper-front', 'page', 'page', 'page', 'page', 'le-pli-endpaper le-pli-endpaper-back', 'cover']);
   const [[, top, right, bottom]] = await boxes(page); await go(page, 1); const [, first] = await boxes(page); expect(first[1]).toBeGreaterThan(top + 4); expect(first[2]).toBeLessThan(right - 4);
-  const [rim] = await at(page, [[Math.round(right) - 3, Math.round((top + bottom) / 2)]]); expect(far(rim, [255, 0, 0])).toBeLessThan(20); // the back board is lined in the front one's red
+  const [rim] = await at(page, [[Math.round(right) - 3, Math.round((top + bottom) / 2)]]); expect(far(rim, [0, 255, 255])).toBeLessThan(20); // each board is lined in its own cover's colour
   await page.evaluate(() => { window.elTest.el.coverInset = 0; }); await page.waitForTimeout(400); expect((await boxes(page))[1][1]).toBe((await boxes(page))[0][1]);
   await page.evaluate(() => { for (const p of window.elTest.el.querySelectorAll('[cover]')) p.removeAttribute('cover'); }); await page.waitForTimeout(300); expect(await page.evaluate(() => window.elTest.children())).toEqual(await page.evaluate(() => window.elTest.before));
+});
+
+const PICTURE = (a: string, b: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="100"><rect width="80" height="100" fill="${a}"/><rect x="15" y="15" width="50" height="70" fill="${b}"/></svg>`)}") 0 0/100% 100%`;
+for (const capture of ['', 'fo']) test(`covers that are pictures: the boards take the pictures' colour at the edge, unless cover-color says${capture ? ' (fallback)' : ''}`, async ({ page }) => {
+  await open(page, capture ? { capture } : {});
+  await page.evaluate(([a, b]) => { const c = window.elTest.el.children, f = c[0] as HTMLElement, l = c[5] as HTMLElement; for (const [e, bg] of [[f, a], [l, b]] as const) { e.style.background = bg; e.textContent = ''; e.setAttribute('cover', ''); } }, [PICTURE('#c03020', '#ffffff'), PICTURE('#208040', '#000000')]);
+  const lining = () => page.evaluate(() => [...document.querySelectorAll('.le-pli-endpaper')].map(e => (e as HTMLElement).style.getPropertyValue('--le-pli-cover-color')));
+  await expect.poll(lining).toEqual(['rgb(192 48 32)', 'rgb(32 128 64)']); await go(page, 1); await page.waitForTimeout(400);
+  const [[l, t], [, , r]] = await page.evaluate(() => { const q = window.elTest.el.querySelectorAll('.le-pli-endpaper-front')[0].getBoundingClientRect(); return [[q.left, q.top], [0, 0, q.right + q.width]]; }) as number[][];
+  const [front, back] = await at(page, [[l + 3, t + 200], [r - 3, t + 200]]); expect(far(front, [192, 48, 32])).toBeLessThan(20); expect(far(back, [32, 128, 64])).toBeLessThan(20);
+  await page.evaluate(() => window.elTest.el.setAttribute('cover-color', '#102030')); await expect.poll(lining).toEqual(['#102030', '#102030']); expect(await page.evaluate(() => [window.elTest.el.pageCount, document.querySelectorAll('.le-pli-cover').length])).toEqual([8, 0]);
+});
+
+test('a cover in the air is a board: as thick as told, with sides of its colour; lying down it is as it was', async ({ page }) => {
+  // Seen on its edge, straight up: what is dark green there is its thickness.
+  await open(page, COVER); const mid = await page.evaluate(() => { const r = window.elTest.el.children[0].getBoundingClientRect(); return [r.left, r.top + r.height / 2]; });
+  await page.evaluate(() => { const real = performance.now.bind(performance); (window as unknown as { shift: number | null }).shift = null; performance.now = () => (window as unknown as { shift: number | null }).shift ?? real(); });
+  const upright = async (thickness: string) => {
+    await page.evaluate(v => { window.elTest.el.setAttribute('cover-thickness', v); }, thickness); await page.waitForTimeout(100);
+    return page.evaluate(async ([x, y]) => {
+      const w = window as unknown as { shift: number | null }, el = window.elTest.el, c = el.shadowRoot!.querySelector('canvas')!, gl = c.getContext('webgl2')!, t0 = performance.now(), frame = () => new Promise<void>(r => requestAnimationFrame(() => r()));
+      w.shift = t0; el.next(); const seen: number[] = [];
+      for (let t = 0; t < 600; t += 8) { w.shift = t0 + t; await frame(); const px = new Uint8Array(c.width * 4), r = c.getBoundingClientRect(); gl.readPixels(0, c.height - 1 - Math.round((y - r.top) * c.height / r.height), c.width, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); let n = 0; for (let i = 0; i < c.width; i++) if (px[i * 4 + 3] > 200 && px[i * 4 + 1] > px[i * 4] + 15 && px[i * 4 + 1] < 125 && Math.abs(i * r.width / c.width + r.left - x) < 60) n++; seen.push(n * r.width / c.width); }
+      w.shift = t0 + 1e5; await new Promise(r => setTimeout(r, 200)); w.shift = null; el.page = 0; await new Promise(r => setTimeout(r, 200)); return seen;
+    }, mid);
+  };
+  const thin = await upright('0'), usual = await upright('10px'), thick = await upright('24px');
+  // Where the thinnest of them is seen on its edge, and just about it (the browser's frames are not quite the same each time).
+  const at90 = thin.findIndex((n, i) => i > 8 && n < 6), about = (a: number[]) => Math.max(...a.slice(at90, at90 + 3)); expect(at90).toBeGreaterThan(8);
+  expect(about(thin)).toBeLessThan(6); expect(about(usual)).toBeGreaterThan(about(thin) + 3); expect(about(thick)).toBeGreaterThan(about(usual) + 6);
 });

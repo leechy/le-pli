@@ -32,6 +32,8 @@ export interface FrameOptions {
   lift?: number;
   /** Right half folded over onto the left half, lying this high (px) above it. */
   fold?: number;
+  /** … folded along this line instead (px from the spine, default 300): beyond the middle, some of the sheet's front shows beside the flap. */
+  foldAt?: number;
   /** Highlights over the flat page underneath (rects in fractions of the page). */
   highlights?: Scene['highlights'];
   showThrough?: number;
@@ -47,9 +49,9 @@ function mesh(o: FrameOptions): Float32Array {
   const p = new Float32Array(COLS * ROWS * 3); flatGrid(p, COLS, ROWS, SHEET);
   for (let i = 0; i < p.length; i += 3) {
     if (o.shift) { p[i] += o.shift; continue; }
-    const x = p[i];
-    if (x <= 300) continue;
-    if (o.fold !== undefined) { p[i] = 600 - x; p[i + 2] = o.fold; }
+    const x = p[i], at = o.foldAt ?? 300;
+    if (x <= at) continue;
+    if (o.fold !== undefined) { p[i] = 2 * at - x; p[i + 2] = o.fold; }
     else if (o.lift) p[i + 2] = (o.lift * (x - 300)) / 300;
   }
   return p;
