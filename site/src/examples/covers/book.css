@@ -1,0 +1,24 @@
+/* The cover and its endpapers come from the book's attributes: cover-title, cover-author, cover-color, endpaper.
+   `endpaper` names a class of your own, with any background. */
+.endpaper {
+  background-color: #e9c46a;
+  background-image: radial-gradient(#c98b6b 18%, transparent 20%);
+  background-size: 22px 22px;
+}
+.inside {
+  box-sizing: border-box;
+  padding: 2.8em;
+  background: #f6efe2;
+  color: #3a3129;
+  font: 15px/1.55 Georgia, 'Times New Roman', serif;
+}
+.inside h2 {
+  margin: 0 0 0.6em;
+  font-family: inherit;
+  font-size: 1.7em;
+  font-weight: normal;
+  line-height: 1.1;
+}
+.inside p {
+  margin: 0;
+}

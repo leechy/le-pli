@@ -1,0 +1,58 @@
+---
+// An example's two files as a live book. Flat (every page as plain HTML) until the library has taken over.
+import { exampleFiles, type Example } from '../data/examples';
+
+interface Props {
+  example: Example;
+}
+const { example } = Astro.props;
+const { html, css } = exampleFiles(example.slug);
+---
+<div class="example-book book-frame flat flat-all" data-example-book data-example={example.slug}>
+  <div class="desk">
+    <le-pli {...example.attrs} set:html={html} />
+  </div>
+  <style is:inline set:html={css}></style>
+</div>
+
+<style>
+  /* The desk. A lifted sheet comes towards the eye and grows, so the book keeps a lot of room around its pages
+     (--room-*): without it the book's own box cuts the sheet off, most visibly a hard cover. That room is not
+     allowed to push the page apart: the desk pulls its neighbours back over it with negative margins, and they
+     sit above the book (.over-book), so the sheet sweeps through space the layout already had. */
+  .desk {
+    --room-block: 130px;
+    --room-inline: 170px;
+    --gap: 28px;
+    display: flex;
+    justify-content: center;
+    /* The book's own layers stay inside the desk, below the neighbours that overlap its room. */
+    isolation: isolate;
+    margin-block: calc(var(--gap) - var(--room-block));
+    background:
+      radial-gradient(ellipse 34% 22px at 50% calc(100% - var(--room-block) + 18px), var(--shade), transparent 72%),
+      radial-gradient(ellipse 46% 42% at 50% 50%, var(--glow), transparent 70%);
+  }
+  le-pli {
+    display: block;
+    flex: none;
+    --le-pli-room: var(--room-block) var(--room-inline);
+    inline-size: calc(min(100% - 48px, 900px, 92vh) + 2 * var(--room-inline));
+  }
+  le-pli[display="single"] { inline-size: calc(min(100% - 48px, 420px, 46vh) + 2 * var(--room-inline)); }
+  /* With one page shown the other half of the book stands up beside it and reaches well above and below the
+     page: here the neighbours keep their distance instead of lying over it. */
+  .desk:has(le-pli[display="single"]) { --gap: 104px; }
+  @media (max-width: 700px) {
+    .desk { --room-block: 64px; --room-inline: 44px; --gap: 20px; }
+    /* A spread takes the whole width it has; a single page is held to a height that leaves room to scroll. */
+    le-pli { inline-size: calc(min(100% - 8px, 92vh) + 2 * var(--room-inline)); }
+    le-pli[display="single"] { inline-size: calc(min(100% - 8px, 44vh) + 2 * var(--room-inline)); }
+  }
+</style>
+
+<script>
+  import { makeLive } from '../lib/live-book';
+
+  for (const frame of document.querySelectorAll<HTMLElement>('[data-example-book]')) void makeLive(frame);
+</script>

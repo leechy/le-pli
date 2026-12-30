@@ -1,0 +1,196 @@
+---
+// The picture in a capability card: a drawing, and in its place a small live book made of the first pages of
+// that card's example. The book is a moving picture, not something to handle: it takes no pointer and no touch,
+// so the whole card stays one link and nothing gets in the way of scrolling. With a mouse, every card near the
+// screen holds a book and the one under the pointer turns. On touch screens one card at a time holds a book and
+// turns: the one nearest the middle of the screen.
+// The live book is a picture of the example, hidden from assistive technology: its headings and text are the
+// example's, and the card already says what it is.
+import CapabilityDrawing from './CapabilityDrawing.astro';
+import { exampleBySlug, exampleFiles } from '../data/examples';
+
+interface Props {
+  slug: string;
+}
+const { slug } = Astro.props;
+const example = exampleBySlug(slug);
+// The parser example's book is built by script from a file; its card stays a drawing.
+const live = example && !example.extra;
+const PAGES = 4;
+// The book is given its whole box, not only a width. Left to find its own height, <le-pli> resizes itself from
+// inside a ResizeObserver, which browsers report as a resize loop; and attached after the library has loaded
+// with `aspect` as an attribute, it comes up with no height at all (seen with le-pli at this commit).
+const ROOM = { block: 14, inline: 6 };
+const single = example?.attrs.display === 'single';
+const width = single ? 300 : 640;
+const [w, h = '1'] = (example?.attrs.aspect ?? '3/4').split('/');
+const pageWidth = (width - 2 * ROOM.inline) / (single ? 1 : 2);
+const height = Math.round(pageWidth / (Number(w) / Number(h)) + 2 * ROOM.block);
+// As on the example's page, but opened at its first spread, and never taking a touch.
+const { 'scroll-through': _, ...shown } = example?.attrs ?? {};
+const attrs = { ...shown, page: example?.attrs.page ?? '1' };
+const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice(0, PAGES).join('') : '';
+---
+<div class="card-book" data-card-book>
+  <div class="drawing"><CapabilityDrawing slug={slug} /></div>
+  {live && (
+    <template data-book>
+      <div class="stage book-frame flat flat-spread" aria-hidden="true" style={`inline-size: ${width}px; block-size: ${height}px`}>
+        <le-pli {...attrs} set:html={pages} />
+      </div>
+    </template>
+  )}
+</div>
+
+<style>
+  /* Left to right whatever the page: the stage is placed by a transform measured from its inline start, and the
+     book in it is the example's, which is written left to right. */
+  .card-book { position: relative; aspect-ratio: 28 / 15; overflow: hidden; direction: ltr; }
+  /* The book is a moving picture, not something to handle: it takes no pointer, so the whole card stays one link. */
+  .card-book.live .drawing { visibility: hidden; }
+  /* Until the book is live and fitted, only the drawing shows: no flash of unscaled pages. */
+  .card-book:not(.live) :global(.stage) { visibility: hidden; }
+  /* The book is laid out at a readable size and scaled down to the card: its pages keep their own type sizes. */
+  .card-book :global(.stage) {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    transform-origin: 0 0;
+  }
+  .card-book :global(le-pli) { display: block; inline-size: 100%; block-size: 100%; --le-pli-room: 14px 6px; pointer-events: none; }
+</style>
+
+<script>
+  import { createAutoplay, type Autoplay, type PlayableBook } from 'le-pli/autoplay';
+  import { makeLive } from '../lib/live-book';
+
+  const mouse = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  type Book = HTMLElement & PlayableBook;
+  /** How often a card's book turns while it plays, ms. Quicker than a book one reads: it is a preview. */
+  const EVERY = 2600;
+  /** The library's own turning, one per live book; `wanted` says which cards should be playing right now. */
+  const autos = new Map<HTMLElement, Autoplay>();
+  const wanted = new Set<HTMLElement>();
+  function want(holder: HTMLElement, on: boolean): void {
+    if (on) wanted.add(holder); else wanted.delete(holder);
+    const auto = autos.get(holder);
+    if (auto) (on ? auto.start() : auto.stop());
+  }
+
+  const holders = [...document.querySelectorAll<HTMLElement>('[data-card-book]')].filter((h) => h.querySelector('template[data-book]'));
+
+  function fit(holder: HTMLElement, stage: HTMLElement): void {
+    const width = stage.offsetWidth, height = stage.offsetHeight;
+    if (!width || !height) return; // not laid out yet; the observer calls again
+    const scale = Math.min(holder.clientWidth / width, holder.clientHeight / height);
+    // Centred in the card, whichever side limits it.
+    const x = (holder.clientWidth - width * scale) / 2, y = (holder.clientHeight - height * scale) / 2;
+    stage.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+  }
+
+  async function open(holder: HTMLElement): Promise<void> {
+    if (holder.querySelector('.stage')) return;
+    const template = holder.querySelector<HTMLTemplateElement>('template[data-book]')!;
+    const stage = (template.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
+    holder.append(stage);
+    const book = (await makeLive(stage)) as Book | null;
+    if (!book || !stage.isConnected) return stage.remove(); // not live here, or the card left meanwhile
+    holder.classList.add('live');
+    fit(holder, stage);
+    const auto = createAutoplay(book, { interval: EVERY });
+    autos.set(holder, auto);
+    if (!wanted.has(holder)) auto.stop(); // it starts by itself; a card plays only when asked to
+  }
+
+  function close(holder: HTMLElement): void {
+    autos.get(holder)?.dispose();
+    autos.delete(holder);
+    holder.querySelector('.stage')?.remove(); // disconnecting <le-pli> frees its canvas
+    holder.classList.remove('live');
+  }
+
+  // One observer for all the cards, for the life of the page: nothing is created per book, so nothing is left
+  // behind when a book is torn down.
+  const fits = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const holder = entry.target as HTMLElement, stage = holder.querySelector<HTMLElement>('.stage');
+      if (stage) fit(holder, stage);
+    }
+  });
+  window.addEventListener('resize', () => {
+    for (const holder of holders) {
+      const stage = holder.querySelector<HTMLElement>('.stage');
+      if (stage) fit(holder, stage);
+    }
+  });
+
+  // ---- With a mouse: every card near the screen holds a book, and the one under the pointer turns. ----
+  const near = new IntersectionObserver((entries) => {
+    if (!mouse.matches) return; // without a mouse the middle card plays instead (below)
+    for (const entry of entries) {
+      const holder = entry.target as HTMLElement;
+      if (entry.isIntersecting && !calm.matches) void open(holder);
+      else close(holder);
+    }
+  }, { rootMargin: '200px' });
+
+  // ---- Without one (touch): there is nothing to hover with, so the card nearest the middle of the screen
+  // plays, one book at a time. The book takes no touch, so it never gets in the way of scrolling. ----
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-capability]')];
+  let playing: HTMLElement | null = null;
+
+  function play(holder: HTMLElement | null): void {
+    if (holder === playing) return;
+    if (playing) { want(playing, false); close(playing); }
+    playing = holder;
+    if (!holder) return;
+    want(holder, true);
+    void open(holder);
+  }
+
+  /** The card whose middle is nearest the middle of the screen, if that middle is on screen at all. */
+  function middleCard(): HTMLElement | null {
+    const middle = window.innerHeight / 2;
+    let best: HTMLElement | null = null, least = Infinity;
+    for (const card of cards) {
+      const box = card.getBoundingClientRect(), at = box.top + box.height / 2;
+      if (at < 0 || at > window.innerHeight) continue;
+      const away = Math.abs(at - middle);
+      if (away < least) { least = away; best = card; }
+    }
+    return best;
+  }
+
+  let asked = false;
+  function look(): void {
+    if (asked) return;
+    asked = true;
+    requestAnimationFrame(() => {
+      asked = false;
+      if (mouse.matches || calm.matches) return play(null);
+      const holder = middleCard()?.querySelector<HTMLElement>('[data-card-book]') ?? null;
+      play(holder && holders.includes(holder) ? holder : null); // a card with no book (the parser's) plays nothing
+    });
+  }
+  window.addEventListener('scroll', look, { passive: true });
+  window.addEventListener('resize', look);
+  look();
+
+  for (const holder of holders) {
+    near.observe(holder);
+    fits.observe(holder);
+    // While the pointer is on a card its book turns by itself.
+    const card = holder.closest<HTMLElement>('[data-capability]');
+    card?.addEventListener('pointerenter', () => { if (mouse.matches) want(holder, true); });
+    card?.addEventListener('pointerleave', () => { if (mouse.matches) want(holder, false); });
+  }
+  // A mouse plugged in or out, or the motion setting changed: look again.
+  const again = () => {
+    play(null);
+    for (const holder of holders) { near.unobserve(holder); close(holder); near.observe(holder); }
+    look();
+  };
+  mouse.addEventListener('change', again);
+  calm.addEventListener('change', again);
+</script>

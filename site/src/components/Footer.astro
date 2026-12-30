@@ -1,0 +1,31 @@
+---
+import { localePath, t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+---
+<footer class="wrap site-footer">
+  <span>le-pli</span>
+  <span class="links">
+    <a href={localePath(locale, '/examples/')}>{t(locale, 'nav.examples')}</a>
+    <a href={localePath(locale, '/guide/')}>{t(locale, 'nav.guide')}</a>
+    <a href="https://github.com/leechy/le-pli">GitHub</a>
+  </span>
+</footer>
+
+<style>
+  .site-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 72px 48px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .links { display: flex; flex-wrap: wrap; gap: 24px; }
+  .links a { color: var(--muted); }
+  .links a:hover { color: var(--accent); }
+</style>

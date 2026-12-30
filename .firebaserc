@@ -1,5 +1,17 @@
 {
   "projects": {
     "default": "le-pli-dev"
+  },
+  "targets": {
+    "le-pli-dev": {
+      "hosting": {
+        "stand": [
+          "le-pli-dev"
+        ],
+        "site": [
+          "le-pli-site"
+        ]
+      }
+    }
   }
 }

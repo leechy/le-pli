@@ -1,0 +1,25 @@
+.note {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 3em 2.8em 2em;
+  background: #fbf8f1;
+  color: #2f2a24;
+  font: 16px/1.6 Georgia, 'Times New Roman', serif;
+}
+.note h2 {
+  margin: 0 0 0.7em;
+  font-family: inherit;
+  font-size: 1.6em;
+  font-weight: normal;
+  line-height: 1.15;
+}
+.note p {
+  margin: 0;
+}
+.note footer {
+  margin-top: auto;
+  font-size: 0.8em;
+  color: #8a7f70;
+  text-align: center;
+}

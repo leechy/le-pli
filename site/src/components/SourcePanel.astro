@@ -1,0 +1,68 @@
+---
+// The example's source, printed from the same files the book is made of.
+import { exampleSource, type Example } from '../data/examples';
+import { t, type Locale } from '../i18n';
+
+interface Props {
+  example: Example;
+  locale: Locale;
+}
+const { example, locale } = Astro.props;
+---
+<section class="source" data-source>
+  <div class="bar">
+    <h2>{t(locale, 'ex.source')}</h2>
+    <button class="control" type="button" data-copy data-copied={t(locale, 'ex.copied')}>{t(locale, 'ex.copy')}</button>
+  </div>
+  <pre class="mono" translate="no" tabindex="0" aria-label={t(locale, 'ex.source')}>{exampleSource(example)}</pre>
+</section>
+
+<style>
+  .source {
+    background: var(--code);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 12px;
+    padding-inline: 24px 12px;
+    border-block-end: 1px solid var(--line);
+  }
+  /* A label, not a display heading: Viaoda Libre is never set this small. */
+  h2 { font-family: inherit; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--muted); }
+  pre {
+    margin: 0;
+    padding: 24px;
+    max-block-size: 70vh;
+    overflow: auto;
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--fg);
+  }
+</style>
+
+<script>
+  for (const panel of document.querySelectorAll<HTMLElement>('[data-source]')) {
+    const button = panel.querySelector<HTMLButtonElement>('[data-copy]');
+    const pre = panel.querySelector('pre');
+    if (!button || !pre) continue;
+    const label = button.textContent ?? '';
+    let timer: number | undefined;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(pre.textContent ?? '');
+      } catch {
+        return; // no clipboard here; the text can still be selected
+      }
+      button.textContent = button.dataset.copied ?? label;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => { button.textContent = label; }, 2000);
+    });
+  }
+</script>
