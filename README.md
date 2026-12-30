@@ -117,10 +117,9 @@ Both the stand and the site are on Firebase Hosting, in the Firebase project `le
 | Target | What | Built into | Address |
 |---|---|---|---|
 | `stand` | the stand (`stand/`) | `dist-stand/` | https://stage.le-pli.dev (and https://le-pli-dev.web.app, the project's default site, which it points at) |
-| `site` | the website (`site/`) | `site/dist/` | https://le-pli-site.web.app (the Hosting site `le-pli-site`); https://le-pli.dev once the domain is moved to it |
+| `site` | the website (`site/`) | `site/dist/` | https://le-pli.dev (and https://le-pli-site.web.app, the Hosting site `le-pli-site`, which it points at) |
 
-State on 2026-12-29: `stage.le-pli.dev` serves the stand. `le-pli.dev` still shows the stand too, until the owner
-moves that domain from the Hosting site `le-pli-dev` to `le-pli-site` in the Firebase console.
+Checked from outside on 2026-12-30: `le-pli.dev` serves the website and `stage.le-pli.dev` serves the stand.
 
 ```bash
 npm run stand:deploy   # builds the stand, deploys hosting:stand and the Firestore rules
