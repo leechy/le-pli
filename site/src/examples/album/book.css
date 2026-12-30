@@ -1,0 +1,54 @@
+/* Pages of an album are wider than tall: the book sets aspect="4/3". */
+.plate {
+  box-sizing: border-box;
+  padding: 1.4em;
+  background: #f6efe2;
+  color: #3a3129;
+  font: 15px/1.5 Georgia, 'Times New Roman', serif;
+}
+.plate img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.plate.title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.plate h1,
+.plate h2 {
+  margin: 0 0 0.4em;
+  font-family: inherit;
+  font-weight: normal;
+  line-height: 1.1;
+}
+.plate h1 { font-size: 3em; }
+.plate h2 { font-size: 1.7em; }
+.plate p { margin: 0; font-style: italic; }
+/* A picture to the edges of the page. */
+.plate.full { padding: 0; }
+.plate.pair { display: grid; grid-template-rows: 1fr 1fr; gap: 1em; }
+.plate.four { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 1em; }
+.plate.pair img,
+.plate.four img { min-height: 0; }
+.plate.captioned figure {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+  gap: 0.6em;
+}
+.plate.captioned img { flex: 1; min-height: 0; }
+.plate.captioned figcaption { font-style: italic; text-align: center; }
+/* Ordinary markup is a page too. */
+.plate.words { padding: 2.4em 2.6em; }
+.plate dl { margin: 0; }
+.plate dt { margin-top: 0.7em; font-weight: bold; }
+.plate dd { margin: 0; font-style: italic; }
+.plate table { width: 100%; border-collapse: collapse; }
+.plate th,
+.plate td { padding: 0.45em 0; border-bottom: 1px solid #cbbea8; text-align: start; }

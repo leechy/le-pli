@@ -101,6 +101,9 @@ npm run site:dev      # http://127.0.0.1:5191
 npm run site:build    # static pages into site/dist/
 ```
 
+An example lives in `site/src/examples/<slug>/`, as two files: `book.html` (the book's pages) and `book.css` (their
+styles). Those two files are both the running book and the source printed beside it, so they cannot drift apart.
+
 Languages are listed in `site/src/i18n/locales.json`; a language is an entry there plus a strings file beside it.
 Everything the site says about frameworks (install commands, code samples) is in `site/src/data/frameworks.ts`.
 
@@ -113,25 +116,20 @@ Both the stand and the site are on Firebase Hosting, in the Firebase project `le
 
 | Target | What | Built into | Address |
 |---|---|---|---|
-| `stand` | the stand (`stand/`) | `dist-stand/` | https://le-pli-dev.web.app — the project's default site; it stays here |
-| `site` | the website (`site/`) | `site/dist/` | none yet: the second Hosting site has not been created |
+| `stand` | the stand (`stand/`) | `dist-stand/` | https://stage.le-pli.dev (and https://le-pli-dev.web.app, the project's default site, which it points at) |
+| `site` | the website (`site/`) | `site/dist/` | https://le-pli-site.web.app (the Hosting site `le-pli-site`); https://le-pli.dev once the domain is moved to it |
+
+State on 2026-12-29: `stage.le-pli.dev` serves the stand. `le-pli.dev` still shows the stand too, until the owner
+moves that domain from the Hosting site `le-pli-dev` to `le-pli-site` in the Firebase console.
 
 ```bash
 npm run stand:deploy   # builds the stand, deploys hosting:stand and the Firestore rules
 npm run site:deploy    # builds the site, deploys hosting:site
 ```
 
-Targets are mapped to real Hosting sites in `.firebaserc`, which is committed. The stand's mapping is there, so
-`npm run stand:deploy` works as it is. The site's is not: the second Hosting site does not exist yet. Once the
-project's owner has created it in the Firebase console (Hosting → Add another site), map it and commit the change:
-
-```bash
-firebase target:apply hosting site <id of the second Hosting site>
-```
-
-Until then `npm run site:deploy` fails. When a
-domain is chosen for the website, the site takes it and the stand may move to a subdomain; until then no subdomain
-is needed.
+Both targets are mapped to their Hosting sites in `.firebaserc`, which is committed, so the two commands work as
+they are. Each deploys only its own target: deploy the website from the branch that has `site/`, the stand from the
+library's branch.
 
 ## Development
 

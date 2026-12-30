@@ -22,6 +22,7 @@ export default defineConfig({
       alias: [
         { find: 'le-pli-element/define', replacement: lib('le-pli-element/src/define.ts') },
         { find: 'le-pli-element', replacement: lib('le-pli-element/src/index.ts') },
+        { find: /^le-pli\/autoplay$/, replacement: lib('le-pli/src/autoplay.ts') },
         { find: /^le-pli$/, replacement: lib('le-pli/src/index.ts') },
       ],
     },

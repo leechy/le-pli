@@ -9,3 +9,4 @@ dist-stand/
 stand/out/
 site/dist/
 site/.astro/
+.firebase/

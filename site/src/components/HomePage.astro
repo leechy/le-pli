@@ -15,7 +15,7 @@ interface Props {
 const { locale } = Astro.props;
 ---
 <Base locale={locale} title={t(locale, 'home.title')}>
-  <section class="wrap hero">
+  <section class="wrap hero over-book">
     <div class="eyebrow">{t(locale, 'home.eyebrow')}</div>
     <h1>{t(locale, 'home.headline')}</h1>
     <p class="lead">{t(locale, 'home.lead')}</p>
@@ -23,7 +23,7 @@ const { locale } = Astro.props;
 
   <section class="wrap book">
     <HeroBook locale={locale} />
-    <div class="start">
+    <div class="start over-book">
       <div class="use">
         <div class="eyebrow">{t(locale, 'home.useWith')}</div>
         <FrameworkSwitch label={t(locale, 'home.useWith')} />
@@ -72,7 +72,7 @@ const { locale } = Astro.props;
   h2 { font-size: clamp(38px, 5vw, 60px); max-inline-size: 620px; }
   .lead { max-inline-size: 620px; font-size: 19px; line-height: 1.55; color: var(--muted); }
 
-  .book { padding-block-start: 24px; }
+  .book { padding-block-start: 0; }
   .start { display: flex; flex-direction: column; align-items: center; gap: 28px; padding-block-start: 28px; }
   .use { display: flex; flex-direction: column; align-items: center; gap: 14px; }
   .go { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px; }

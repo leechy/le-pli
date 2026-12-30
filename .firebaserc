@@ -7,6 +7,9 @@
       "hosting": {
         "stand": [
           "le-pli-dev"
+        ],
+        "site": [
+          "le-pli-site"
         ]
       }
     }

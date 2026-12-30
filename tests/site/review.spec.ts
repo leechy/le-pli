@@ -21,7 +21,8 @@ test('without WebGL2 the book is flat readable pages and offers no auto-turn', a
   page.on('pageerror', (e) => errors.push(e.message));
   await gotoHome(page);
   await page.waitForLoadState('networkidle');
-  const firstLeaf = page.locator('[data-hero-book] le-pli-page.leaf').first();
+  // The flat book shows the spread the live one opens at: the second and third of its pages.
+  const firstLeaf = page.locator('[data-hero-book] le-pli-page.leaf').nth(1);
   await expect(firstLeaf).toBeVisible();
   expect((await firstLeaf.boundingBox())!.height).toBeGreaterThan(100);
   await expect(page.locator('[data-auto-turn]')).toBeHidden();
@@ -34,7 +35,7 @@ test('if the library cannot load, it really did not, and an inside page shows', 
   await gotoHome(page);
   await page.waitForLoadState('networkidle');
   expect(await page.evaluate(() => customElements.get('le-pli'))).toBeUndefined();
-  await expect(page.locator('[data-hero-book] le-pli-page.leaf').first()).toBeVisible();
+  await expect(page.locator('[data-hero-book] le-pli-page.leaf').nth(1)).toBeVisible();
   await expect(page.locator('[data-auto-turn]')).toBeHidden();
 });
 
@@ -117,13 +118,13 @@ test('the language list is a plain disclosure: links, Escape gives focus back', 
   await expect(button).toBeFocused();
 });
 
-test('the stand target is mapped in the repository; only the site target waits for its site', () => {
+test('both hosting targets are mapped in the repository, each to its own site', () => {
   const rc = JSON.parse(readFileSync('.firebaserc', 'utf8'));
-  expect(rc.targets['le-pli-dev'].hosting.stand).toEqual(['le-pli-dev']);
-  expect(rc.targets['le-pli-dev'].hosting.site).toBeUndefined();
+  expect(rc.targets['le-pli-dev'].hosting).toEqual({ stand: ['le-pli-dev'], site: ['le-pli-site'] });
   const readme = readFileSync('README.md', 'utf8');
-  expect(readme).not.toContain('target:apply hosting stand');
-  expect(readme).toContain('target:apply hosting site');
+  expect(readme).toContain('https://stage.le-pli.dev');
+  expect(readme).toContain('https://le-pli-site.web.app');
+  expect(readme).not.toContain('target:apply');
 });
 
 test('no physical left or right in any site source, components included', () => {
@@ -139,6 +140,9 @@ test('no physical left or right in any site source, components included', () => 
   expect(files.length).toBeGreaterThan(10);
   const bad = files.filter((f) => /\b(margin|padding|border|inset)-(left|right)\b|(^|[\s;{])(left|right)\s*:|text-align:\s*(left|right)|float:\s*(left|right)/m.test(readFileSync(f, 'utf8')));
   expect(bad).toEqual([]);
+  // A four-value padding or margin names a left and a right side too, unless both are the same.
+  const lopsided = files.filter((f) => [...readFileSync(f, 'utf8').matchAll(/\b(?:padding|margin):[ \t]*([^\s;]+)[ \t]+([^\s;]+)[ \t]+([^\s;]+)[ \t]+([^\s;]+);/g)].some((m) => m[2] !== m[4]));
+  expect(lopsided).toEqual([]);
 });
 
 test('320px with the longest install command: still no sideways scroll', async ({ page }) => {

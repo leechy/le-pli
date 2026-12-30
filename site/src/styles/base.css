@@ -1,6 +1,12 @@
 /* Type, links and the few shared pieces of site chrome.
    Logical properties only (inline-start/end), so a right-to-left language needs no rework. */
 
+/* A book's room for a lifted sheet reaches past the page's sides; it must never make the page scroll sideways. */
+html, body { overflow-x: clip; }
+
+/* What sits next to a book stays above the room the book keeps around its pages, and stays clickable. */
+.over-book { position: relative; z-index: 1; }
+
 body {
   font-family: 'Mulish Variable', system-ui, sans-serif;
   font-size: 17px;

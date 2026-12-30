@@ -31,8 +31,12 @@ for (const scheme of ['light', 'dark'] as const) {
 
 test('the framework switch and Get started sit below the book, in that order', async ({ page }) => {
   await gotoHome(page);
-  const book = (await page.locator('[data-hero-book] le-pli').boundingBox())!;
-  expect(await top(page, '[data-framework-switch]')).toBeGreaterThan(book.y + book.height);
+  // Below the pages. (The book's own box is taller: it keeps room for a lifted sheet, under its neighbours.)
+  const pagesBottom = await page.locator('[data-hero-book] le-pli').evaluate((el) => {
+    const host = el.getBoundingClientRect(), first = el.querySelector('le-pli-page')!.getBoundingClientRect();
+    return host.top + window.scrollY + (host.height + first.height) / 2;
+  });
+  expect(await top(page, '[data-framework-switch]')).toBeGreaterThan(pagesBottom);
   expect(await top(page, '.button-primary')).toBeGreaterThan(await top(page, '[data-framework-switch]'));
   expect(await top(page, '[data-capability]')).toBeGreaterThan(await top(page, '.button-primary'));
   expect(await top(page, '[data-code-sample]')).toBeGreaterThan(await top(page, '[data-capability]'));
