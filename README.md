@@ -91,6 +91,45 @@ npm run stand:probe-rules                                       # checks the dep
 
 `https://le-pli-dev.web.app/check.html` runs the capture module on whatever device opens it and saves a report.
 
+## Site
+
+The website lives in `site/` (Astro). It builds against the library's sources in `packages/`, so it is always in step
+with the commit it sits in. Its design is in `docs/superpowers/specs/2026-12-29-site-design.md`.
+
+```bash
+npm run site:dev      # http://127.0.0.1:5191
+npm run site:build    # static pages into site/dist/
+```
+
+An example lives in `site/src/examples/<slug>/`, as two files: `book.html` (the book's pages) and `book.css` (their
+styles). Those two files are both the running book and the source printed beside it, so they cannot drift apart.
+
+Languages are listed in `site/src/i18n/locales.json`; a language is an entry there plus a strings file beside it.
+Everything the site says about frameworks (install commands, code samples) is in `site/src/data/frameworks.ts`.
+
+## Hosting
+
+This section is the one place that says where things are deployed. Update it whenever an address changes.
+
+Both the stand and the site are on Firebase Hosting, in the Firebase project `le-pli-dev`, as two hosting targets
+(`firebase.json`):
+
+| Target | What | Built into | Address |
+|---|---|---|---|
+| `stand` | the stand (`stand/`) | `dist-stand/` | https://stage.le-pli.dev (and https://le-pli-dev.web.app, the project's default site, which it points at) |
+| `site` | the website (`site/`) | `site/dist/` | https://le-pli.dev (and https://le-pli-site.web.app, the Hosting site `le-pli-site`, which it points at) |
+
+Checked from outside on 2026-12-30: `le-pli.dev` serves the website and `stage.le-pli.dev` serves the stand.
+
+```bash
+npm run stand:deploy   # builds the stand, deploys hosting:stand and the Firestore rules
+npm run site:deploy    # builds the site, deploys hosting:site
+```
+
+Both targets are mapped to their Hosting sites in `.firebaserc`, which is committed, so the two commands work as
+they are. Each deploys only its own target: deploy the website from the branch that has `site/`, the stand from the
+library's branch.
+
 ## Development
 
 ```bash

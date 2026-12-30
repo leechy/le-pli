@@ -16,29 +16,39 @@ const TEXT_PAGES = Math.max(4, Math.min(1000, 2 * Math.round(Number(params.get('
 const bar = document.getElementById('bar')!;
 const el = document.querySelector('le-pli') as LePliElement;
 
-const book = makeBook(el, TEXT_PAGES), pages = book.map(p => p.el);
+const book = makeBook(el, TEXT_PAGES);
+// ?dress: the cover, the endpapers and the page numbers the component makes itself, from its attributes.
+if (params.has('dress')) {
+  for (const p of book.filter(p => p.el.hasAttribute('cover') || p.el.hasAttribute('pasted'))) p.el.remove();
+  for (const n of el.querySelectorAll('.num')) n.remove();
+  const say: Record<string, string> = { 'cover-title': 'La feuille et la main', 'cover-author': 'essai sur la page qui tourne', 'cover-color': '#7a2e2a', 'cover-back': 'A sheet of paper, a hand, and what comes of it.', endpaper: 'marbled', 'page-numbers': '' };
+  for (const [name, value] of Object.entries(say)) el.setAttribute(name, params.get(name) ?? value);
+  for (const name of ['cover-inset', 'cover-thickness', 'gutter']) if (params.has(name)) el.setAttribute(name, params.get(name)!);
+}
+const pages = [...el.children].filter((p): p is HTMLElement => p.classList.contains('bk'));
 // Light, shadow and focus (renderer), by their own names in the address: lightX, lightY, distance, size, blur, darkness,
-// far, fade, shadowLift, focus.
+// far, fade, shadowLift, focus, self.
 const LOOKS = [
   ['lightX', 'lamp ←→', -0.5, 0.5, 0.01, LOOK.light[0]], ['lightY', 'lamp ↑↓', -0.5, 0.5, 0.01, LOOK.light[1]],
   ['distance', 'lamp height', 300, 4000, 50, LOOK.distance], ['size', 'lamp size', 0, 300, 5, LOOK.size],
   ['blur', 'blur at the page', 0, 30, 0.5, LOOK.blur], ['darkness', 'shadow at the page', 0, 0.8, 0.01, LOOK.darkness],
   ['far', 'shadow far up', 0, 0.8, 0.01, LOOK.far], ['fade', 'fades over', 20, 1000, 10, LOOK.fade],
   ['shadowLift', 'edge lift', 0, 10, 0.5, LOOK.lift], ['focus', 'defocus', 0, 6, 0.1, LOOK.focus],
+  ['self', 'shade on the leaf', 0, 1, 0.05, LOOK.self],
 ] as const;
 const look: Record<string, number> = Object.fromEntries(LOOKS.map(([key, , , , , v]) => { const s = params.get(key); return [key, s !== null && Number.isFinite(Number(s)) ? Number(s) : v]; }));
 // Only what has been set here: the rest is the book's own (it lights one page with the other half raised differently).
 const touched = new Set<string>(LOOKS.map(l => l[0]).filter(k => params.has(k)));
 const applyLook = (): void => {
   const l: Partial<Look> = {};
-  for (const k of ['distance', 'size', 'blur', 'darkness', 'far', 'fade', 'focus'] as const) if (touched.has(k)) l[k] = look[k];
+  for (const k of ['distance', 'size', 'blur', 'darkness', 'far', 'fade', 'focus', 'self'] as const) if (touched.has(k)) l[k] = look[k];
   if (touched.has('shadowLift')) l.lift = look.shadowLift;
   if (touched.has('lightX') || touched.has('lightY')) l.light = [look.lightX, look.lightY];
   el.look = l;
 };
 applyLook();
 const values: Record<string, number> = {};
-for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', 'pages', 'auto', 'scroll', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
+for (const [key, value] of params) if (!['paper', 'perspective', 'display', 'interaction', 'tap', 'opening', 'show', 'pages', 'auto', 'scroll', 'gutter', 'page-numbers', ...LOOKS.map(l => l[0])].includes(key) && value !== '' && Number.isFinite(Number(value))) values[key] = Number(value);
 el.values = values;
 el.paper = params.get('paper') ?? 'book';
 el.perspective = Number(params.get('perspective') ?? 0.4);
@@ -66,7 +76,7 @@ bar.innerHTML = `
   <label>single page: other half at <output data-out=opening>${el.opening}°</output><input type=range data-ui=opening min=90 max=180 step=1 value=${el.opening}></label>
   <label>shows through <output data-out=show>${el.showThrough}</output><input type=range data-ui=show min=0 max=1 step=0.05 value=${el.showThrough}></label>
   <label>perspective <input type=range data-ui=perspective min=0 max=1 step=0.05 value=${el.perspective}></label>
-  <form data-ui=goto><label>go to page <input name=page type=number min=0 max=${pages.length - 1} value=${pages.length - 1} style="width:4.5em"></label> <button>go</button></form>
+  <form data-ui=goto><label>go to page <input name=page type=number min=0 max=${el.children.length - 1} value=${el.children.length - 1} style="width:4.5em"></label> <button>go</button></form>
   <label>bend <output data-out=bend>auto</output><input type=range data-ui=bend min=0 max=1.2 step=0.05 value=0.6></label>
   <span data-ui=status></span>
   <span class=looks>${LOOKS.map(([key, label, min, max, step]) => `<label>${label} <output data-out=${key}>${look[key]}</output><input type=range data-look=${key} min=${min} max=${max} step=${step} value=${look[key]}></label>`).join('')}</span>`;
@@ -147,8 +157,8 @@ sideView(params.has('side'));
 /** Text page numbers lying open, or the cover. */
 function status(): void {
   const open = el.display === 'spread' ? [el.page % 2 ? el.page : el.page - 1, el.page % 2 ? el.page + 1 : el.page] : [el.page];
-  const numbers = open.filter(i => i >= 0 && i < pages.length).map(i => book[i].number).filter(n => n > 0);
-  ui('status').textContent = el.page === 0 ? 'cover' : el.page >= pages.length - 1 && !numbers.length ? 'back cover'
+  const numbers = open.map(i => book.find(b => b.el === el.children[i])?.number ?? 0).filter(n => n > 0);
+  ui('status').textContent = el.page === 0 ? 'cover' : el.page >= el.children.length - 1 && !numbers.length ? 'back cover'
     : numbers.length ? `${numbers.length > 1 ? 'pp.' : 'p.'} ${numbers.join('–')} of ${TEXT_PAGES}` : 'endpaper';
 }
 el.addEventListener('pagechange', status);

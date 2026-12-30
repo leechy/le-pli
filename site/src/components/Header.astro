@@ -1,0 +1,74 @@
+---
+import ThemeSwitch from './ThemeSwitch.astro';
+import LanguageSwitch from './LanguageSwitch.astro';
+import { localePath, splitPath, t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const links = [
+  { path: '/examples/', label: t(locale, 'nav.examples') },
+  { path: '/guide/', label: t(locale, 'nav.guide') },
+  { path: '/reference/', label: t(locale, 'nav.reference') },
+  { path: '/lab/', label: t(locale, 'nav.lab') },
+];
+const here = splitPath(Astro.url.pathname).path;
+---
+<header class="wrap site-header">
+  <a class="wordmark" href={localePath(locale, '/')}>le-pli</a>
+  <nav aria-label={t(locale, 'nav.label')}>
+    {links.map((l) => (
+      <a class="only-wide" data-nav href={localePath(locale, l.path)} aria-current={here.startsWith(l.path) ? 'page' : undefined}>{l.label}</a>
+    ))}
+    <span class="tools">
+      <LanguageSwitch locale={locale} />
+      <ThemeSwitch locale={locale} />
+    </span>
+    <a class="github" data-github href="https://github.com/leechy/le-pli">GitHub</a>
+  </nav>
+</header>
+
+<style>
+  .site-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 24px;
+  }
+  .wordmark {
+    font-family: 'Viaoda Libre', Georgia, serif;
+    font-size: 34px;
+    line-height: 1;
+    color: var(--fg);
+    text-decoration: none;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 28px;
+    font-size: 15px;
+  }
+  /* The header is a frame: plain text colour, accent on hover and for the current page. */
+  nav a[data-nav] { color: var(--fg); text-decoration: none; }
+  nav a[data-nav]:hover, nav a[data-nav][aria-current="page"] { color: var(--accent); }
+  .tools { display: inline-flex; align-items: center; gap: 2px; }
+  .github {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    box-sizing: border-box;
+    color: var(--fg);
+    text-decoration: none;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding-inline: 18px;
+  }
+  .github:hover { color: var(--accent); }
+  @media (max-width: 700px) {
+    nav { gap: 8px; }
+  }
+</style>

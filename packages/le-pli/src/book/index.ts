@@ -4,4 +4,4 @@ export type { JumpOptions } from './jump';
 export { firstShown, leafCount, leafPaper, leafSides, shown, spreadOf } from './leaves';
 export type { Display } from './leaves';
 export { layoutBook, parseRoom } from './layout';
-export type { BookLayout, Room } from './layout';
+export type { BookLayout, Inset, Room } from './layout';

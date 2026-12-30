@@ -1,0 +1,121 @@
+/* Type, links and the few shared pieces of site chrome.
+   Logical properties only (inline-start/end), so a right-to-left language needs no rework. */
+
+/* A book's room for a lifted sheet reaches past the page's sides; it must never make the page scroll sideways. */
+html, body { overflow-x: clip; }
+
+/* What sits next to a book stays above the room the book keeps around its pages, and stays clickable. */
+.over-book { position: relative; z-index: 1; }
+
+body {
+  font-family: 'Mulish Variable', system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 {
+  /* One weight, thin hairlines: never below 32px. */
+  font-family: 'Viaoda Libre', Georgia, serif;
+  font-weight: 400;
+  line-height: 1.05;
+  margin: 0;
+}
+
+p { margin: 0; }
+
+/* Going somewhere is accent. */
+a { color: var(--accent); text-underline-offset: 0.18em; }
+a:hover { color: var(--fg); }
+
+button { font: inherit; color: inherit; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.wrap {
+  box-sizing: border-box;
+  max-inline-size: 1160px;
+  margin-inline: auto;
+  padding-inline: 32px;
+}
+
+.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+.eyebrow {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Changing something on this page is neutral: text colours only, never a solid block. */
+.control {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  min-block-size: 44px;
+  padding-inline: 18px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.control:hover { color: var(--fg); }
+.control[aria-pressed="true"] {
+  background: var(--sel);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.control-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  padding: 4px;
+}
+
+/* A control with no words: an icon or a two-letter code in the header. */
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  min-inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  cursor: pointer;
+}
+.quiet:hover { color: var(--fg); }
+
+/* The one filled button of a screen. */
+.button-primary {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  box-sizing: border-box;
+  background: var(--accent);
+  color: var(--on-accent);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 16px;
+  padding: 12px 26px;
+  border-radius: 999px;
+}
+.button-primary:hover { color: var(--on-accent); filter: brightness(1.08); }
+
+.link-arrow { font-size: 16px; white-space: nowrap; }
+.link-arrow::after { content: ' \2192'; }
+[dir="rtl"] .link-arrow::after { content: ' \2190'; }
+
+@media (max-width: 700px) {
+  .wrap { padding-inline: 20px; }
+  .only-wide { display: none !important; }
+}
+@media (min-width: 701px) {
+  .only-narrow { display: none !important; }
+}

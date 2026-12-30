@@ -1,0 +1,44 @@
+import 'le-pli-element/define';
+// le-pli turns pages; reading the book is your parser's job. Any parser will do. These two small modules
+// are the ones this page uses: readEpub() returns chapters of plain text, paginate() cuts them to fit a page.
+// They are in the le-pli repository: site/src/lib/epub.ts and site/src/lib/paginate.ts.
+import { readEpub } from './epub';
+import { paginate, renderPage } from './paginate';
+
+const book = document.querySelector('le-pli');
+
+// An element laid out exactly like one page, to measure what fits.
+const measure = document.createElement('div');
+measure.className = 'chapter measure';
+document.body.append(measure);
+
+let epub, size;
+
+function cut() {
+  const first = book.querySelector('le-pli-page');
+  if (!epub || !first.clientWidth) return;
+  size = first.clientWidth + 'x' + first.clientHeight;
+  measure.style.width = first.clientWidth + 'px';
+  measure.style.height = first.clientHeight + 'px';
+
+  const pages = epub.chapters.flatMap((chapter) => paginate(chapter.blocks, measure));
+  book.replaceChildren(...pages.map((blocks) => renderPage(blocks, document, 'chapter')));
+  book.page = 0;
+  watch();
+}
+
+// le-pli gives its pages their size a moment after it starts, and again when the window changes.
+// Cut the book again whenever a page's size is no longer the one it was cut for.
+const sizes = new ResizeObserver(() => {
+  const first = book.querySelector('le-pli-page');
+  if (first.clientWidth + 'x' + first.clientHeight !== size) cut();
+});
+function watch() {
+  sizes.disconnect();
+  sizes.observe(book.querySelector('le-pli-page'));
+}
+watch();
+
+const response = await fetch('/examples/parser/sample.epub');
+epub = await readEpub(await response.arrayBuffer());
+cut();

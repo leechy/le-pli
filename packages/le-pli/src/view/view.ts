@@ -14,6 +14,11 @@ export interface ViewSize {
   width: number; height: number; dpr: number;
   /** The spine's top end and one page, CSS px from the canvas's top-left corner (see layoutBook). */
   spine: { x: number; y: number }; page: Size;
+  /**
+   * A cover whose boards reach past the leaves by this much, CSS px (see layoutBook): the first two and the last two pages
+   * are the boards, as large as `page`, and seen under the others, which are smaller at the top, the bottom and the free edge.
+   */
+  inset?: number;
 }
 
 export interface View {
@@ -47,9 +52,27 @@ export interface View {
   paperColor: [number, number, number];
   /** How much of what is printed on a page shows through its blank back, 0..1. */
   showThrough: number;
+  /** How thick a cover's board is, as a share of the page's width (default BOARD; 0: as thin as paper). */
+  thickness: number;
+  /** The shade toward the spine, 0 (none) .. 1; null (default): by each page's paper. */
+  gutter: number | null;
+  /** Whenever the picture of a page has been taken, the first time or anew. */
+  onpicture: ((index: number) => void) | null;
+  /** The colour of page `index` along its free edge, 0..255, from its picture; null while there is none (or nothing on it there). */
+  edgeColor(index: number): [number, number, number] | null;
+  /** What it comes to on page `index`: for a host that shows the open pages itself (see onrest) and shades them alike. */
+  gutterOf(index: number): number;
   /** Light and shadow over the defaults (LOOK). */
   look: Partial<Look>;
 }
+
+/** A cover's board: some 1.5 mm of a page 16 cm wide. */
+export const BOARD = 0.009;
+/**
+ * How dark a page gets toward the spine, by its paper: thin leaves of a flat pile hardly go down to it, a sewn book's do.
+ * Boards do not bend at all.
+ */
+export const GUTTER: Record<string, number> = { newspaper: 0.07, magazine: 0.1, book: 0.13, card: 0.05, hard: 0 };
 
 /** What changes the look of a page without changing its elements. */
 const STIRS = ['input', 'change', 'scroll', 'toggle'] as const;
@@ -83,7 +106,9 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   let renderer: SheetRenderer = createSheetRenderer(gl);
   let elements: HTMLElement[] = [];
   const captures = new Map<HTMLElement, PageCapture>();
-  let size: ViewSize = { width: 0, height: 0, dpr: 1, spine: { x: 0, y: 0 }, page: { width: 0, height: 0 } };
+  let size: ViewSize = { width: 0, height: 0, dpr: 1, spine: { x: 0, y: 0 }, page: { width: 0, height: 0 } }, display = book.display;
+  /** Whether a page is one of the cover's boards, outside or inside. */
+  const board = (i: number): boolean => i < 2 || i >= elements.length - 2, bound = (): boolean => !!size.inset && elements.length > 4;
   let target: HTMLElement | null = null, frame = 0, disposed = false;
   const fingers = new Set<number>();
 
@@ -95,15 +120,16 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
 
   function take(index: number): Promise<void> {
     const el = elements[index]; if (!el) return Promise.resolve();
-    const fresh = !captures.has(el), c = capturer.add(el, { index, sheet: size.page });
+    const fresh = !captures.has(el), c = capturer.add(el, { index, sheet: size.page, ...(bound() && !board(index) ? { fit: 'none' as const, align: { x: book.display === 'spread' && index % 2 ? 'end' as const : 'start' as const, y: 'center' as const } } : {}) });
     captures.set(el, c);
-    c.onupdate = () => { if (!book.turning) view.draw(); };
-    return fresh ? c.ready.then(() => { if (!disposed && !book.turning && open().includes(index)) view.draw(); }) : c.ready;
+    c.onupdate = () => { view.onpicture?.(index); if (!book.turning) view.draw(); };
+    return fresh ? c.ready.then(() => { if (!disposed) view.onpicture?.(index); if (!disposed && !book.turning && open().includes(index)) view.draw(); }) : c.ready;
   }
   /** Sees to it that the pages the book needs now are captured, in its order. */
   function follow(): void {
     if (size.page.width <= 0 || size.page.height <= 0) return; // nothing to capture at: wait for a size
-    needed = book.needs(); const key = needed.join();
+    needed = book.needs(); if (bound()) needed = [...new Set([...needed.slice(0, 2), 1, elements.length - 2, 0, elements.length - 1, ...needed])]; // (the boards are always in sight)
+    const key = needed.join();
     if (key !== neededKey) {
       neededKey = key; const mine = ++round, left = needed.filter(i => elements[i] && !captures.get(elements[i])?.texture);
       const worker = async (): Promise<void> => { while (left.length && mine === round && !disposed) await take(left.shift()!); };
@@ -157,13 +183,16 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   }
 
   /** The pages seen at rest. */
-  const open = (): number[] => { const f = book.frame(); return [f.left, f.under, f.standing, f.standingBack].filter(p => p !== null && p !== undefined); };
+  const open = (): number[] => { const f = book.frame(); return [f.left, f.under, f.standing, f.standingBack, ...(bound() ? [1, elements.length - 2] : [])].filter(p => p !== null && p !== undefined); };
   const picture = (page: number): Layer | null => { const el = elements[page], c = el && captures.get(el); return c?.texture ? { texture: c.texture, rect: c.rect } : null; };
   /**
    * A page's picture. One that is not there yet goes by in the air as the nearest that is (of the same side of its leaf):
    * nobody can read it, and an empty one would show.
    */
-  const layer = (page: number | null): Layer | null => {
+  const layer = (page: number | null): Layer | null => { const l = pictured(page); return l && { ...l, gutter: view.gutterOf(page!), cut: bound() && !board(page!) }; };
+  /** The board under a page that lies (or stands) on that side: none under a board. */
+  const under = (page: number | null | undefined, inside: number): Layer | null => (bound() && page !== null && page !== undefined && !board(page) ? layer(inside) : null);
+  const pictured = (page: number | null): Layer | null => {
     if (page === null) return null;
     const own = picture(page); if (own || !book.turning) return own;
     let best = -1; const same = book.display === 'spread' ? 2 : 1;
@@ -308,15 +337,29 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   canvas.addEventListener('webglcontextrestored', onRestored);
 
   const view: View = {
-    onrest: null,
+    onrest: null, onpicture: null,
     perspective: 0.4,
     paperColor: [0.984, 0.965, 0.918],
     showThrough: SHOW_THROUGH,
+    edgeColor(index) {
+      const el = elements[index], c = el && captures.get(el); if (!c?.texture || gl!.isContextLost()) return null;
+      const { width, height } = c.size, buffer = gl!.createFramebuffer(), before = gl!.getParameter(gl!.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null, px = new Uint8Array(height * 4);
+      gl!.bindFramebuffer(gl!.READ_FRAMEBUFFER, buffer); gl!.framebufferTexture2D(gl!.READ_FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, c.texture, 0);
+      const x = Math.round(width * 0.006); // (not the very edge: it may be half transparent)
+      gl!.readPixels(book.display === 'spread' && index % 2 ? x : width - 1 - x, 0, 1, height, gl!.RGBA, gl!.UNSIGNED_BYTE, px);
+      gl!.bindFramebuffer(gl!.READ_FRAMEBUFFER, before); gl!.deleteFramebuffer(buffer);
+      const sum = [0, 0, 0]; let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 250) { n++; for (let k = 0; k < 3; k++) sum[k] += px[i + k]; }
+      return n > height / 4 ? [Math.round(sum[0] / n), Math.round(sum[1] / n), Math.round(sum[2] / n)] : null;
+    },
+    thickness: BOARD,
+    gutter: null,
+    gutterOf(index) { return book.isCover(index) ? 0 : view.gutter ?? GUTTER[book.paperOf(index)] ?? 0; },
     look: {},
     get ready() { return (async () => { let seen; do { seen = loading; await seen; } while (seen !== loading); })(); },
     setPages(next) { elements = [...next]; capture(); view.draw(); },
     resize(next) {
-      const pageChanged = next.page.width !== size.page.width || next.page.height !== size.page.height || next.dpr !== size.dpr;
+      const pageChanged = next.page.width !== size.page.width || next.page.height !== size.page.height || next.dpr !== size.dpr || next.inset !== size.inset || display !== book.display;
+      display = book.display;
       size = { ...next, spine: { ...next.spine }, page: { ...next.page } };
       canvas.width = Math.max(1, Math.round(next.width * next.dpr)); canvas.height = Math.max(1, Math.round(next.height * next.dpr));
       if (pageChanged) capture();
@@ -330,6 +373,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       follow();
       if ((skipped = early())) return;
       const f = book.frame(); settle(f);
+      const thick = (page: number): number => (book.isCover(page) ? Math.max(0, view.thickness) * size.page.width : 0);
       const front = f.sheet ? layer(f.sheet.front) : null, standing = layer(f.standing ?? null);
       if (!book.turning && !view.onrest) placePages(f.left, f.under);
       const highlights = book.turning ? null : selectionOn([['left', f.left], ['under', f.under]]);
@@ -337,12 +381,13 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       renderer.draw({
         sheet: { x: Math.round(spine.x * dpr), y: Math.round(spine.y * dpr), width: Math.round(page.width * dpr), height: Math.round(page.height * dpr) },
         perspective: view.perspective, paper: view.paperColor, showThrough: view.showThrough, look: book.display === 'single' && book.opening < 180 ? { ...LOOK_RAISED, ...view.look } : view.look, highlights,
-        left: layer(f.left), under: layer(f.under),
+        boards: { left: under(f.left, 1), right: under(f.under, elements.length - 2) }, left: layer(f.left), under: layer(f.under),
         // From the back to the front: the page that stands on the other half, then the one in the hand.
         sheets: [
-          ...(standing ? [{ layer: standing, back: layer(f.standingBack ?? null), mesh: raised(page, book.opening), sheetSize: page }] : []),
-          ...(f.trailing ?? []).flatMap(t => { const l = layer(t.front); return l ? [{ layer: l, back: layer(t.back), mirror: t.mirror, mesh: t.mesh, sheetSize: book.pageSize, among: true }] : []; }),
-          ...(f.sheet && front ? [{ layer: front, back: layer(f.sheet.back), mirror: f.sheet.mirror, mesh: book.mesh, sheetSize: book.pageSize, among: !!f.trailing }] : []),
+          ...(under(f.standing, 1) && layer(0) ? [{ layer: layer(0)!, back: layer(1), mesh: raised(page, book.opening), sheetSize: page, thick: thick(0), still: true }] : []),
+          ...(standing ? [{ layer: standing, back: layer(f.standingBack ?? null), mesh: raised(page, book.opening), sheetSize: page, thick: thick(f.standing!), still: true }] : []),
+          ...(f.trailing ?? []).flatMap(t => { const l = layer(t.front); return l ? [{ layer: l, back: layer(t.back), mirror: t.mirror, mesh: t.mesh, sheetSize: book.pageSize, among: true, thick: thick(t.front) }] : []; }),
+          ...(f.sheet && front ? [{ layer: front, back: layer(f.sheet.back), mirror: f.sheet.mirror, mesh: book.mesh, sheetSize: book.pageSize, among: !!f.trailing, thick: thick(f.sheet.front) }] : []),
         ],
       });
     },

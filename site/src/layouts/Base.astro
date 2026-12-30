@@ -1,0 +1,72 @@
+---
+import '@fontsource/viaoda-libre/latin-400.css';
+import '@fontsource/viaoda-libre/latin-ext-400.css';
+import '@fontsource/viaoda-libre/cyrillic-400.css';
+import '@fontsource/viaoda-libre/cyrillic-ext-400.css';
+import '@fontsource-variable/mulish/wght.css';
+import '@fontsource/jetbrains-mono/latin-400.css';
+import '@fontsource/jetbrains-mono/latin-ext-400.css';
+import '@fontsource/jetbrains-mono/cyrillic-400.css';
+import '@fontsource/jetbrains-mono/cyrillic-ext-400.css';
+import '@fontsource/jetbrains-mono/latin-500.css';
+import '@fontsource/jetbrains-mono/cyrillic-500.css';
+import '../styles/tokens.css';
+import '../styles/base.css';
+import '../styles/book.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+
+import { defaultLocale, localeInfo, locales, splitPath, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+  title: string;
+}
+const { locale, title } = Astro.props;
+const info = localeInfo(locale);
+// Only the root page sends a visitor to their language; a page under a language prefix never redirects.
+const isRoot = splitPath(Astro.url.pathname).path === '/' && locale === defaultLocale;
+const others = locales.filter((l) => l !== defaultLocale);
+---
+<!doctype html>
+<html lang={info.code} dir={info.dir}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <!-- Before the first paint, so a stored theme never flashes the other one. It cannot import: it repeats
+         what src/lib/theme.ts does when reading. -->
+    <script is:inline>
+      try {
+        var t = localStorage.getItem('le-pli-theme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+    {isRoot && (
+      <script is:inline define:vars={{ others, fallback: defaultLocale }}>
+        (function () {
+          // Arriving by a link that names the default language is a choice: keep it, and stay.
+          if (location.hash === '#' + fallback) {
+            try { localStorage.setItem('le-pli-lang', fallback); } catch (e) {}
+            history.replaceState(null, '', location.pathname + location.search);
+            return;
+          }
+          var want = null;
+          try { want = localStorage.getItem('le-pli-lang'); } catch (e) {}
+          if (want !== fallback && others.indexOf(want) < 0) {
+            // Nothing valid is stored: follow the browser.
+            want = (navigator.language || '').slice(0, 2).toLowerCase();
+          }
+          if (others.indexOf(want) >= 0) location.replace('/' + want + '/');
+        })();
+      </script>
+    )}
+  </head>
+  <body>
+    <Header locale={locale} />
+    <main>
+      <slot />
+    </main>
+    <Footer locale={locale} />
+  </body>
+</html>

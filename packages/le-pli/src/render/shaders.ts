@@ -18,12 +18,15 @@ uniform vec2 uSize;          // the sheet's size in its own units: where each po
 out vec2 vUv;
 out float vLight;
 out float vHeight;
+out vec3 vWhere;             // where this point is, device px from the sheet's corner (z toward the viewer)
+out vec3 vNormal;
 out float vMoved;            // how far this point is from where it lies at rest, on either side of the spine (sheet units)
 
 void main() {
   float w = 1.0;
   vec3 p = aPosition * uScale;                       // device px, relative to the sheet's corner
   if (uMirror == 1) p.x = -p.x;
+  vWhere = p; vNormal = vec3(uMirror == 1 ? -aNormal.x : aNormal.x, aNormal.yz);
   vHeight = aPosition.z;
   // Turned over, the sheet lies as quietly on the other page as it did on its own.
   vec2 rest = aUv * uSize;
@@ -51,6 +54,16 @@ void main() {
   vLight = 1.0 - 0.35 * (1.0 - abs(normalize(aNormal).z));
 }`;
 
+/** The shade by the spine: its colour, and how far it reaches, as a fraction of the page's width. */
+export const GUTTER_TINT = [60, 40, 0] as const, GUTTER_WIDTH = 0.09;
+
+/** Points evenly over a disc of radius 1 and how much each counts (1 in all). The first third is itself spread all over it. */
+const SPIRAL = ((n: number): [number, number, number][] => {
+  const all = Array.from({ length: n }, (_, i): [number, number, number] => { const r = (i + 0.5) / n, a = i * 2.39996; return [Math.cos(a) * Math.sqrt(r), Math.sin(a) * Math.sqrt(r), Math.exp(-2.5 * r)]; });
+  const sum = all.reduce((s, p) => s + p[2], 0);
+  return [2, 0, 1].flatMap(k => all.filter((_, i) => i % 3 === k)).map(([x, y, w]) => [x, y, w / sum]);
+})(24);
+
 export const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;   // uShadow is shared with the vertex shader, where int is highp
@@ -69,6 +82,8 @@ uniform sampler2D uBack;
 uniform vec4 uBackRect;
 uniform float uLift;
 uniform vec4 uShade;         // shadow: darkness at the page, darkness far above it, height (sheet units) it fades over, lamp height (sheet units)
+uniform vec2 uGutter;        // how dark the page gets where it goes down to the spine: the front, the back (0: not)
+uniform int uLeftFlat;       // a page lying left of the spine: its x runs from the outer edge
 uniform float uShow;         // how much of the front shows through the back, 0..1
 uniform float uFocus;        // depth of field: how fast what rises off the page goes out of focus (0: never)
 
@@ -76,14 +91,54 @@ in vec2 vUv;
 in float vLight;
 in float vHeight;
 in float vMoved;
+in vec3 vWhere;
+in vec3 vNormal;
 out vec4 color;
+
+uniform vec3 uLamp;          // the lamp, device px from the sheet's corner
+uniform vec4 uSelf;          // shade on the sheets themselves: how much of it (0: none), its softness and the least gap that casts it (device px), how much of it is kept at the spine
+uniform sampler2D uAbove;    // the shadow mask before it is blurred: g, the highest there is on the lamp's way down, as a fraction of its height
+
+const vec3 SPIRAL[SPIRAL_COUNT] = vec3[](SPIRAL_POINTS);
+
+// The light that reaches this point of a sheet in the air: 1, or less where paper is between it and the lamp.
+float lit() {
+  if (uSelf.x <= 0.0) return 1.0;
+  float k = uLamp.z / max(uLamp.z - vWhere.z, uLamp.z * 0.1);
+  vec2 at = uSheet.xy + uLamp.xy + (vWhere.xy - uLamp.xy) * k;       // where its shadow would fall, device px
+  vec3 n = normalize(vNormal);
+  // On a slope the sheet itself rises within the reach of the look-ups: that is no paper above it.
+  float slope = min(length(n.xy) / max(abs(n.z), 0.05), 4.0), gap = uSelf.z + uSelf.y * slope, barred = 0.0;
+  // Look-ups along a spiral that fills the disc evenly, fewer counted toward its edge; each as coarse as the way to the next.
+  // The spiral is turned differently at every pixel: a grain too fine to see, where a ripple along the edge would show.
+  float lod = max(0.0, log2(uSelf.y * 0.35 * float(textureSize(uAbove, 0).x) / uViewport.x));
+  float start = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), c = cos(start) * uSelf.y, s = sin(start) * uSelf.y;
+  mat2 turned = mat2(c, s, -s, c);
+  for (int i = 0; i < SPIRAL_COUNT; i++) {
+    // Most of a sheet has nothing above it: the first few, all over the disc, tell.
+    if (i == SPIRAL_FIRST && barred == 0.0) return 1.0;
+    vec2 uv = (at + turned * SPIRAL[i].xy) / uViewport;
+    float above = textureLod(uAbove, vec2(uv.x, 1.0 - uv.y), lod).g * uLamp.z - vWhere.z;
+    if (above > gap) barred += SPIRAL[i].z * smoothstep(gap, gap * 3.0, above) * mix(uShade.y, uShade.x, exp(-above / (uShade.z * uSheet.z / 400.0)));
+  }
+  // By the spine the sheet goes down to the page beside it: where that one is lit, no line between the two.
+  return 1.0 - uSelf.x * barred * mix(uSelf.w, 1.0, smoothstep(0.0, uSelf.y * 2.0, abs(vWhere.x)));
+}
 
 // The eye is focused on the page: what rises off it is seen from a coarser mip level, the higher the coarser.
 float defocus() { return uFocus > 0.0 ? log2(1.0 + max(vHeight, 0.0) * uFocus / 100.0) : 0.0; }
 
+// Toward the spine a page of an open book goes down into the fold: the light falls off over its last GUTTER of the width.
+vec3 fold(vec3 c, float strength, float fromSpine) {
+  return mix(c, vec3(GUTTER_TINT), strength * clamp(1.0 - fromSpine / GUTTER_WIDTH, 0.0, 1.0));
+}
+
+// A page with no background of its own is plain paper.
+vec3 onPaper(vec4 c) { return mix(uPaper, c.rgb, c.a); }
+
 vec3 page(sampler2D t, vec4 rect, vec2 at) {
   vec2 uv = (at - rect.xy) / rect.zw;
-  return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? uPaper : texture(t, uv, defocus()).rgb;
+  return (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? uPaper : onPaper(texture(t, uv, defocus()));
 }
 
 void main() {
@@ -105,7 +160,7 @@ void main() {
   // and so does the back of a sheet that lies right of it.
   if (back && uHasBack == 1) {
     vec2 at = vec2(uMirror == 1 ? on.x : 1.0 - on.x, on.y);
-    color = vec4(page(uBack, uBackRect, at) * vLight, 1.0);
+    color = vec4(fold(page(uBack, uBackRect, at), uGutter.y, on.x) * vLight * lit(), 1.0);
     return;
   }
   vec2 at = vec2(uMirror == 1 ? 1.0 - on.x : on.x, on.y);
@@ -117,12 +172,14 @@ void main() {
     ivec2 pixel = ivec2(floor(vec2(gl_FragCoord.x - uSheet.x, uViewport.y - gl_FragCoord.y - uSheet.y)));
     ivec2 texel = pixel - ivec2(round(uRect.xy * uSheet.zw));
     bool inside = texel.x >= 0 && texel.y >= 0 && texel.x < size.x && texel.y < size.y;
-    c = inside ? texelFetch(uTexture, texel, 0).rgb : uPaper;
+    c = inside ? onPaper(texelFetch(uTexture, texel, 0)) : uPaper;
   } else c = page(uTexture, uRect, at);
   // The sheet is wound clockwise on screen, so with frontFace(CW) its face is "front" (CCW when mirrored).
   if (back) c = mix(uPaper, c, uShow);
-  color = vec4(c * vLight, 1.0);
-}`;
+  color = vec4(fold(c, uGutter.x, uLeftFlat == 1 ? 1.0 - on.x : on.x) * vLight * lit(), 1.0);
+}`
+  .replaceAll('SPIRAL_COUNT', String(SPIRAL.length)).replaceAll('SPIRAL_FIRST', String(SPIRAL.length / 3)).replaceAll('SPIRAL_POINTS', SPIRAL.map(p => `vec3(${p.map(v => v.toFixed(5)).join(', ')})`).join(', '))
+  .replaceAll('GUTTER_TINT', GUTTER_TINT.map(v => (v / 255).toFixed(5)).join(', ')).replaceAll('GUTTER_WIDTH', GUTTER_WIDTH.toFixed(4));
 
 /** A triangle covering the whole target; vUv 0..1 over it. Drawn with no vertex attributes. */
 export const QUAD_VERTEX = `#version 300 es
@@ -165,6 +222,7 @@ void main() {
  * The blurred shadow mask laid over the page as black of that opacity. uClip: while the whole sheet is on one side of
  * the spine, its shadow stops at the spine (the blur would carry it across): x of the spine in target fractions, and
  * how much of the shadow is kept left and right of it.
+ * uBeyond: the same above and below the pages.
  * uSoft: beside the page that line is hard (the page itself is lit), but above and below the pages there is nothing to
  * hide the cut: there the shadow runs out softly toward the spine over uSoft.x, and toward the canvas's edges over uSoft.yz.
  * uPage: top and bottom of the pages, all in target fractions.
@@ -173,16 +231,18 @@ export const SHADE_FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D uSource;
 uniform vec3 uClip;
+uniform vec2 uBeyond;
 uniform vec3 uSoft;
 uniform vec2 uPage;
 in vec2 vUv;
 out vec4 color;
 void main() {
-  float keep = vUv.x < uClip.x ? uClip.y : uClip.z;
   bool beyond = vUv.y < uPage.x || vUv.y > uPage.y;
+  vec2 sides = beyond ? uBeyond : uClip.yz;
+  float keep = vUv.x < uClip.x ? sides.x : sides.y;
   if (beyond || uClip.z < 1.0) {
     // From nothing at the spine to all of it: a side with less of the shadow is run out to, the one with more runs out.
-    float to = min(uClip.y, uClip.z);
+    float to = min(sides.x, sides.y);
     keep = to + (keep - to) * smoothstep(0.0, uSoft.x, abs(vUv.x - uClip.x));
   }
   if (uSoft.y > 0.0) {

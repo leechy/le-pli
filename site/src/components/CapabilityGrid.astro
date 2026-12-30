@@ -1,0 +1,47 @@
+---
+import CardBook from './CardBook.astro';
+import { examples, exampleFiles } from '../data/examples';
+import { capabilities } from '../data/capabilities';
+import { localePath, t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+---
+<div class="grid">
+  {capabilities.map((c) => (
+    <article class="card" data-capability>
+      <CardBook slug={c.slug} />
+      <h3><a href={localePath(locale, `/examples/${c.slug}/`)}>{t(locale, c.titleKey)}</a></h3>
+      <p>{t(locale, c.textKey)}</p>
+    </article>
+  ))}
+</div>
+{/* The page styles of the examples whose first pages the cards show. Each selects by its own page class. */}
+{examples.filter((e) => !e.extra).map((e) => <style is:inline set:html={exampleFiles(e.slug).css}></style>)}
+
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 20px;
+  }
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 24px;
+    background: var(--bg2);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  .card:hover { border-color: var(--muted); }
+  h3 { font-size: 32px; }
+  /* The whole card is the link; the title carries it. */
+  h3 a { color: var(--fg); text-decoration: none; }
+  h3 a::after { content: ''; position: absolute; inset: 0; border-radius: 14px; }
+  .card:hover h3 a { color: var(--accent); }
+  p { font-size: 15px; line-height: 1.55; color: var(--muted); }
+</style>

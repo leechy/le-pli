@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { PNG } from 'pngjs';
 
 const STAND = 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 1200, height: 800 } });
@@ -56,7 +57,7 @@ test('the shadow of a lifted cover fades without steps', async ({ page }) => {
     return row;
   });
   // The lit part of the title page right of the cover: from where the shadow starts to where it is gone.
-  const start = line.findIndex(v => v > 150), shade = line.slice(start).filter(v => v > 150);
+  const start = line.findIndex(v => v > 150) + 1, shade = line.slice(start).filter(v => v > 150); // (+ 1: the first may be the cover's own edge, half cover and half page)
   expect(shade.length).toBeGreaterThan(40);
   expect(Math.max(...shade) - Math.min(...shade)).toBeGreaterThan(20); // there is a half-shadow to look at
   // A smooth fade: no jump between neighbours (4 device px apart) bigger than a few levels.
@@ -119,4 +120,25 @@ test('the mode switch sets interaction', async ({ page }) => {
   await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
   expect(await page.evaluate(() => (document.querySelector('le-pli') as HTMLElement & { interaction: string }).interaction)).toBe('read');
   await expect(page.locator('[data-ui=interaction]')).toHaveValue('read');
+});
+
+test('one page: a finger put down changes nothing by the spine', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 700 });
+  await page.goto('http://127.0.0.1:5189/book.html?display=single');
+  await page.addStyleTag({ content: '#bar { display: none !important } le-pli { height: 100vh !important }' });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { (document.querySelector('le-pli') as unknown as { page: number }).page = 4; });
+  await page.waitForTimeout(800);
+  const at = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('le-pli')!), n = (k: string) => parseFloat(s.getPropertyValue(k)); return { spine: n('--le-pli-right-x'), width: n('--le-pli-page-width'), top: n('--le-pli-top'), height: n('--le-pli-page-height') }; });
+  // From just beside the spine to where the text begins, from above the book to its middle.
+  const strip = async () => PNG.sync.read(await page.screenshot({ clip: { x: Math.round(at.spine) + 1, y: 2, width: Math.round(at.width / 14), height: Math.round(at.top + at.height / 2) } }));
+  const rest = await strip();
+  for (const x of [at.spine + at.width * 0.88, at.spine * 0.5]) {
+    await page.mouse.move(x, at.top + at.height * 0.6); await page.mouse.down(); await page.waitForTimeout(400);
+    const now = await strip(); let most = 0;
+    for (let i = 0; i < rest.data.length; i += 4) most = Math.max(most, rest.data[i] - now.data[i]);
+    expect(most, `pressed at ${Math.round(x)}`).toBeLessThan(12);
+    await page.mouse.up(); await page.waitForTimeout(1500);
+    await page.evaluate(() => { (document.querySelector('le-pli') as unknown as { page: number }).page = 4; }); await page.waitForTimeout(500);
+  }
 });

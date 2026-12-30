@@ -6,8 +6,7 @@ import picUrl from '../lab/fixture/pic.svg';
 
 const CSS = `
 .bk{box-sizing:border-box;padding:2.6em 3em 3em;color:#2a2622;font-family:Literata,serif;line-height:1.5;overflow:hidden;position:relative}
-.bk.r{background:linear-gradient(90deg,#e6dcc6,#fbf6ea 9%,#fbf6ea)}
-.bk.l{background:linear-gradient(270deg,#e6dcc6,#fbf6ea 9%,#fbf6ea)}
+.bk{background:#fbf6ea}
 .bk .head{font-size:.72em;letter-spacing:.12em;text-transform:uppercase;color:#9a8a72;border-bottom:1px solid #d8c9aa;padding-bottom:.5em;margin-bottom:1.4em}
 .bk.r .head{text-align:right}
 .bk h1{font-size:1.7em;line-height:1.15;margin:2.4em 0 .2em;color:#3a2a1e}
@@ -28,7 +27,9 @@ const CSS = `
 .bk.cover{background:#26364f repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);color:#e8c98a;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:inset 0 0 0 .9em #22324a,inset 0 0 0 1.05em #c9a35e}
 .bk.cover h1{color:#e8c98a;font-size:2.6em;margin:0 0 .3em}
 .bk.cover p{text-align:center;text-indent:0;font-style:italic;color:#c9b38a}
-.bk.endpaper{background:#d8c7a4 repeating-linear-gradient(45deg,rgba(90,60,30,.12) 0 .5em,transparent .5em 1.6em)}
+.marbled{background:radial-gradient(circle at 20% 30%,#c98b6b 0 6%,transparent 7%) 0 0/5em 4em,radial-gradient(circle at 70% 60%,#e9c46a 0 9%,transparent 10%) 0 0/4em 5em,#d9b48c}
+.bk.endpaper{border:var(--le-pli-inset,0) solid #26364f;background:#d8c7a4 repeating-linear-gradient(45deg,rgba(90,60,30,.12) 0 .5em,transparent .5em 1.6em)}
+.bk.endpaper.l{border-right:0}.bk.endpaper.r{border-left:0}
 `;
 
 const TEXT = [
@@ -53,7 +54,7 @@ const TITLE = 'La feuille et la main', SUBTITLE = 'essai sur la page qui tourne'
 export interface BookPage { el: HTMLElement; number: number }
 
 /**
- * Builds a hard-bound book as <le-pli-page> children of `host` (covers with paper="hard", the endpapers `pasted` to them): the front cover and its endpaper, `count` text pages (count even; page 1 is a
+ * Builds a hard-bound book as <le-pli-page> children of `host` (covers marked `cover`, the endpapers `pasted` to them): the front cover and its endpaper, `count` text pages (count even; page 1 is a
  * right-hand page), the back endpaper and the back cover. The first and the last leaf are the covers.
  */
 export function makeBook(host: Element, count: number): BookPage[] {
@@ -61,17 +62,17 @@ export function makeBook(host: Element, count: number): BookPage[] {
     const s = document.createElement('style'); s.id = 'bk-style'; s.textContent = CSS; document.head.append(s);
   }
   const pages: BookPage[] = [];
-  const add = (className: string, html: string, number = 0, paper?: string): void => {
+  const add = (className: string, html: string, number = 0, cover = false): void => {
     const el = document.createElement('le-pli-page'); el.className = `bk ${className}`; el.lang = 'en'; el.innerHTML = html;
-    if (paper) el.setAttribute('paper', paper);
+    if (cover) el.setAttribute('cover', '');
     if (className.startsWith('endpaper')) el.setAttribute('pasted', '');
     host.append(el); pages.push({ el, number });
   };
-  add('cover', `<h1 lang=fr>${TITLE}</h1><p lang=fr>${SUBTITLE}</p>`, 0, 'hard');
+  add('cover', `<h1 lang=fr>${TITLE}</h1><p lang=fr>${SUBTITLE}</p>`, 0, true);
   add('endpaper l', '');
   for (let n = 1; n <= count; n++) add(`${n % 2 ? 'r' : 'l'}${n === 1 ? ' title' : n === count ? ' end' : ''}`, content(n, count), n);
   add('endpaper r', '');
-  add('cover', '<p>le-pli</p>', 0, 'hard');
+  add('cover', '<p>le-pli</p>', 0, true);
   return pages;
 }
 

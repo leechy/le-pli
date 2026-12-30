@@ -1,0 +1,121 @@
+---
+// The live book on the first screen: ten pages; the hard cover, its endpapers and the page numbers are the
+// library's own (cover-title, cover-color, page-numbers), and so is the turning by itself (le-pli/autoplay).
+// Until the library has taken over (or if it never does) the same pages show as plain HTML, an open spread.
+import AutoTurnControl from './AutoTurnControl.astro';
+import { t, type Locale } from '../i18n';
+import type { Key } from '../i18n/en';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+// Ten inside pages: a title and a paragraph each. Placeholder copy (see the design's open items).
+const inside = Array.from({ length: 10 }, (_, i) => ({
+  title: t(locale, `hero.page${i + 1}.title` as Key),
+  text: t(locale, `hero.page${i + 1}.text` as Key),
+}));
+---
+<div class="hero-book book-frame flat flat-spread" data-hero-book>
+  <div class="desk">
+    <le-pli display="spread" paper="book" page="3" scroll-through page-numbers
+      cover-title="le-pli" cover-color="#A8401F">
+      {inside.map((p) => (
+        <le-pli-page class="leaf">
+          <h3>{p.title}</h3>
+          <p>{p.text}</p>
+        </le-pli-page>
+      ))}
+    </le-pli>
+  </div>
+  <AutoTurnControl locale={locale} />
+</div>
+
+<style>
+  .hero-book { display: flex; flex-direction: column; }
+  /* The desk. A lifted sheet comes towards the eye and grows, so the book keeps a lot of room around its pages
+     (--room-*): without it the book's own box cuts the sheet off, most visibly a hard cover. That room is not
+     allowed to push the page apart: the desk pulls its neighbours back over it with negative margins, and they
+     sit above the book (.over-book), so the sheet sweeps through space the layout already had. */
+  .desk {
+    --room-block: 130px;
+    --room-inline: 170px;
+    --gap: 28px;
+    display: flex;
+    justify-content: center;
+    /* The book's own layers stay inside the desk, below the neighbours that overlap its room. */
+    isolation: isolate;
+    margin-block: calc(var(--gap) - var(--room-block));
+    background:
+      radial-gradient(ellipse 34% 22px at 50% calc(100% - var(--room-block) + 18px), var(--shade), transparent 72%),
+      radial-gradient(ellipse 46% 42% at 50% 50%, var(--glow), transparent 70%);
+  }
+  le-pli {
+    display: block;
+    flex: none;
+    --le-pli-room: var(--room-block) var(--room-inline);
+    /* The pages: two 3:4 pages side by side, never taller than about 60% of the window. The room is added on. */
+    inline-size: calc(min(100% - 48px, 900px, 92vh) + 2 * var(--room-inline));
+  }
+  .leaf { box-sizing: border-box; }
+  .leaf {
+    /* Set here, not inherited: a captured page does not see styles that come down from <body>. */
+    font-family: 'Mulish Variable', system-ui, sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    /* In em, not %: a percentage is a share of the book's width in the page, of the page's in its picture. */
+    padding: 2.6em 2.8em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8em;
+    /* In px, not vw: in the picture le-pli takes of a page, viewport units are measured against the page. */
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .leaf h3 { font-family: 'Viaoda Libre', Georgia, serif; font-weight: 400; margin: 0; font-size: 2.3em; line-height: 1.05; }
+  .leaf p { margin: 0; }
+  /* The library's cover, in the site's display face. */
+  le-pli { --le-pli-cover-font: 'Viaoda Libre', Georgia, serif; }
+
+  /* Nothing turns in a flat book, so it offers no pause. */
+  .flat :global(.auto-turn) { visibility: hidden; }
+
+  @media (max-width: 700px) {
+    /* One 3:4 page: the height is the width over 0.75. */
+    .desk { --room-block: 64px; --room-inline: 44px; --gap: 20px; }
+    le-pli { inline-size: calc(min(100% - 8px, 44vh) + 2 * var(--room-inline)); }
+    .leaf { font-size: 13px; }
+  }
+</style>
+
+<script>
+  import { createAutoplay, type PlayableBook } from 'le-pli/autoplay';
+  import { makeLive } from '../lib/live-book';
+
+  const narrow = window.matchMedia('(max-width: 700px)');
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-hero-book]')) void live(root);
+
+  async function live(root: HTMLElement): Promise<void> {
+    const book = (await makeLive(root)) as (HTMLElement & PlayableBook & { display: string }) | null;
+    const button = root.querySelector<HTMLButtonElement>('[data-auto-turn]');
+    if (!book || !button) return;
+
+    const fit = () => { book.display = narrow.matches ? 'single' : 'spread'; };
+    narrow.addEventListener('change', fit);
+    fit();
+
+    const labels = JSON.parse(button.dataset.labels!) as { pause: string; play: string };
+    // The button is named for what it will do; no pressed state, which would say the opposite.
+    const show = (running: boolean) => {
+      const label = running ? labels.pause : labels.play;
+      button.dataset.running = String(running);
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    };
+    // It carries on ten seconds after the visitor's last touch; left out, a touch would stop it for good.
+    const auto = createAutoplay(book, { resumeAfter: 10000, surface: root.querySelector<HTMLElement>('.desk') ?? root, onchange: show });
+    show(auto.running);
+    button.addEventListener('click', () => (auto.running ? auto.stop() : auto.start()));
+  }
+</script>
