@@ -57,6 +57,7 @@ export class BookComponent {}`,
   },
   { id: 'vue', label: 'Vue', soon: true },
   { id: 'svelte', label: 'Svelte', soon: true },
+  { id: 'solid', label: 'Solid', soon: true },
 ];
 
 /** Those that can be used today. */

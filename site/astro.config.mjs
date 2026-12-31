@@ -12,6 +12,8 @@ const lib = (path) => fileURLToPath(new URL(`../packages/${path}`, import.meta.u
 export default defineConfig({
   // The toolbar reads localStorage on its own; off, so that the page under test runs only the site's code.
   devToolbar: { enabled: false },
+  // Code in the guide is shown as the rest of the site shows code: plain, in the site's own colours.
+  markdown: { syntaxHighlight: false },
   i18n: {
     locales: localeTable.map((l) => l.code),
     defaultLocale: 'en',

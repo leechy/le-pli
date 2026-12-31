@@ -1,0 +1,104 @@
+import { test, expect, type Page } from '@playwright/test';
+import { SITE } from '../helpers/site';
+
+const PAGES = ['', 'book/', 'react/', 'angular/'];
+const open = (page: Page, slug = '', prefix = '') => page.goto(`${SITE}${prefix}/guide/${slug}`);
+const article = (page: Page) => page.locator('[data-guide-article]');
+const nav = (page: Page) => page.locator('[data-guide-nav]');
+
+test('the guide begins with the install command and a first book', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('h1')).toHaveCount(1);
+  await expect(article(page)).toContainText('npm i le-pli');
+  await expect(article(page)).toContainText(`import 'le-pli/define';`);
+  await expect(article(page)).toContainText('<le-pli-page>');
+});
+
+test('the header marks the guide as the place you are in', async ({ page }) => {
+  await open(page, 'react/');
+  await expect(page.locator('header a[data-nav][aria-current="page"]')).toHaveText('Guide');
+});
+
+test('the guide lists its pages, and marks the one that is open', async ({ page }) => {
+  await open(page, 'react/');
+  const links = await nav(page).locator('a').evaluateAll((els) => els.map((a) => a.getAttribute('href')));
+  expect(links).toEqual(['/guide/', '/guide/book/', '/guide/react/', '/guide/angular/']);
+  await expect(nav(page).locator('a[aria-current="page"]')).toHaveAttribute('href', '/guide/react/');
+});
+
+test('Vue, Svelte and Solid are named as coming, and lead nowhere yet', async ({ page }) => {
+  await open(page);
+  const soon = await nav(page).locator('[data-soon]').evaluateAll((els) => els.map((e) => e.textContent!.replace(/\s+/g, ' ').trim()));
+  expect(soon).toEqual(['Vue soon', 'Svelte soon', 'Solid soon']);
+  await expect(nav(page).locator('a [data-soon], a[data-soon]')).toHaveCount(0);
+});
+
+test('the React page is about le-pli/react', async ({ page }) => {
+  await open(page, 'react/');
+  for (const text of [`from 'le-pli/react'`, '<LePli', '<LePliPage', 'onPageChange', 'goToPage']) await expect(article(page)).toContainText(text);
+});
+
+test('the Angular page uses the element as it is', async ({ page }) => {
+  await open(page, 'angular/');
+  for (const text of [`import 'le-pli/define';`, 'CUSTOM_ELEMENTS_SCHEMA', '(pagechange)', '<le-pli-page>']) await expect(article(page)).toContainText(text);
+});
+
+test('the page about the book names its settings as the element has them', async ({ page }) => {
+  await open(page, 'book/');
+  // Every attribute the guide shows in a code sample is one the element observes.
+  await page.evaluate((path) => import(path).then((m) => m.loadLibrary()), '/src/lib/live-book.ts');
+  const unknown = await page.evaluate(() => {
+    const observed = new Set((customElements.get('le-pli') as any).observedAttributes as string[]);
+    const own = new Set(['class', 'id', 'style', 'hidden']);
+    const seen = new Set<string>();
+    for (const pre of document.querySelectorAll('[data-guide-article] pre')) {
+      for (const tag of pre.textContent!.matchAll(/<le-pli\s([^>]*)>/g)) {
+        for (const a of tag[1].replace(/"[^"]*"/g, '').matchAll(/[a-z-]+/g)) seen.add(a[0]); // (names only: not what is inside the quotes)
+      }
+    }
+    return [...seen].filter((a) => !observed.has(a) && !own.has(a));
+  });
+  expect(unknown).toEqual([]);
+  for (const text of ['display="single"', 'paper=', 'cover-title', 'page-numbers', 'interaction="select"', 'scroll-through', 'pagechange', 'le-pli/autoplay']) {
+    await expect(article(page)).toContainText(text);
+  }
+});
+
+test('the guide is there in Russian, with the same code', async ({ page }) => {
+  await open(page, '', '/ru');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page.locator('h1')).toContainText(/[а-я]/i);
+  await expect(article(page)).toContainText('npm i le-pli');
+  const links = await nav(page).locator('a').evaluateAll((els) => els.map((a) => a.getAttribute('href')));
+  expect(links).toEqual(['/ru/guide/', '/ru/guide/book/', '/ru/guide/react/', '/ru/guide/angular/']);
+});
+
+test('the same samples are shown in both languages', async ({ page }) => {
+  for (const slug of PAGES) {
+    const code = async (prefix: string) => {
+      await open(page, slug, prefix);
+      // (comments inside a sample may be translated: compare what runs)
+      return article(page).locator('pre').evaluateAll((els) => els.map((e) => e.textContent!.split('\n').filter((l) => !/^\s*(\/\/|<!--|\/\*)/.test(l)).join('\n')));
+    };
+    const en = await code(''), ru = await code('/ru');
+    expect(en.length, slug).toBeGreaterThan(0);
+    expect(ru, slug).toEqual(en);
+  }
+});
+
+for (const slug of PAGES) {
+  test(`guide/${slug}: one heading, and nothing wider than a phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await open(page, slug);
+    await expect(page.locator('h1')).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    // Long lines of code scroll inside their own box.
+    const spill = await article(page).locator('pre').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length);
+    expect(spill).toBe(0);
+  });
+}
+
+test('each guide page ends with where to go next', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('[data-guide-next]')).toHaveAttribute('href', '/guide/book/');
+});

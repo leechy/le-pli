@@ -93,4 +93,8 @@ export const ru: Partial<Record<Key, string>> = {
   'ex.next': 'Следующий пример',
   'home.worksWith': 'Работает с',
   'home.soon': 'скоро',
+  'guide.nav': 'Страницы руководства',
+  'guide.next': 'Дальше',
+  'guide.frameworks': 'Фреймворки',
+  'guide.afterLast': 'Посмотреть примеры',
 };
