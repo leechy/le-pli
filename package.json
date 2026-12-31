@@ -23,8 +23,8 @@
     "url": "git+https://github.com/leechy/le-pli.git"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "leechy",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/leechy/le-pli/issues"
   },
