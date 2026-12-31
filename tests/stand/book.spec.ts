@@ -6,7 +6,7 @@ test.use({ viewport: { width: 1200, height: 800 } });
 type El = HTMLElement & { page: number; display: string; turning: boolean; pageCount: number };
 
 async function open(page: Page) {
-  await page.goto(`${STAND}/book.html`);
+  await page.goto(`${STAND}/book.html?closed=side`);
   await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
   return page.evaluate(() => {
     const el = document.querySelector('le-pli')!, r = el.getBoundingClientRect(), first = el.querySelector('le-pli-page')!.getBoundingClientRect();

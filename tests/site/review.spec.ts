@@ -21,8 +21,8 @@ test('without WebGL2 the book is flat readable pages and offers no auto-turn', a
   page.on('pageerror', (e) => errors.push(e.message));
   await gotoHome(page);
   await page.waitForLoadState('networkidle');
-  // The flat book shows the spread the live one opens at: the second and third of its pages.
-  const firstLeaf = page.locator('[data-hero-book] le-pli-page.leaf').nth(1);
+  // The flat book is the whole story, as a column to read.
+  const firstLeaf = page.locator('[data-hero-book] le-pli-page.story-page').first();
   await expect(firstLeaf).toBeVisible();
   expect((await firstLeaf.boundingBox())!.height).toBeGreaterThan(100);
   await expect(page.locator('[data-auto-turn]')).toBeHidden();
@@ -35,7 +35,8 @@ test('if the library cannot load, it really did not, and an inside page shows', 
   await gotoHome(page);
   await page.waitForLoadState('networkidle');
   expect(await page.evaluate(() => customElements.get('le-pli'))).toBeUndefined();
-  await expect(page.locator('[data-hero-book] le-pli-page.leaf').nth(1)).toBeVisible();
+  await expect(page.locator('[data-hero-book] le-pli-page.story-page').first()).toBeVisible();
+  await expect(page.locator('[data-hero-book] le-pli-page.story-page')).toContainText('Turn the page.');
   await expect(page.locator('[data-auto-turn]')).toBeHidden();
 });
 
@@ -72,8 +73,8 @@ test('with storage blocked, theme and framework still switch on the page', async
   await gotoHome(page);
   await page.locator('[data-theme-switch]').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.locator('[data-framework-switch] [data-framework="react"]').click();
-  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli-react');
+  await page.locator('[data-code-sample] [data-framework="react"]').click();
+  await expect(page.locator('[data-code-sample] pre')).toContainText('le-pli/react');
   expect(errors).toEqual([]);
 });
 
@@ -145,10 +146,10 @@ test('no physical left or right in any site source, components included', () => 
   expect(lopsided).toEqual([]);
 });
 
-test('320px with the longest install command: still no sideways scroll', async ({ page }) => {
+test('320px with the longest code sample chosen: still no sideways scroll', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await gotoHome(page);
-  await page.locator('[data-framework-switch] [data-framework="angular"]').click();
-  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli-angular');
+  await page.locator('[data-code-sample] [data-framework="angular"]').click();
+  await expect(page.locator('[data-code-sample] pre')).toContainText('CUSTOM_ELEMENTS_SCHEMA');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

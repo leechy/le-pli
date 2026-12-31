@@ -1,7 +1,7 @@
 // le-pli-foliate: a book opened and set in type by foliate-js, shown as the pages of a <le-pli>. Importing this touches no
 // DOM and loads nothing of foliate-js: that happens in openBook().
-import { PAGE_NEEDED, PAGE_RELEASED } from 'le-pli';
-import type { LePliElement } from 'le-pli-element';
+import { PAGE_NEEDED, PAGE_RELEASED } from 'le-pli/core';
+import type { LePliElement } from 'le-pli';
 import { createPlaces, createSetter, isFixed, isLinear, openSource, Sections, type FoliateBook, type Geometry, type TocItem } from './foliate';
 import { Fonts, Section } from './section';
 

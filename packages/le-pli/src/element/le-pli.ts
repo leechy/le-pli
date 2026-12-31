@@ -1,7 +1,8 @@
 // <le-pli>: a book of <le-pli-page> children that turn like paper. All the book's logic is in the core (`le-pli`):
 // this element only builds its shadow root, reads its attributes and properties, follows its size and children,
 // and turns the book's notifications into DOM events. It never writes to its children or to its own attributes.
-import { BOARD, GUTTER_TINT, GUTTER_WIDTH, OPENING, SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Hand, type Inset, type Interaction, type JumpOptions, type Look, type Section, type View } from 'le-pli';
+// (boot-fn.ts lays the book out before this file has loaded: what is changed here in where things lie is to be changed there.)
+import { BOARD, GUTTER_TINT, GUTTER_WIDTH, OPENING, SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Hand, type Inset, type Interaction, type JumpOptions, type Look, type Section, type View } from '../core';
 import { Base, upgradeProperties } from './base';
 import { addStyles, makeCover, type Cover, type Dress } from './dress';
 import type { LePliPageElement } from './le-pli-page';
@@ -44,7 +45,7 @@ const MODE_STYLE: Record<Interaction, string> = {
   select: ':host { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default }',
 };
 const INTERACTIONS: readonly Interaction[] = ['turn', 'read', 'select'];
-const PROPS = ['page', 'display', 'paper', 'interaction', 'tapToTurn', 'scrollThrough', 'opening', 'showThrough', 'gutter', 'coverTitle', 'coverAuthor', 'coverColor', 'coverBack', 'endpaper', 'coverInset', 'coverThickness', 'pageNumbers', 'perspective', 'aspect', 'room', 'values', 'look', 'backend'] as const;
+const PROPS = ['page', 'display', 'paper', 'interaction', 'tapToTurn', 'scrollThrough', 'opening', 'showThrough', 'gutter', 'coverTitle', 'coverAuthor', 'coverColor', 'coverBack', 'endpaper', 'coverInset', 'coverThickness', 'closedPosition', 'pageNumbers', 'perspective', 'aspect', 'room', 'values', 'look', 'backend'] as const;
 const DISPLAYS: readonly Display[] = ['single', 'spread'];
 
 /** '3/4', '0.75' → 0.75; anything else → null. */
@@ -73,7 +74,7 @@ function strength(value: number | string | null): number | null {
 }
 
 export class LePliElement extends Base {
-  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'tap-to-turn', 'scroll-through', 'opening', 'show-through', 'gutter', 'cover-title', 'cover-author', 'cover-color', 'cover-back', 'endpaper', 'cover-inset', 'cover-thickness', 'page-numbers', 'perspective', 'aspect', 'room'];
+  static observedAttributes = ['page', 'display', 'paper', 'interaction', 'tap-to-turn', 'scroll-through', 'opening', 'show-through', 'gutter', 'cover-title', 'cover-author', 'cover-color', 'cover-back', 'endpaper', 'cover-inset', 'cover-thickness', 'closed-position', 'page-numbers', 'perspective', 'aspect', 'room'];
 
   readonly #book: Book;
   #view: View | null = null;
@@ -103,6 +104,10 @@ export class LePliElement extends Base {
   #cover: Cover = { title: null, author: null, color: null, back: null, endpaper: null };
   #coverInset: string | number | null = null;
   #coverThickness: string | number | null = null;
+  #closedPosition: 'center' | 'side' = 'center';
+  /** Where the pages lie, as laid out, and how far a closed book has moved from there to the middle, CSS px. */
+  #place = { css: '', left: 0, right: 0 };
+  #shift = 0;
   /** Whether the book has a cover at either end, with its endpapers: then the boards are larger than the pages. */
   #bound = false;
   #dress: Dress | null = null;
@@ -208,6 +213,15 @@ export class LePliElement extends Base {
   get coverThickness(): string | number | null { return this.#coverThickness; }
   set coverThickness(value: string | number | null) { this.#coverThickness = value; this.#thicken(); }
   /**
+   * Where a closed book lies in a spread: `center` (default), moving aside as the cover opens, or `side`: right of the
+   * spine closed at the front, left of it closed at the back, where its pages are when it is open.
+   */
+  get closedPosition(): 'center' | 'side' { return this.#closedPosition; }
+  set closedPosition(value: 'center' | 'side') {
+    this.#closedPosition = value === 'side' ? 'side' : 'center';
+    if (this.#view) { this.#view.centred = this.#closedPosition === 'center'; if (!this.#book.turning) this.#view.draw(); }
+  }
+  /**
    * Page numbers at the foot, by the outer edge: true from 1, a number from that one. Covers and endpapers have none and are
    * not counted. Their look: `--le-pli-number-color`, `-font`, `-align`, `-bottom`, or rules for `le-pli-page::after`.
    */
@@ -276,6 +290,7 @@ export class LePliElement extends Base {
       if (name === 'page-numbers') this.pageNumbers = false;
       if (name === 'cover-inset') this.coverInset = null;
       if (name === 'cover-thickness') this.coverThickness = null;
+      if (name === 'closed-position') this.closedPosition = 'center';
       if (name in COVER) this.#setCover(COVER[name], null);
       if (name === 'scroll-through') this.scrollThrough = false;
       if (name === 'tap-to-turn') this.tapToTurn = false; // a boolean attribute: gone is off
@@ -290,6 +305,7 @@ export class LePliElement extends Base {
       case 'gutter': this.gutter = value; break;
       case 'cover-inset': this.coverInset = value; break;
       case 'cover-thickness': this.coverThickness = value; break;
+      case 'closed-position': this.closedPosition = value as 'center' | 'side'; break;
       case 'page-numbers': this.pageNumbers = value.trim() === '' || !Number.isFinite(Number(value)) ? true : Number(value); break;
       default: if (name in COVER) this.#setCover(COVER[name], value);
       case 'opening': this.opening = Number(value); break;
@@ -308,6 +324,8 @@ export class LePliElement extends Base {
     this.#view = createView({ canvas, book: this.#book, backend: this.#backend });
     this.#view.perspective = this.#perspective;
     this.#view.look = this.#look;
+    this.#view.centred = this.#closedPosition === 'center'; this.#shift = 0;
+    this.#view.onshift = x => { this.#shift = x; this.#size(); };
     this.#view.showThrough = this.#showThrough;
     if (this.#inCanvas) this.#view.onrest = (pages, shown) => { this.#assign(pages); this.#layer!.classList.toggle('rest', shown); };
     this.#view.onpicture = i => { if (i === 0 || i === this.#pages.length - 1) this.#match(); };
@@ -475,12 +493,17 @@ export class LePliElement extends Base {
     const l = layoutBook({ width: rect.width, height: auto ? null : rect.height }, { display: this.#book.display, aspect: this.#aspect, room: parseRoom(roomValue), inset: this.#bound ? measure(this.#coverInset, 0.025) : null });
     this.#ownHeight = auto ? l.height : null;
     const left = this.#book.display === 'spread' ? l.spine.x - l.page.width : l.spine.x;
-    this.#sizes!.textContent = `:host { --le-pli-page-width: ${l.page.width}px; --le-pli-page-height: ${l.page.height}px; --le-pli-inset: ${l.inset}px; `
-      + `--le-pli-left-x: ${left}px; --le-pli-right-x: ${l.spine.x}px; --le-pli-top: ${l.spine.y}px${auto ? `; height: ${l.height}px` : ''} }`;
+    this.#place = { left, right: l.spine.x, css: `--le-pli-page-width: ${l.page.width}px; --le-pli-page-height: ${l.page.height}px; --le-pli-inset: ${l.inset}px; --le-pli-top: ${l.spine.y}px${auto ? `; height: ${l.height}px` : ''}` };
+    this.#size();
     this.#book.setPageSize(l.page);
     this.#thicken();
     view.resize({ width: rect.width, height: l.height, dpr: devicePixelRatio, spine: l.spine, page: l.page, inset: l.inset });
     this.#placePages();
+  }
+
+  #size(): void {
+    const { css, left, right } = this.#place;
+    if (css) this.#sizes!.textContent = `:host { ${css}; --le-pli-left-x: ${left + this.#shift}px; --le-pli-right-x: ${right + this.#shift}px }`;
   }
 
   /** A selection in a page that is no longer open would be drawn nowhere and copied by surprise: let it go. */

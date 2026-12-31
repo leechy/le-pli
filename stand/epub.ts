@@ -1,7 +1,7 @@
 // The EPUB stand: a small book of our own (stand/epub/make.mjs), or any the visitor picks or drops here, set by foliate-js.
 // ?cover (made from the book's own title and author), ?display=single, ?interaction=turn|read|select, ?size=120, ?capture=fo (the foreignObject capture), ?at=<a link of the contents, or a CFI>.
-import 'le-pli-element/define';
-import type { LePliElement } from 'le-pli-element';
+import 'le-pli/define';
+import type { LePliElement } from 'le-pli';
 import { openBook, type BookController, type Location, type TocItem } from 'le-pli-foliate';
 import sampleUrl from './epub/sample.epub?url';
 

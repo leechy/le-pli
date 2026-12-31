@@ -40,6 +40,7 @@ test('a gesture becomes a valid recording', async ({ page }) => {
 });
 
 test('a saved recording replays with the same outcome', async ({ page }) => {
+  test.slow(); // a replay runs in real time, and here with no graphics card
   const r = await open(page);
   await drag(page, r, [580, 700], [60, 640]);
   const out = await page.evaluate(async () => {

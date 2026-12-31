@@ -25,6 +25,8 @@ if (params.has('interaction')) el.setAttribute('interaction', params.get('intera
 if (params.has('tap')) el.setAttribute('tap-to-turn', '');
 // ?gutter=none…, ?cover-title=…: these attributes as they are.
 for (const name of ['gutter', 'cover-title', 'cover-author', 'cover-color', 'cover-back', 'endpaper', 'cover-inset', 'cover-thickness', 'page-numbers']) if (params.has(name)) el.setAttribute(name, params.get(name)!);
+// The tests count from the spine: a closed book lies beside it, but with ?centred.
+if (!params.has('centred')) el.setAttribute('closed-position', 'side');
 if (params.get('capture') === 'fo') el.backend = 'foreign-object';
 const clicks: string[] = [];
 document.addEventListener('click', e => { const a = (e.target as Element).closest?.('a'); if (a) { e.preventDefault(); clicks.push(a.getAttribute('href')!); } });
@@ -32,10 +34,10 @@ const log: string[] = [];
 for (const type of ['turnstart', 'turnend', 'pagechange']) el.addEventListener(type, e => log.push(`${type} ${JSON.stringify((e as CustomEvent).detail)}`));
 const children = () => [...el.children].map(c => c.outerHTML.replace(/ drawable=""/g, ''));
 const before = children();
-const { underPoint } = await import('le-pli');
+const { underPoint } = await import('le-pli/core');
 const { createAutoplay } = await import('le-pli/autoplay');
 Object.assign(window, { elTest: { el, log, children, before, addPages, underPoint, clicks, createAutoplay } });
-await import('le-pli-element/define');
+await import('le-pli/define');
 await customElements.whenDefined('le-pli');
 await new Promise(r => setTimeout(r, 300)); // first textures
 document.title = 'ready';

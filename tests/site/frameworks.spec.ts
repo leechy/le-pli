@@ -3,52 +3,90 @@ import { gotoHome } from '../helpers/site';
 
 /** The hero book is live: until then the page is still loading the library and starting books. */
 const settled = (page: import('@playwright/test').Page) => expect(page.locator('[data-hero-book]:not(.flat)')).toBeAttached({ timeout: 20000 });
+const tab = (page: import('@playwright/test').Page, id: string) => page.locator(`[data-code-sample] [data-framework="${id}"]`);
+const code = (page: import('@playwright/test').Page) => page.locator('[data-code-sample] pre');
 
-test('the element is selected by default', async ({ page }) => {
+test('one install command for every framework, and no switch beside it', async ({ page }) => {
   await gotoHome(page);
   await settled(page);
-  await expect(page.locator('[data-framework-switch] [data-framework="element"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli-element');
+  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli');
+  await expect(page.locator('[data-framework-switch]')).toHaveCount(0);
+  await tab(page, 'react').click();
+  await expect(code(page)).toContainText('le-pli/react');
+  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli');
 });
 
-test('choosing a framework changes the command and the sample everywhere', async ({ page }) => {
+test('under the book: what it works with, and what is still to come', async ({ page }) => {
   await gotoHome(page);
-  await settled(page);
-  await page.locator('[data-framework-switch] [data-framework="react"]').click();
-  await expect(page.locator('[data-install-command]')).not.toHaveText('npm i le-pli-element');
-  await expect(page.locator('[data-code-sample] pre')).toContainText('LePli');
-  await expect(page.locator('[data-code-sample] [data-framework="react"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-framework-switch] [data-framework="element"]')).toHaveAttribute('aria-pressed', 'false');
+  const line = page.locator('[data-works-with]');
+  for (const name of ['Web Components', 'React', 'Angular', 'Vue', 'Svelte']) await expect(line).toContainText(name);
+  const soon = await line.locator('[data-soon]').evaluateAll((els) => els.map((e) => e.textContent!.replace(/\s+/g, ' ').trim()));
+  expect(soon).toEqual(['Vue soon', 'Svelte soon']);
 });
 
-test('the code tabs drive the switch under the book too', async ({ page }) => {
+test('the element is the sample shown first', async ({ page }) => {
   await gotoHome(page);
   await settled(page);
-  await page.locator('[data-code-sample] [data-framework="svelte"]').click();
-  await expect(page.locator('[data-framework-switch] [data-framework="svelte"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(tab(page, 'element')).toHaveAttribute('aria-pressed', 'true');
+  await expect(code(page)).toContainText(`import 'le-pli/define';`);
+  await expect(code(page)).toContainText('<le-pli ');
+});
+
+test('React: the same package, its own entry and components', async ({ page }) => {
+  await gotoHome(page);
+  await settled(page);
+  await tab(page, 'react').click();
+  await expect(tab(page, 'react')).toHaveAttribute('aria-pressed', 'true');
+  await expect(tab(page, 'element')).toHaveAttribute('aria-pressed', 'false');
+  await expect(code(page)).toContainText(`import { LePli, LePliPage } from 'le-pli/react';`);
+  await expect(code(page)).toContainText('<LePli ');
+});
+
+test('Angular: the web component as it is', async ({ page }) => {
+  await gotoHome(page);
+  await settled(page);
+  await tab(page, 'angular').click();
+  await expect(code(page)).toContainText(`import 'le-pli/define';`);
+  await expect(code(page)).toContainText('CUSTOM_ELEMENTS_SCHEMA');
+  await expect(code(page)).toContainText('<le-pli ');
+});
+
+test('Vue and Svelte are marked soon and cannot be chosen', async ({ page }) => {
+  await gotoHome(page);
+  await settled(page);
+  const before = await code(page).textContent();
+  for (const id of ['vue', 'svelte']) {
+    await expect(tab(page, id)).toBeDisabled();
+    await expect(tab(page, id)).toContainText('soon');
+    await tab(page, id).click({ force: true });
+    await expect(tab(page, id)).toHaveAttribute('aria-pressed', 'false');
+  }
+  expect(await code(page).textContent()).toBe(before);
 });
 
 test('the choice survives a reload', async ({ page }) => {
   await gotoHome(page);
   await settled(page);
-  await page.locator('[data-framework="vue"]').first().click();
+  await tab(page, 'react').click();
   await page.reload();
   await settled(page);
-  await expect(page.locator('[data-framework="vue"]').first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(tab(page, 'react')).toHaveAttribute('aria-pressed', 'true');
+  await expect(code(page)).toContainText('le-pli/react');
 });
 
-test('an unknown stored framework falls back to the element', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('le-pli-framework', 'jquery'));
-  await gotoHome(page);
-  await settled(page);
-  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli-element');
-  await expect(page.locator('[data-framework-switch] [data-framework="element"]')).toHaveAttribute('aria-pressed', 'true');
-});
+for (const stored of ['jquery', 'vue']) {
+  test(`a stored choice of "${stored}" falls back to the element`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem('le-pli-framework', value), stored);
+    await gotoHome(page);
+    await settled(page);
+    await expect(tab(page, 'element')).toHaveAttribute('aria-pressed', 'true');
+    await expect(code(page)).toContainText(`import 'le-pli/define';`);
+  });
+}
 
 test('a selected option is neutral, never a solid block', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await gotoHome(page);
-  await settled(page);
-  const bg = await page.locator('[data-framework="element"]').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  const bg = await tab(page, 'element').evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(bg).toBe('rgb(228, 217, 199)');
 });

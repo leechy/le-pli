@@ -54,15 +54,15 @@ void main() {
   vLight = 1.0 - 0.35 * (1.0 - abs(normalize(aNormal).z));
 }`;
 
-/** The shade by the spine: its colour, and how far it reaches, as a fraction of the page's width. */
-export const GUTTER_TINT = [60, 40, 0] as const, GUTTER_WIDTH = 0.09;
+import { GUTTER_TINT, GUTTER_WIDTH } from './gutter';
+export { GUTTER_TINT, GUTTER_WIDTH };
 
-/** Points evenly over a disc of radius 1 and how much each counts (1 in all). The first third is itself spread all over it. */
+/** Points evenly over a disc of radius 1 and how much each counts (1 in all). */
 const SPIRAL = ((n: number): [number, number, number][] => {
   const all = Array.from({ length: n }, (_, i): [number, number, number] => { const r = (i + 0.5) / n, a = i * 2.39996; return [Math.cos(a) * Math.sqrt(r), Math.sin(a) * Math.sqrt(r), Math.exp(-2.5 * r)]; });
   const sum = all.reduce((s, p) => s + p[2], 0);
-  return [2, 0, 1].flatMap(k => all.filter((_, i) => i % 3 === k)).map(([x, y, w]) => [x, y, w / sum]);
-})(24);
+  return all.map(([x, y, w]) => [x, y, w / sum]);
+})(20);
 
 export const FRAGMENT = `#version 300 es
 precision highp float;
@@ -97,29 +97,39 @@ out vec4 color;
 
 uniform vec3 uLamp;          // the lamp, device px from the sheet's corner
 uniform vec4 uSelf;          // shade on the sheets themselves: how much of it (0: none), its softness and the least gap that casts it (device px), how much of it is kept at the spine
+uniform float uCoarse;       // how coarse a copy of the mask those look-ups read (its mip level)
+uniform float uFade;         // the height over which the shadow gets lighter, device px
 uniform sampler2D uAbove;    // the shadow mask before it is blurred: g, the highest there is on the lamp's way down, as a fraction of its height
 
 const vec3 SPIRAL[SPIRAL_COUNT] = vec3[](SPIRAL_POINTS);
+
+/** How dark it is under what is highest at this place of the mask, seen from a point that high (device px): x; and whether it is wholly so: y. */
+vec2 under(vec2 place, float lod, float gap) {
+  vec2 uv = place / uViewport;
+  float above = textureLod(uAbove, vec2(uv.x, 1.0 - uv.y), lod).g * uLamp.z - vWhere.z;
+  if (above <= gap) return vec2(0.0);
+  return vec2(smoothstep(gap, gap * 3.0, above) * mix(uShade.y, uShade.x, exp(-above / uFade)), above >= gap * 3.0 ? 1.0 : 0.0);
+}
 
 // The light that reaches this point of a sheet in the air: 1, or less where paper is between it and the lamp.
 float lit() {
   if (uSelf.x <= 0.0) return 1.0;
   float k = uLamp.z / max(uLamp.z - vWhere.z, uLamp.z * 0.1);
   vec2 at = uSheet.xy + uLamp.xy + (vWhere.xy - uLamp.xy) * k;       // where its shadow would fall, device px
-  vec3 n = normalize(vNormal);
   // On a slope the sheet itself rises within the reach of the look-ups: that is no paper above it.
-  float slope = min(length(n.xy) / max(abs(n.z), 0.05), 4.0), gap = uSelf.z + uSelf.y * slope, barred = 0.0;
-  // Look-ups along a spiral that fills the disc evenly, fewer counted toward its edge; each as coarse as the way to the next.
-  // The spiral is turned differently at every pixel: a grain too fine to see, where a ripple along the edge would show.
-  float lod = max(0.0, log2(uSelf.y * 0.35 * float(textureSize(uAbove, 0).x) / uViewport.x));
-  float start = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), c = cos(start) * uSelf.y, s = sin(start) * uSelf.y;
-  mat2 turned = mat2(c, s, -s, c);
-  for (int i = 0; i < SPIRAL_COUNT; i++) {
-    // Most of a sheet has nothing above it: the first few, all over the disc, tell.
-    if (i == SPIRAL_FIRST && barred == 0.0) return 1.0;
-    vec2 uv = (at + turned * SPIRAL[i].xy) / uViewport;
-    float above = textureLod(uAbove, vec2(uv.x, 1.0 - uv.y), lod).g * uLamp.z - vWhere.z;
-    if (above > gap) barred += SPIRAL[i].z * smoothstep(gap, gap * 3.0, above) * mix(uShade.y, uShade.x, exp(-above / (uShade.z * uSheet.z / 400.0)));
+  float slope = min(length(vNormal.xy) / max(abs(vNormal.z), 0.001), 4.0), gap = uSelf.z + uSelf.y * slope;
+  // The middle and four places about it tell where nothing is above, and where all is: most of a sheet is one or the other.
+  float d = uSelf.y * 0.75; // (as far as the spiral reaches, or its rim would show)
+  vec2 middle = under(at, uCoarse, gap), about = under(at + vec2(d, d), uCoarse, gap) + under(at + vec2(-d, d), uCoarse, gap) + under(at + vec2(d, -d), uCoarse, gap) + under(at - vec2(d, d), uCoarse, gap);
+  if (middle.x + about.x == 0.0) return 1.0;
+  float barred = middle.x * 0.724 + about.x * 0.069; // (weighed as the spiral is: the one goes over into the other)
+  if (middle.y + about.y < 5.0) {
+    // The edge: look-ups along a spiral that fills the disc evenly, fewer counted toward its rim, each as coarse as the way to
+    // the next. It is turned differently at every pixel: a grain too fine to see, where a ripple along the edge would show.
+    float start = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), c = cos(start) * uSelf.y, s = sin(start) * uSelf.y;
+    mat2 turned = mat2(c, s, -s, c);
+    barred = 0.0;
+    for (int i = 0; i < SPIRAL_COUNT; i++) barred += SPIRAL[i].z * under(at + turned * SPIRAL[i].xy, uCoarse, gap).x;
   }
   // By the spine the sheet goes down to the page beside it: where that one is lit, no line between the two.
   return 1.0 - uSelf.x * barred * mix(uSelf.w, 1.0, smoothstep(0.0, uSelf.y * 2.0, abs(vWhere.x)));
@@ -178,7 +188,7 @@ void main() {
   if (back) c = mix(uPaper, c, uShow);
   color = vec4(fold(c, uGutter.x, uLeftFlat == 1 ? 1.0 - on.x : on.x) * vLight * lit(), 1.0);
 }`
-  .replaceAll('SPIRAL_COUNT', String(SPIRAL.length)).replaceAll('SPIRAL_FIRST', String(SPIRAL.length / 3)).replaceAll('SPIRAL_POINTS', SPIRAL.map(p => `vec3(${p.map(v => v.toFixed(5)).join(', ')})`).join(', '))
+  .replaceAll('SPIRAL_COUNT', String(SPIRAL.length)).replaceAll('SPIRAL_POINTS', SPIRAL.map(p => `vec3(${p.map(v => v.toFixed(5)).join(', ')})`).join(', '))
   .replaceAll('GUTTER_TINT', GUTTER_TINT.map(v => (v / 255).toFixed(5)).join(', ')).replaceAll('GUTTER_WIDTH', GUTTER_WIDTH.toFixed(4));
 
 /** A triangle covering the whole target; vUv 0..1 over it. Drawn with no vertex attributes. */

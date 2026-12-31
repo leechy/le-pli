@@ -1,6 +1,6 @@
 // <le-pli> and openBook for tests/foliate: the test hands over the bytes of a book. ?single, ?capture=fo, ?interaction=….
-import 'le-pli-element/define';
-import type { LePliElement } from 'le-pli-element';
+import 'le-pli/define';
+import type { LePliElement } from 'le-pli';
 import { openBook, type BookController, type OpenOptions } from 'le-pli-foliate';
 
 const params = new URLSearchParams(location.search);

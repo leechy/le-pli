@@ -1,19 +1,86 @@
 import { test, expect, type Page } from '@playwright/test';
-import { gotoHome } from '../helpers/site';
+import { gotoHome, SITE } from '../helpers/site';
 
 const book = (page: Page) => page.locator('[data-hero-book] le-pli');
 const pageOf = (page: Page) => book(page).evaluate((el: any) => el.page as number);
 /** The book is live: the element is upgraded and has read its pages. */
 const ready = (page: Page) => expect.poll(() => book(page).evaluate((el: any) => el.pageCount ?? 0)).toBeGreaterThan(2);
 
-test('the hero book is ten pages in the library\'s own hard cover, with page numbers', async ({ page }) => {
-  await gotoHome(page);
+/** The story has been cut to pages and they have stopped changing. */
+async function storyReady(page: Page): Promise<void> {
   await ready(page);
-  // Ten pages of ours; the cover and its endpapers are pages the library adds, two at each end.
-  expect(await page.locator('[data-hero-book] le-pli-page.leaf').count()).toBe(10);
-  expect(await book(page).evaluate((el: any) => el.pageCount)).toBe(14);
+  let last = -1;
+  await expect.poll(async () => {
+    const now = await page.locator('[data-hero-book] le-pli-page.story-page').count();
+    const still = now === last && now > 1;
+    last = now;
+    return still;
+  }, { intervals: [500], timeout: 20000 }).toBe(true);
+}
+
+test('the hero book is the story, in the library\'s own hard cover, with page numbers', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await gotoHome(page);
+  await storyReady(page);
+  const ours = page.locator('[data-hero-book] le-pli-page.story-page');
+  const count = await ours.count();
+  expect(count).toBeGreaterThanOrEqual(6);
+  // The cover and its endpapers are pages the library adds, two at each end, and a blank one if ours are odd.
+  expect(await book(page).evaluate((el: any) => el.pageCount)).toBe(count + 4 + (count % 2));
   await expect(page.locator('[data-hero-book] .le-pli-cover-front')).toContainText('le-pli');
   expect(await book(page).evaluate((el) => el.hasAttribute('page-numbers') && el.hasAttribute('scroll-through'))).toBe(true);
+  await expect(ours.first().locator('h3')).toHaveText('A queue, two phones');
+});
+
+test('no page of the story overflows, and every picture is there', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await gotoHome(page);
+  await storyReady(page);
+  const ours = page.locator('[data-hero-book] le-pli-page.story-page');
+  expect(await ours.evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1).length)).toBe(0);
+  const imgs = page.locator('[data-hero-book] le-pli-page.story-page img');
+  expect(await imgs.count()).toBe(5);
+  await expect.poll(() => imgs.evaluateAll((els) => els.every((e) => (e as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  for (const alt of await imgs.evaluateAll((els) => els.map((e) => e.getAttribute('alt')))) expect(alt!.length).toBeGreaterThan(10);
+  // The author's own drawing is one of them.
+  expect(await imgs.evaluateAll((els) => els.some((e) => (e as HTMLImageElement).src.endsWith('/story/sketch.jpg')))).toBe(true);
+});
+
+test('a heading is never left at the foot of a page', async ({ page }) => {
+  for (const width of [1360, 900, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await gotoHome(page);
+    await storyReady(page);
+    const stranded = await page.locator('[data-hero-book] le-pli-page.story-page').evaluateAll((els) =>
+      els.filter((e) => e.children.length > 1 && e.lastElementChild!.localName === 'h3').length);
+    expect(stranded, `at ${width}px`).toBe(0);
+  }
+});
+
+test('the story is told whole, in order, whatever the size of the pages', async ({ page }) => {
+  const read = async (width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    await gotoHome(page);
+    await storyReady(page);
+    const ours = page.locator('[data-hero-book] le-pli-page.story-page');
+    return {
+      pages: await ours.count(),
+      blocks: await ours.evaluateAll((els) =>
+        els.flatMap((e) => [...e.children].map((c) => (c.localName === 'figure' ? c.querySelector('img')!.getAttribute('src') : c.textContent)))),
+    };
+  };
+  const wide = await read(1360), phone = await read(390);
+  expect(phone.blocks).toEqual(wide.blocks);
+  expect(wide.blocks[0]).toBe('A queue, two phones');
+  expect(wide.blocks[wide.blocks.length - 1]).toBe('Turn the page.');
+  // A phone's page is small and its type does not shrink with it: the story takes at least as many pages.
+  expect(phone.pages).toBeGreaterThanOrEqual(wide.pages);
+});
+
+test('the Russian book tells it in Russian', async ({ page }) => {
+  await gotoHome(page, '/ru/');
+  await storyReady(page);
+  await expect(page.locator('[data-hero-book] le-pli-page.story-page').first().locator('h3')).toHaveText('Очередь и два телефона');
 });
 
 test('the book turns by itself', async ({ page }) => {
@@ -68,8 +135,9 @@ test('if the library cannot start, the pages are still readable', async ({ page 
   // Only the library's own modules; the checkout folder is also called le-pli, so match on packages/.
   await page.route('**/packages/le-pli*/**', (r) => r.abort());
   await gotoHome(page);
-  await expect(page.locator('[data-hero-book] le-pli-page').nth(1)).toBeVisible();
-  await expect(page.locator('[data-hero-book]')).toContainText('le-pli');
+  // The one served page, which holds the whole story.
+  await expect(page.locator('[data-hero-book] le-pli-page').first()).toBeVisible();
+  await expect(page.locator('[data-hero-book]')).toContainText('A queue, two phones');
   await expect(page.locator('[data-install-command]')).toBeVisible();
 });
 
@@ -140,4 +208,114 @@ test('what sits around the book stays on top of its room and can be used', async
     return !!hit && (hit === el || el.contains(hit) || hit.contains(el)) && hit.localName !== 'le-pli';
   }));
   expect(tops).toEqual([true, true, true]);
+});
+
+// ---- the book starts closed, in the middle, and opens by itself ----
+
+test('the hero book starts closed, lying in the middle of its place', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await page.clock.install(); // nothing turns until the clock is run
+  await gotoHome(page);
+  await ready(page);
+  expect(await pageOf(page)).toBe(0);
+  await expect.poll(async () => {
+    const host = (await book(page).boundingBox())!;
+    const cover = (await page.locator('[data-hero-book] .le-pli-cover-front').boundingBox())!;
+    return Math.abs(cover.x + cover.width / 2 - (host.x + host.width / 2));
+  }).toBeLessThan(6);
+});
+
+test('then it opens by itself', async ({ page }) => {
+  await page.clock.install();
+  await gotoHome(page);
+  await ready(page);
+  expect(await pageOf(page)).toBe(0);
+  await page.clock.runFor(9000);
+  await expect.poll(() => pageOf(page)).toBeGreaterThan(0);
+});
+
+test('before the book is live its place holds a closed cover, not a spread', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  // Hold the library back, so the page stays as it is served.
+  let release!: () => void;
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route('**/packages/le-pli*/**', async (r) => { await held; await r.continue(); });
+  // Not waiting for the load event: the held library is part of it.
+  await page.goto(SITE + '/', { waitUntil: 'commit' });
+  await expect(page.locator('[data-hero-book] le-pli')).toBeVisible();
+  const frame = page.locator('[data-hero-book]');
+  await expect(frame).toHaveClass(/flat-cover/);
+  await expect(page.locator('[data-hero-book] le-pli-page.story-page').first()).toBeHidden();
+  const stand = await book(page).evaluate((el) => {
+    const host = el.getBoundingClientRect(), cover = getComputedStyle(el, '::before');
+    return { tall: host.height, title: cover.content, ground: cover.backgroundColor };
+  });
+  expect(stand.tall).toBeGreaterThan(300);
+  expect(stand.title).toContain('le-pli');
+  expect(stand.ground).toBe('rgb(168, 64, 31)');
+  release();
+  await ready(page);
+  await expect(frame).not.toHaveClass(/flat/);
+});
+
+test('the book takes the same room before and after it goes live', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  let release!: () => void;
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route('**/packages/le-pli*/**', async (r) => { await held; await r.continue(); });
+  // Not waiting for the load event: the held library is part of it.
+  await page.goto(SITE + '/', { waitUntil: 'commit' });
+  await expect(page.locator('[data-hero-book] le-pli')).toBeVisible();
+  const before = (await book(page).boundingBox())!;
+  release();
+  await ready(page);
+  const after = (await book(page).boundingBox())!;
+  expect(Math.abs(after.height - before.height)).toBeLessThan(3);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(3);
+});
+
+// ---- type follows the page; pictures have sizes of their own ----
+
+for (const [width, height] of [[1024, 768], [1360, 900], [1920, 1080]] as const) {
+  test(`the first page holds the heading, two paragraphs and the first picture (${width}x${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await gotoHome(page);
+    await storyReady(page);
+    const first = page.locator('[data-hero-book] le-pli-page.story-page').first();
+    expect(await first.evaluate((el) => [...el.children].map((c) => c.localName))).toEqual(['h3', 'p', 'p', 'figure']);
+    await expect(first.locator('img')).toHaveAttribute('src', '/story/phones.svg');
+    expect(await first.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  });
+}
+
+test('the type is sized from the page, so a line holds about the same at any size', async ({ page }) => {
+  const measure = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await gotoHome(page);
+    await storyReady(page);
+    return page.locator('[data-hero-book] le-pli-page.story-page').first().evaluate((el) => {
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      return { size, ratio: el.clientWidth / size };
+    });
+  };
+  const small = await measure(1024, 768), large = await measure(1920, 1080);
+  expect(large.size).toBeGreaterThan(small.size);
+  expect(Math.abs(large.ratio - small.ratio)).toBeLessThan(1.5);
+});
+
+test('each picture has a size of its own, and none is wider than the text', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await gotoHome(page);
+  await storyReady(page);
+  const sizes = await page.locator('[data-hero-book] le-pli-page.story-page img').evaluateAll((els) =>
+    els.map((img) => {
+      const page = img.closest('le-pli-page')!, style = getComputedStyle(page);
+      const text = page.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return { src: img.getAttribute('src')!.split('/').pop()!, share: Math.round(((img as HTMLElement).offsetHeight / page.clientHeight) * 100), fits: (img as HTMLElement).offsetWidth <= text + 1 };
+    }));
+  expect(sizes.every((s) => s.fits)).toBe(true);
+  const share = Object.fromEntries(sizes.map((s) => [s.src, s.share]));
+  expect(share['phones.svg']).toBeLessThan(35);
+  expect(share['sketch.jpg']).toBeGreaterThan(55);
+  expect(new Set(sizes.map((s) => s.share)).size).toBeGreaterThanOrEqual(3);
 });

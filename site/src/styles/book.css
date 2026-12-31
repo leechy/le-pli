@@ -16,11 +16,44 @@
   grid-template-columns: 1fr 1fr;
   /* The same room a live book keeps around its pages. */
   padding: var(--le-pli-room, 24px 8px);
-  inline-size: 100%;
 }
 .book-frame.flat.flat-spread le-pli > le-pli-page { display: none; }
 .book-frame.flat.flat-spread le-pli > le-pli-page:nth-child(2),
 .book-frame.flat.flat-spread le-pli > le-pli-page:nth-child(3) { display: flex; }
+
+/* flat-cover: a closed book, as the live one starts: one board in the middle, with the book's title. The book
+   gives its colour in --cover; the title is its cover-title attribute. For the moment before the library takes
+   over. Where it never does, the frame is switched to flat-spread, so that the pages can be read. */
+.book-frame.flat.flat-cover le-pli {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  padding: var(--le-pli-room, 24px 8px);
+}
+.book-frame.flat.flat-cover le-pli > le-pli-page { display: none; }
+.book-frame.flat.flat-cover le-pli::before {
+  content: attr(cover-title);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 50%;
+  /* A board, not a page: boards reach past the 3:4 pages by 2.5% of a page's width at the top, the bottom and
+     the free edge (le-pli's cover-inset), so a board is 1.025 wide to 1.3833 tall. Same box as the live book. */
+  aspect-ratio: 1.025 / 1.3833;
+  background: var(--cover, #A8401F);
+  color: #F6EFE2;
+  font: 400 40px/1 'Viaoda Libre', Georgia, serif;
+}
+
+/* flat-story: the home page's book where it never goes live: its one served page, which holds the whole
+   story, as a column to read. */
+.book-frame.flat.flat-story le-pli { display: block; padding: var(--le-pli-room, 24px 8px); }
+.book-frame.flat.flat-story le-pli > le-pli-page {
+  display: block;
+  aspect-ratio: auto;
+  overflow: visible;
+  max-inline-size: 560px;
+  margin-inline: auto;
+}
 
 /* flat-all: every page, so that all of the content stays readable (the examples). */
 .book-frame.flat.flat-all le-pli {
@@ -29,6 +62,7 @@
 }
 
 @media (max-width: 700px) {
+  .book-frame.flat.flat-cover le-pli::before { inline-size: 100%; }
   .book-frame.flat.flat-spread le-pli { grid-template-columns: 1fr; }
   .book-frame.flat.flat-spread le-pli > le-pli-page:nth-child(3) { display: none; }
 }

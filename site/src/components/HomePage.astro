@@ -2,7 +2,7 @@
 // The home page body, shared by every language's index page so they never differ in structure.
 import Base from '../layouts/Base.astro';
 import HeroBook from './HeroBook.astro';
-import FrameworkSwitch from './FrameworkSwitch.astro';
+import WorksWith from './WorksWith.astro';
 import InstallCommand from './InstallCommand.astro';
 import CodeSample from './CodeSample.astro';
 import CapabilityGrid from './CapabilityGrid.astro';
@@ -16,22 +16,19 @@ const { locale } = Astro.props;
 ---
 <Base locale={locale} title={t(locale, 'home.title')}>
   <section class="wrap hero over-book">
-    <div class="eyebrow">{t(locale, 'home.eyebrow')}</div>
     <h1>{t(locale, 'home.headline')}</h1>
     <p class="lead">{t(locale, 'home.lead')}</p>
   </section>
 
   <section class="wrap book">
     <HeroBook locale={locale} />
+    <p class="about over-book" data-about>{t(locale, 'home.about')}</p>
     <div class="start over-book">
-      <div class="use">
-        <div class="eyebrow">{t(locale, 'home.useWith')}</div>
-        <FrameworkSwitch label={t(locale, 'home.useWith')} />
-      </div>
       <div class="go">
         <a class="button-primary" href={localePath(locale, '/guide/')}>{t(locale, 'home.getStarted')}</a>
         <InstallCommand />
       </div>
+      <WorksWith locale={locale} />
     </div>
   </section>
 
@@ -50,7 +47,7 @@ const { locale } = Astro.props;
       <a class="link-arrow" href={localePath(locale, '/guide/')}>{t(locale, 'home.project.link')}</a>
     </div>
     <div class="sample">
-      <CodeSample label={t(locale, 'home.useWith')} />
+      <CodeSample label={t(locale, 'home.useWith')} soon={t(locale, 'home.soon')} />
     </div>
   </section>
 
@@ -70,11 +67,20 @@ const { locale } = Astro.props;
   }
   h1 { font-size: clamp(52px, 8vw, 112px); max-inline-size: 980px; }
   h2 { font-size: clamp(38px, 5vw, 60px); max-inline-size: 620px; }
-  .lead { max-inline-size: 620px; font-size: 19px; line-height: 1.55; color: var(--muted); }
+  .lead { max-inline-size: 620px; font-size: 21px; line-height: 1.5; color: var(--muted); }
+  /* What the pages are, said where it can be tried: right under the book. */
+  .about {
+    max-inline-size: 620px;
+    margin-inline: auto;
+    padding-block-start: 28px;
+    text-align: center;
+    font-size: 19px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
 
   .book { padding-block-start: 0; }
-  .start { display: flex; flex-direction: column; align-items: center; gap: 28px; padding-block-start: 28px; }
-  .use { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .start { display: flex; flex-direction: column; align-items: center; gap: 18px; padding-block-start: 28px; }
   .go { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px; }
 
   .block { padding-block-start: 112px; }

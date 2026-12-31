@@ -21,7 +21,7 @@ test('the source panel shows exactly what runs', async ({ page }) => {
   await open(page, 'spread');
   await expect.poll(() => count(page)).toBe(8);
   const shown = await page.locator('[data-source] pre').innerText();
-  expect(shown).toContain(`import 'le-pli-element/define';`);
+  expect(shown).toContain(`import 'le-pli/define';`);
   expect(shown).toContain('<le-pli display="spread" paper="book" page="1" scroll-through>');
   expect(shown).toContain('<style>');
   // Every page of the running book appears in the shown source, in order.
@@ -224,9 +224,9 @@ test('no page of a book is sized in viewport units', async () => {
   for (const slug of readdirSync('site/src/examples/')) {
     expect(strip(readFileSync(`site/src/examples/${slug}/book.css`, 'utf8')), slug).not.toMatch(/\d(vw|vh|vmin|vmax)\b/);
   }
-  // The hero's pages: every rule for .leaf or .cover.
+  // The hero's pages: every rule for .story-page.
   const hero = strip(readFileSync('site/src/components/HeroBook.astro', 'utf8'));
-  const rules = [...hero.matchAll(/\.(?:leaf|cover)[^{]*\{[^}]*\}/g)].map((m) => m[0]);
+  const rules = [...hero.matchAll(/\.story-page[^{]*\{[^}]*\}/g)].map((m) => m[0]);
   expect(rules.length).toBeGreaterThan(3);
   for (const rule of rules) expect(rule).not.toMatch(/\d(vw|vh|vmin|vmax)\b/);
 });

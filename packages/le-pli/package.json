@@ -1,24 +1,79 @@
 {
   "name": "le-pli",
-  "version": "0.0.0",
-  "description": "Realistic page turning for the web: HTML pages bent like paper in WebGL. The framework-free core.",
+  "version": "0.1.0",
+  "description": "Realistic page turning for the web: <le-pli>, a book of HTML pages that bend like paper (WebGL).",
+  "keywords": [
+    "page flip",
+    "page turn",
+    "flipbook",
+    "book",
+    "pages",
+    "paper",
+    "web component",
+    "custom element",
+    "react",
+    "webgl",
+    "epub",
+    "reader"
+  ],
+  "homepage": "https://le-pli.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leechy/le-pli.git",
+    "directory": "packages/le-pli"
+  },
+  "bugs": {
+    "url": "https://github.com/leechy/le-pli/issues"
+  },
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/define.ts",
+    "./dist/define.js",
+    "./src/react.ts",
+    "./dist/react.js"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./define": {
+      "types": "./dist/define.d.ts",
+      "import": "./dist/define.js"
+    },
     "./autoplay": {
       "types": "./dist/autoplay.d.ts",
       "import": "./dist/autoplay.js"
+    },
+    "./boot": {
+      "types": "./dist/boot.d.ts",
+      "import": "./dist/boot.js"
+    },
+    "./core": {
+      "types": "./dist/core.d.ts",
+      "import": "./dist/core.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
     }
   },
-  "license": "ISC",
+  "license": "MIT",
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json"
-  }
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "boot": "node --experimental-strip-types scripts/make-boot.mjs",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "author": "leechy"
 }

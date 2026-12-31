@@ -17,7 +17,7 @@ let library: Promise<boolean> | undefined;
  * run or did not arrive; it is loaded on its own so that either costs the page only the turning.
  */
 export function loadLibrary(): Promise<boolean> {
-  library ??= canDraw() ? import('le-pli-element/define').then(() => true, () => false) : Promise.resolve(false);
+  library ??= canDraw() ? import('le-pli/define').then(() => true, () => false) : Promise.resolve(false);
   return library;
 }
 
