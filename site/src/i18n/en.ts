@@ -94,6 +94,10 @@ export const en = {
   'ex.next': 'Next example',
   'home.worksWith': 'Works with',
   'home.soon': 'soon',
+  'guide.nav': 'Guide pages',
+  'guide.next': 'Next',
+  'guide.frameworks': 'Frameworks',
+  'guide.afterLast': 'See the examples',
 };
 
 export type Key = keyof typeof en;

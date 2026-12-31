@@ -1,0 +1,108 @@
+---
+// One page of the guide: the list of pages beside it, the text, and where to go next. Shared by every language.
+import { render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { frameworks } from '../data/frameworks';
+import { guidePages } from '../lib/guide';
+import { localePath, t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+  name: string;
+}
+const { locale, name } = Astro.props;
+const pages = await guidePages(locale);
+const at = pages.findIndex((p) => p.name === name);
+const here = pages[at];
+const next = pages[at + 1];
+const { Content } = await render(here.entry);
+const general = pages.filter((p) => !p.entry.data.framework);
+const perFramework = pages.filter((p) => p.entry.data.framework);
+const soon = frameworks.filter((f) => f.soon);
+---
+<Base locale={locale} title={`${here.entry.data.title} — le-pli`}>
+  <div class="wrap guide">
+    <nav class="pages" aria-label={t(locale, 'guide.nav')} data-guide-nav>
+      <ul>
+        {general.map((p) => (
+          <li><a href={localePath(locale, p.path)} aria-current={p.name === name ? 'page' : undefined}>{p.entry.data.nav}</a></li>
+        ))}
+      </ul>
+      <p class="eyebrow">{t(locale, 'guide.frameworks')}</p>
+      <ul>
+        {perFramework.map((p) => (
+          <li><a href={localePath(locale, p.path)} aria-current={p.name === name ? 'page' : undefined}>{p.entry.data.nav}</a></li>
+        ))}
+        {soon.map((f) => (
+          <li><span class="later" data-soon>{f.label} <span class="soon">{t(locale, 'home.soon')}</span></span></li>
+        ))}
+      </ul>
+    </nav>
+    <article data-guide-article>
+      <header>
+        <h1>{here.entry.data.title}</h1>
+        <p class="lead">{here.entry.data.lead}</p>
+      </header>
+      <div class="text"><Content /></div>
+      <footer>
+        {next
+          ? <a class="link-arrow" data-guide-next href={localePath(locale, next.path)}>{t(locale, 'guide.next')}: {next.entry.data.nav}</a>
+          : <a class="link-arrow" data-guide-next href={localePath(locale, '/examples/')}>{t(locale, 'guide.afterLast')}</a>}
+      </footer>
+    </article>
+  </div>
+</Base>
+
+<style>
+  .guide {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 720px);
+    gap: 72px;
+    align-items: start;
+    padding-block: 56px 24px;
+  }
+  .pages { position: sticky; inset-block-start: 24px; font-size: 15px; }
+  .pages ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .pages .eyebrow { margin-block: 24px 6px; font-size: 12px; }
+  /* A frame, as the header is: plain text, accent for where you are and on hover. */
+  .pages a, .pages .later { display: flex; align-items: center; min-block-size: 40px; text-decoration: none; }
+  .pages a { color: var(--fg); }
+  .pages a:hover, .pages a[aria-current="page"] { color: var(--accent); }
+  .pages .later { color: var(--muted); gap: 0.5em; }
+  .soon { font-size: 0.8em; letter-spacing: 0.04em; text-transform: uppercase; }
+
+  article { min-inline-size: 0; }
+  header { display: flex; flex-direction: column; gap: 20px; margin-block-end: 40px; }
+  h1 { font-size: clamp(44px, 6vw, 72px); }
+  .lead { font-size: 19px; line-height: 1.55; color: var(--muted); }
+  footer { margin-block-start: 56px; padding-block-start: 24px; border-block-start: 1px solid var(--line); }
+
+  .text :global(h2) { font-size: 36px; margin-block: 56px 16px; }
+  .text :global(h3) { font-family: inherit; font-size: 19px; font-weight: 700; line-height: 1.3; margin-block: 32px 8px; }
+  .text :global(p), .text :global(ul), .text :global(ol) { margin-block: 0 16px; }
+  .text :global(ul), .text :global(ol) { padding-inline-start: 1.2em; }
+  .text :global(li) { margin-block-end: 6px; }
+  /* (no ligatures: => is to be read as it is typed) */
+  .text :global(code) { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.88em; font-variant-ligatures: none; }
+  .text :global(:not(pre) > code) { background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 0.1em 0.35em; overflow-wrap: anywhere; }
+  .text :global(pre) {
+    margin-block: 0 24px;
+    padding: 20px 24px;
+    background: var(--code);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.75;
+    overflow-x: auto;
+  }
+  .text :global(pre code) { font-size: inherit; }
+  .text :global(blockquote) { margin: 0 0 24px; padding-inline-start: 20px; border-inline-start: 2px solid var(--line); color: var(--muted); }
+
+  @media (max-width: 900px) {
+    .guide { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block-start: 24px; }
+    .pages { position: static; border-block-end: 1px solid var(--line); padding-block-end: 16px; }
+    .pages ul { flex-direction: row; flex-wrap: wrap; column-gap: 20px; }
+    .pages .eyebrow { margin-block: 8px 0; }
+    .text :global(pre) { padding: 16px; font-size: 13px; }
+  }
+</style>

@@ -19,9 +19,9 @@ test('one install command for every framework, and no switch beside it', async (
 test('under the book: what it works with, and what is still to come', async ({ page }) => {
   await gotoHome(page);
   const line = page.locator('[data-works-with]');
-  for (const name of ['Web Components', 'React', 'Angular', 'Vue', 'Svelte']) await expect(line).toContainText(name);
+  for (const name of ['Web Components', 'React', 'Angular', 'Vue', 'Svelte', 'Solid']) await expect(line).toContainText(name);
   const soon = await line.locator('[data-soon]').evaluateAll((els) => els.map((e) => e.textContent!.replace(/\s+/g, ' ').trim()));
-  expect(soon).toEqual(['Vue soon', 'Svelte soon']);
+  expect(soon).toEqual(['Vue soon', 'Svelte soon', 'Solid soon']);
 });
 
 test('the element is the sample shown first', async ({ page }) => {
@@ -51,11 +51,11 @@ test('Angular: the web component as it is', async ({ page }) => {
   await expect(code(page)).toContainText('<le-pli ');
 });
 
-test('Vue and Svelte are marked soon and cannot be chosen', async ({ page }) => {
+test('Vue, Svelte and Solid are marked soon and cannot be chosen', async ({ page }) => {
   await gotoHome(page);
   await settled(page);
   const before = await code(page).textContent();
-  for (const id of ['vue', 'svelte']) {
+  for (const id of ['vue', 'svelte', 'solid']) {
     await expect(tab(page, id)).toBeDisabled();
     await expect(tab(page, id)).toContainText('soon');
     await tab(page, id).click({ force: true });
