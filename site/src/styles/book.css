@@ -44,6 +44,17 @@
   font: 400 40px/1 'Viaoda Libre', Georgia, serif;
 }
 
+/* flat-story: the home page's book where it never goes live: its one served page, which holds the whole
+   story, as a column to read. */
+.book-frame.flat.flat-story le-pli { display: block; padding: var(--le-pli-room, 24px 8px); }
+.book-frame.flat.flat-story le-pli > le-pli-page {
+  display: block;
+  aspect-ratio: auto;
+  overflow: visible;
+  max-inline-size: 560px;
+  margin-inline: auto;
+}
+
 /* flat-all: every page, so that all of the content stays readable (the examples). */
 .book-frame.flat.flat-all le-pli {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
