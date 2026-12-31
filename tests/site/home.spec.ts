@@ -70,3 +70,48 @@ test('nothing is set in Viaoda Libre below 32px', async ({ page }) => {
     }).map((el) => el.textContent!.trim().slice(0, 30)));
   expect(small).toEqual([]);
 });
+
+// ---- what the home page says, top to bottom ----
+
+test('the headline is the motto, with one plain line under it saying what this is', async ({ page }) => {
+  await gotoHome(page);
+  await expect(page.locator('h1')).toHaveText('Great animation is invisible physics');
+  await expect(page.locator('.hero .lead')).toHaveText('A small library for realistic page turns.');
+  await expect(page.locator('.hero .eyebrow')).toHaveCount(0);
+  await expect(page).toHaveTitle(/le-pli/);
+});
+
+test('the Russian home page says the same in Russian', async ({ page }) => {
+  await gotoHome(page, '/ru/');
+  await expect(page.locator('h1')).toHaveText('Хорошая анимация — это невидимая физика');
+  await expect(page.locator('.hero .lead')).toContainText('перелистывания страниц');
+});
+
+test('what the pages are is said under the book, above the framework switch', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await gotoHome(page);
+  const about = page.locator('[data-about]');
+  await expect(about).toContainText('Your pages stay ordinary HTML');
+  const pagesBottom = await page.locator('[data-hero-book] le-pli').evaluate((el) => {
+    const host = el.getBoundingClientRect(), first = el.querySelector('le-pli-page')!.getBoundingClientRect();
+    return host.top + window.scrollY + (host.height + first.height) / 2;
+  });
+  const y = (await about.boundingBox())!.y + await page.evaluate(() => 0);
+  expect(await top(page, '[data-about]')).toBeGreaterThan(pagesBottom);
+  expect(await top(page, '[data-framework-switch]')).toBeGreaterThan(await top(page, '[data-about]'));
+  expect(y).toBeGreaterThan(0);
+});
+
+test('the text in the book can be selected, as the page says it can', async ({ page }) => {
+  await gotoHome(page);
+  const book = page.locator('[data-hero-book] le-pli');
+  await expect.poll(() => book.evaluate((el: any) => el.pageCount ?? 0)).toBeGreaterThan(2);
+  expect(await book.evaluate((el: any) => el.interaction)).toBe('select');
+  // On a page of text: selecting is allowed there.
+  // WebKit answers under its prefixed name.
+  const selectable = await page.locator('[data-hero-book] le-pli-page.leaf p').first().evaluate((el) => {
+    const style = getComputedStyle(el) as CSSStyleDeclaration & { webkitUserSelect?: string };
+    return [style.userSelect, style.webkitUserSelect];
+  });
+  expect(selectable).toContain('text');
+});

@@ -20,7 +20,9 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
   <div class="desk">
     {/* It starts closed: a closed book lies in the middle and moves aside as its cover opens, which the
         turning by itself shows a moment after the page loads. */}
-    <le-pli display="spread" paper="book" scroll-through page-numbers
+    {/* interaction="select": the text on the pages can be selected, as the line under the book says. A leaf is
+        still taken by the blank of a page, by its edge, and from beside the book. */}
+    <le-pli display="spread" paper="book" interaction="select" scroll-through page-numbers
       cover-title="le-pli" cover-color="#A8401F" style="--cover: #A8401F">
       {inside.map((p) => (
         <le-pli-page class="leaf">
@@ -50,7 +52,8 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
   .desk {
     --room-block: 130px;
     --room-inline: 170px;
-    --gap: 28px;
+    /* Enough that the cover, which rises above the pages as it opens, does not pass over the line of text above. */
+    --gap: 60px;
     display: flex;
     justify-content: center;
     /* The book's own layers stay inside the desk, below the neighbours that overlap its room. */
