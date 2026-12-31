@@ -1,0 +1,25 @@
+---
+// One line under the install command: what le-pli works with today, and what is still to come.
+import { frameworks } from '../data/frameworks';
+import { t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+---
+<p class="works" data-works-with>
+  <span class="label">{t(locale, 'home.worksWith')}</span>
+  {frameworks.map((f, i) => (
+    <Fragment>
+      {f.soon ? <span data-soon>{f.label} <span class="soon">{t(locale, 'home.soon')}</span></span> : <span>{f.label}</span>}{i < frameworks.length - 1 && <span class="dot" aria-hidden="true"> · </span>}
+    </Fragment>
+  ))}
+</p>
+
+<style>
+  .works { font-size: 15px; color: var(--muted); text-align: center; }
+  .label { margin-inline-end: 0.6em; }
+  .works > span:not(.label):not(.dot):not([data-soon]) { color: var(--fg); }
+  .soon { font-size: 0.8em; letter-spacing: 0.04em; text-transform: uppercase; }
+</style>
