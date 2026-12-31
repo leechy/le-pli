@@ -1,5 +1,5 @@
 // A bare book on a canvas for tests/view: six solid-coloured pages, createBook + createView, spread display.
-import { canCaptureInCanvas, createBook, createView, layoutBook, parseRoom } from 'le-pli';
+import { canCaptureInCanvas, createBook, createView, layoutBook, parseRoom } from 'le-pli/core';
 
 const COLORS = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff'];
 const host = document.getElementById('host')!, canvas = host.querySelector('canvas')!;

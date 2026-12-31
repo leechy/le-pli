@@ -1,7 +1,7 @@
 // A sketch, not the library: how a jump over many pages (goToPage) could look.
 // Leaves here follow drawn curves, not the paper model, so that a bundle never tangles and hundreds cost what ten do.
-import 'le-pli-element/define';
-import { canCaptureInCanvas, createCapturer, layoutBook, type Layer, type PageCapture } from 'le-pli';
+import 'le-pli/define';
+import { canCaptureInCanvas, createCapturer, layoutBook, type Layer, type PageCapture } from 'le-pli/core';
 import { LOOK_RAISED, createSheetRenderer, type Sheet } from '../packages/le-pli/src/render/sheet-renderer';
 import { makeBook, scaleType } from './book-pages';
 

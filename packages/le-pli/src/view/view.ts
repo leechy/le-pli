@@ -7,6 +7,7 @@ import type { PageCapture, Size } from '../capture/types';
 import { watchElement } from '../capture/watch';
 import { offCentre, type Answer, type Book, type Direction, type Frame, type Hand, type JumpOptions, type PointerKind, type Touch } from '../book';
 import { underPoint } from './under';
+import { GUTTER } from '../render/gutter';
 import { LOOK_RAISED, SHOW_THROUGH, createSheetRenderer, type Highlight, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
 
 export interface ViewSize {
@@ -72,11 +73,7 @@ export interface View {
 
 /** A cover's board: some 1.5 mm of a page 16 cm wide. */
 export const BOARD = 0.009;
-/**
- * How dark a page gets toward the spine, by its paper: thin leaves of a flat pile hardly go down to it, a sewn book's do.
- * Boards do not bend at all.
- */
-export const GUTTER: Record<string, number> = { newspaper: 0.07, magazine: 0.1, book: 0.13, card: 0.05, hard: 0 };
+export { GUTTER };
 
 /** What changes the look of a page without changing its elements. */
 const STIRS = ['input', 'change', 'scroll', 'toggle'] as const;

@@ -54,8 +54,8 @@ void main() {
   vLight = 1.0 - 0.35 * (1.0 - abs(normalize(aNormal).z));
 }`;
 
-/** The shade by the spine: its colour, and how far it reaches, as a fraction of the page's width. */
-export const GUTTER_TINT = [60, 40, 0] as const, GUTTER_WIDTH = 0.09;
+import { GUTTER_TINT, GUTTER_WIDTH } from './gutter';
+export { GUTTER_TINT, GUTTER_WIDTH };
 
 /** Points evenly over a disc of radius 1 and how much each counts (1 in all). */
 const SPIRAL = ((n: number): [number, number, number][] => {

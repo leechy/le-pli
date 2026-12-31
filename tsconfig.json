@@ -18,14 +18,20 @@
       "le-pli": [
         "./packages/le-pli/src/index.ts"
       ],
+      "le-pli/define": [
+        "./packages/le-pli/src/define.ts"
+      ],
       "le-pli/autoplay": [
         "./packages/le-pli/src/autoplay.ts"
       ],
-      "le-pli-element": [
-        "./packages/le-pli-element/src/index.ts"
+      "le-pli/boot": [
+        "./packages/le-pli/src/boot.ts"
       ],
-      "le-pli-element/define": [
-        "./packages/le-pli-element/src/define.ts"
+      "le-pli/core": [
+        "./packages/le-pli/src/core.ts"
+      ],
+      "le-pli/react": [
+        "./packages/le-pli/src/react.ts"
       ]
     }
   },

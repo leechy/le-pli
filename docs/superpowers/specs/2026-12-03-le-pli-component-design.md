@@ -80,14 +80,17 @@ work for all of those frameworks, and people install only the package for their 
 
 ## Approaches considered
 
-1. **Native components on a shared core** (taken, the owner's choice). Each framework component renders its own
-   canvas with the pages inside it (or beside it, without HTML-in-Canvas), handles props, events and lifecycle its
-   own way, and calls the shared core for everything else. Owning the canvas means the pages are the component's own
-   children: there is nothing to move into a canvas. The cost — the DOM part written once per framework — is kept
-   small by putting all the rest in the core and covering it with tests.
-2. **Framework components as wrappers around the web component.** One DOM implementation, but every framework user
-   gets a foreign element with string attributes, retargeted events and a shadow root in the way of styling and
-   server rendering. Rejected.
+1. **Native components on a shared core** (taken at first, the owner's choice; given up on 2026-12-31, see 2). Each
+   framework component renders its own canvas with the pages inside it and calls the shared core for the rest.
+2. **Framework components as wrappers around the web component** (taken on 2026-12-31, the owner's decision). By then
+   `<le-pli>` had grown what no framework should write again: the slots, the made covers and endpapers, page numbers,
+   the shade by the spine, the closed book in the middle. Measured (Chrome, a book of 14 pages, built packages): of the
+   17 ms it takes to bring a book up, the web component itself (its shadow root and slots) takes 0.1 ms, 1 ms on a
+   processor six times slower; the rest (WebGL, sizes, styles, the paper) a native component would do as well. What a
+   reader does see with a custom element is the page before the scripts have come: an unknown element, its pages one
+   under another. That is answered once, for every framework and for plain HTML (see "Before the library has loaded").
+   A wrapper is a component of its framework in every way a user sees (props, events, types, children); should a
+   native one ever be wanted, it can take the wrapper's place without a change in anybody's code.
 3. **Only the web component.** Least work; every framework user writes the same glue and types. Rejected.
 
 ## Design
@@ -206,19 +209,55 @@ or `perspective` applies from the next turn (perspective at once at rest).
 
 ### Packaging
 
-A monorepo (npm workspaces) publishing one package per audience, so people install only their framework's code:
+One package for everybody, `le-pli`, with a way in for each use (`exports`); decided on 2026-12-31, when the name was
+free on npm. A separate package for each framework was tried first (`le-pli-react`, for a day) and given up, the
+owner's decision: one install and one name, a wrapper is always of the book's own version, one thing to publish. What it
+costs: a framework is an optional peer dependency, so nobody is warned of one too old; and Angular's own library
+format does not live in such a package. Angular needs no wrapper: it takes custom elements as they are
+(`CUSTOM_ELEMENTS_SCHEMA`), and gets a page of documentation.
 
-- `le-pli` — the core: `paper`, `book`, `capture`, `render`, `view`. No framework, no side effects, safe to
-  import on a server. Every component package depends on it.
-- `le-pli-element` — `<le-pli>` and `<le-pli-page>` (this step), with a `define` entry that registers them.
-- Later, one each, with the framework as a peer dependency and built with the framework's own packaging tool where
-  it has one: `le-pli-react` (also usable from Preact through `preact/compat`; a native Preact package only if that
-  proves insufficient), `le-pli-vue`, `le-pli-svelte` (svelte-package), `le-pli-solid`, `le-pli-angular`
-  (ng-packagr).
+- `le-pli` — the classes and types of `<le-pli>` and `<le-pli-page>` (`src/element/`); `le-pli/define` registers them.
+  `le-pli/autoplay`, `le-pli/boot`. The core (`paper`, `book`, `capture`, `render`, `view`) is `le-pli/core`, for
+  whoever builds on it. (Until 2026-12-31 the core was the package `le-pli` and the element `le-pli-element`.)
+- `le-pli/react` — `<LePli>` and `<LePliPage>`, React 18 and later (an optional peer dependency); 1.4 kB gzipped.
+  - Properties go to the element as its attributes, by their names there (`coverTitle` → `cover-title`): the same on
+    a server as in the browser, and what the start before the library reads. `look`, an object, is set as a property.
+  - `onPageChange`, `onTurnStart`, `onTurnEnd` get the detail of the element's DOM events (`pagechange`, `turnstart`,
+    `turnend`): not React's synthetic events. `page` with `onPageChange` is a controlled value; `ref` is the element,
+    with `next()`, `prev()`, `goToPage()`.
+  - The pages are React's own children: the book never moves or rewrites them, sees what React changes in them, and
+    events on what is in them are React's as anywhere.
+  - Rendered on a server it puts the rules and the start script beside the book; made in the browser, nothing. It
+    registers the elements when it is loaded (in the browser only). The file begins with `'use client'`.
+  - The book may be at work before React has taken the server's markup over (it marks pages with `drawable`), and the
+    start script marks the book: the wrapper tells React not to mind either (`suppressHydrationWarning`).
+- Then `le-pli/vue` and `le-pli/svelte`: wrappers of the same kind.
+- `le-pli-foliate` — books set by foliate-js (its own design note): a package of its own, for what it brings with it.
 
-This step sets up the workspace with the first two packages; the rest only need to fit into it. Each package is ES
-modules with type declarations. Package names are checked for availability on npm before the first publish; a
-scope (`@le-pli/…`) is the fallback.
+Each package is ES modules with type declarations. Before the first publish: a licence file, a README for npm, and an
+install tried in an empty project.
+
+### Before the library has loaded
+
+A page rendered on a server shows the book before any script has come. `le-pli/boot` puts it in its place then:
+
+- `BOOT_CSS`, rules for `le-pli:not(:defined)`: the book is a block, its pages are not shown.
+- `bootScript()`, the text of a small script (the function in `src/element/boot-fn.ts`, kept as written in
+  `boot-text.ts`: a build of the site may change running code into something that no longer stands alone) to put in
+  the page right after the book (a wrapper does it; plain HTML
+  takes one `<script>`). It works out the layout as the element will (the same arithmetic, in whole px) and writes
+  rules for that one book: its height where the book sets it, the open pages where they will lie, the shade by the
+  spine. Rules alone cannot: the layout rounds to whole px and takes the smaller of two sizes, and a book cannot
+  measure itself in CSS.
+- Once the element is defined none of it applies. The tests (`tests/element/boot.spec.ts`) take over thirty books
+  (odd and even sizes, a height of their own or the box's, one page, room, covers, another aspect) and hold the two
+  together: no box moves, and the picture before is the picture after.
+- Shown before the library: the box, the open pages of a book without boards, the author's own cover, the shade, and
+  for a cover made from attributes a board of its colour. With the library come that cover's words, page numbers, the
+  boards round the pages (such a book shows only its cover before), the other half standing beside one page.
+- It writes one attribute on the book (`data-le-pli-boot`) and a `<style>` in the head: a wrapper tells its framework
+  not to mind (React: `suppressHydrationWarning` on the book). A site with a strict CSP gives the script its nonce, or
+  goes without: then the book has no place until the library comes.
 
 ### The stand
 

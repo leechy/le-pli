@@ -53,7 +53,7 @@ export function exampleSource(example: Example): string {
   const { html, css } = exampleFiles(example.slug);
   // An example whose point is its script has a script.txt; the markup and styles still come from its two files.
   return [
-    file(example.slug, 'script.txt')?.trim() ?? `import 'le-pli-element/define';`,
+    file(example.slug, 'script.txt')?.trim() ?? `import 'le-pli/define';`,
     '',
     `<le-pli${attributes(example.attrs)}>`,
     indent(html),

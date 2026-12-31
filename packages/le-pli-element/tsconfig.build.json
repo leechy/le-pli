@@ -1,8 +1,0 @@
-{
-  "compilerOptions": {
-    "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler", "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "strict": true, "skipLibCheck": true, "types": [],
-    "declaration": true, "emitDeclarationOnly": true, "outDir": "dist", "rootDir": "src"
-  },
-  "include": ["src"]
-}

@@ -1,7 +1,8 @@
 // <le-pli>: a book of <le-pli-page> children that turn like paper. All the book's logic is in the core (`le-pli`):
 // this element only builds its shadow root, reads its attributes and properties, follows its size and children,
 // and turns the book's notifications into DOM events. It never writes to its children or to its own attributes.
-import { BOARD, GUTTER_TINT, GUTTER_WIDTH, OPENING, SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Hand, type Inset, type Interaction, type JumpOptions, type Look, type Section, type View } from 'le-pli';
+// (boot-fn.ts lays the book out before this file has loaded: what is changed here in where things lie is to be changed there.)
+import { BOARD, GUTTER_TINT, GUTTER_WIDTH, OPENING, SHOW_THROUGH, canCaptureInCanvas, createBook, createView, layoutBook, parseRoom, shown, spreadOf, type Book, type Display, type Hand, type Inset, type Interaction, type JumpOptions, type Look, type Section, type View } from '../core';
 import { Base, upgradeProperties } from './base';
 import { addStyles, makeCover, type Cover, type Dress } from './dress';
 import type { LePliPageElement } from './le-pli-page';
