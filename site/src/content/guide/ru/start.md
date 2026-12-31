@@ -42,6 +42,32 @@ import { define } from 'le-pli';
 define();
 ```
 
+## Без сборщика
+
+Собирать ничего не нужно. Пакет состоит из обычных ES-модулей, поэтому страница может взять его прямо с CDN:
+
+```html
+<!doctype html>
+<script type="module" src="https://cdn.jsdelivr.net/npm/le-pli@0.1.0/dist/define.js"></script>
+
+<le-pli>
+  <le-pli-page>A page is any markup</le-pli-page>
+  <le-pli-page>…and so is the next</le-pli-page>
+</le-pli>
+```
+
+Это вся страница целиком. Версия в адресе указана намеренно: страница с закреплённой версией продолжит работать, когда выйдет следующая.
+
+Остальные входы пакета лежат файлами в той же папке, например `autoplay.js`:
+
+```html
+<script type="module">
+  import { createAutoplay } from 'https://cdn.jsdelivr.net/npm/le-pli@0.1.0/dist/autoplay.js';
+
+  createAutoplay(document.querySelector('le-pli'));
+</script>
+```
+
 ## Размер
 
 `<le-pli>` — блочный элемент: он занимает ширину места, куда его поставили. Высоту он считает сам по форме страницы, поэтому обычно достаточно задать ширину.

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { SITE } from '../helpers/site';
 
 const PAGES = ['', 'book/', 'react/', 'angular/'];
@@ -101,4 +102,12 @@ for (const slug of PAGES) {
 test('each guide page ends with where to go next', async ({ page }) => {
   await open(page);
   await expect(page.locator('[data-guide-next]')).toHaveAttribute('href', '/guide/book/');
+});
+
+test('without a bundler: the address on the CDN names the version that is published', async ({ page }) => {
+  const { version } = JSON.parse(readFileSync('packages/le-pli/package.json', 'utf8'));
+  for (const prefix of ['', '/ru']) {
+    await open(page, '', prefix);
+    await expect(article(page)).toContainText(`<script type="module" src="https://cdn.jsdelivr.net/npm/le-pli@${version}/dist/define.js"></script>`);
+  }
 });
