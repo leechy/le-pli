@@ -29,16 +29,16 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-test('the framework switch and Get started sit below the book, in that order', async ({ page }) => {
+test('Get started and what it works with sit below the book, in that order', async ({ page }) => {
   await gotoHome(page);
   // Below the pages. (The book's own box is taller: it keeps room for a lifted sheet, under its neighbours.)
   const pagesBottom = await page.locator('[data-hero-book] le-pli').evaluate((el) => {
     const host = el.getBoundingClientRect(), first = el.querySelector('le-pli-page')!.getBoundingClientRect();
     return host.top + window.scrollY + (host.height + first.height) / 2;
   });
-  expect(await top(page, '[data-framework-switch]')).toBeGreaterThan(pagesBottom);
-  expect(await top(page, '.button-primary')).toBeGreaterThan(await top(page, '[data-framework-switch]'));
-  expect(await top(page, '[data-capability]')).toBeGreaterThan(await top(page, '.button-primary'));
+  expect(await top(page, '[data-works-with]')).toBeGreaterThan(pagesBottom);
+  expect(await top(page, '[data-works-with]')).toBeGreaterThan(await top(page, '.button-primary'));
+  expect(await top(page, '[data-capability]')).toBeGreaterThan(await top(page, '[data-works-with]'));
   expect(await top(page, '[data-code-sample]')).toBeGreaterThan(await top(page, '[data-capability]'));
   expect(await top(page, '[data-lab-teaser]')).toBeGreaterThan(await top(page, '[data-code-sample]'));
 });
@@ -87,7 +87,7 @@ test('the Russian home page says the same in Russian', async ({ page }) => {
   await expect(page.locator('.hero .lead')).toContainText('перелистывания страниц');
 });
 
-test('what the pages are is said under the book, above the framework switch', async ({ page }) => {
+test('what the pages are is said under the book, above Get started', async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 900 });
   await gotoHome(page);
   const about = page.locator('[data-about]');
@@ -98,7 +98,7 @@ test('what the pages are is said under the book, above the framework switch', as
   });
   const y = (await about.boundingBox())!.y + await page.evaluate(() => 0);
   expect(await top(page, '[data-about]')).toBeGreaterThan(pagesBottom);
-  expect(await top(page, '[data-framework-switch]')).toBeGreaterThan(await top(page, '[data-about]'));
+  expect(await top(page, '.button-primary')).toBeGreaterThan(await top(page, '[data-about]'));
   expect(y).toBeGreaterThan(0);
 });
 

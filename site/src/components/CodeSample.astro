@@ -5,12 +5,14 @@ import { defaultFramework } from '../data/frameworks';
 
 interface Props {
   label: string;
+  /** The word for a framework that is still to come. */
+  soon: string;
 }
-const { label } = Astro.props;
+const { label, soon } = Astro.props;
 ---
 <div class="sample" data-code-sample>
   <div class="tabs" role="group" aria-label={label}>
-    <FrameworkButtons />
+    <FrameworkButtons soon={soon} />
   </div>
   <pre class="mono" translate="no" tabindex="0">{defaultFramework.code}</pre>
 </div>

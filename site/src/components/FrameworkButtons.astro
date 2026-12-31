@@ -1,10 +1,23 @@
 ---
-// The row of framework buttons, used by the switch under the book and by the code sample's tabs.
+// The tabs of a code sample: one per framework. One that is still to come is named and cannot be chosen.
 import { defaultFramework, frameworks } from '../data/frameworks';
+
+interface Props {
+  soon: string;
+}
+const { soon } = Astro.props;
 ---
 {frameworks.map((f) => (
-  <button class="control" type="button" data-framework={f.id} aria-pressed={f.id === defaultFramework.id ? 'true' : 'false'}>{f.label}</button>
+  <button class="control" type="button" data-framework={f.id} disabled={f.soon} aria-pressed={f.id === defaultFramework.id ? 'true' : 'false'}>
+    {f.label}{f.soon && <span class="soon">{soon}</span>}
+  </button>
 ))}
+
+<style>
+  .soon { margin-inline-start: 0.5em; font-size: 0.8em; letter-spacing: 0.04em; text-transform: uppercase; }
+  button[disabled] { cursor: default; opacity: 0.7; }
+  button[disabled]:hover { color: var(--muted); }
+</style>
 
 <script>
   import '../lib/framework';

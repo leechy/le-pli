@@ -2,7 +2,7 @@
 // The home page body, shared by every language's index page so they never differ in structure.
 import Base from '../layouts/Base.astro';
 import HeroBook from './HeroBook.astro';
-import FrameworkSwitch from './FrameworkSwitch.astro';
+import WorksWith from './WorksWith.astro';
 import InstallCommand from './InstallCommand.astro';
 import CodeSample from './CodeSample.astro';
 import CapabilityGrid from './CapabilityGrid.astro';
@@ -24,14 +24,11 @@ const { locale } = Astro.props;
     <HeroBook locale={locale} />
     <p class="about over-book" data-about>{t(locale, 'home.about')}</p>
     <div class="start over-book">
-      <div class="use">
-        <div class="eyebrow">{t(locale, 'home.useWith')}</div>
-        <FrameworkSwitch label={t(locale, 'home.useWith')} />
-      </div>
       <div class="go">
         <a class="button-primary" href={localePath(locale, '/guide/')}>{t(locale, 'home.getStarted')}</a>
         <InstallCommand />
       </div>
+      <WorksWith locale={locale} />
     </div>
   </section>
 
@@ -50,7 +47,7 @@ const { locale } = Astro.props;
       <a class="link-arrow" href={localePath(locale, '/guide/')}>{t(locale, 'home.project.link')}</a>
     </div>
     <div class="sample">
-      <CodeSample label={t(locale, 'home.useWith')} />
+      <CodeSample label={t(locale, 'home.useWith')} soon={t(locale, 'home.soon')} />
     </div>
   </section>
 
@@ -83,8 +80,7 @@ const { locale } = Astro.props;
   }
 
   .book { padding-block-start: 0; }
-  .start { display: flex; flex-direction: column; align-items: center; gap: 28px; padding-block-start: 28px; }
-  .use { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .start { display: flex; flex-direction: column; align-items: center; gap: 18px; padding-block-start: 28px; }
   .go { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px; }
 
   .block { padding-block-start: 112px; }

@@ -1,57 +1,64 @@
-// Everything the site says about using le-pli with a framework lives in this file: the list, each
-// install command and each code sample. Changing how framework support is packaged touches nothing else.
+// Everything the site says about using le-pli with a framework lives in this file.
 //
-// PLACEHOLDERS: only `le-pli` (the web component) exists. The package names and component names for React, Vue,
-// Angular and Svelte below are invented until that decision is made (see the site design,
-// "Scope and launch"). Before launch, remove every entry whose package is not published.
+// There is one package, `le-pli`, and so one install command. A framework is an entry of that package
+// (`le-pli/react`), or uses the web component as it is (Angular). `soon` marks an entry that is planned and
+// not built yet: it is named, and cannot be chosen.
+
+/** The same for everybody. */
+export const INSTALL = 'npm i le-pli';
 
 export interface Framework {
   id: string;
   label: string;
-  /** The whole install command, as typed. */
-  install: string;
-  /** A short sample, shown verbatim. */
-  code: string;
+  /** A short sample, shown verbatim. Absent for one that is still to come. */
+  code?: string;
+  soon?: true;
 }
 
-const book = (open: string, page: string): string =>
-  `<${open} display="spread" paper="book">
-  <${page} paper="hard">Cover</${page}>
-  <${page}>Anything you like</${page}>
-  <${page}>…and another page</${page}>
-</${open}>`;
+const pages = (tag: string, indent = '  '): string =>
+  [`<${tag}>A page is any markup</${tag}>`, `<${tag}>…and so is the next</${tag}>`].map((line) => indent + line).join('\n');
 
 export const frameworks: Framework[] = [
   {
     id: 'element',
-    label: 'Web Component',
-    install: 'npm i le-pli',
-    code: `import 'le-pli/define';\n\n${book('le-pli', 'le-pli-page')}`,
+    label: 'Web Components',
+    code: `import 'le-pli/define';
+
+<le-pli display="spread" cover-title="My book">
+${pages('le-pli-page')}
+</le-pli>`,
   },
   {
     id: 'react',
     label: 'React',
-    install: 'npm i le-pli-react',
-    code: `import { LePli, LePliPage } from 'le-pli-react';\n\n${book('LePli', 'LePliPage')}`,
-  },
-  {
-    id: 'vue',
-    label: 'Vue',
-    install: 'npm i le-pli-vue',
-    code: `import { LePli, LePliPage } from 'le-pli-vue';\n\n${book('LePli', 'LePliPage')}`,
+    code: `import { LePli, LePliPage } from 'le-pli/react';
+
+<LePli display="spread" coverTitle="My book">
+${pages('LePliPage')}
+</LePli>`,
   },
   {
     id: 'angular',
     label: 'Angular',
-    install: 'npm i le-pli-angular',
-    code: `import { LePliModule } from 'le-pli-angular';\n\n${book('le-pli', 'le-pli-page')}`,
+    // No wrapper: Angular takes the custom element as it is.
+    code: `import 'le-pli/define';
+import { Component, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+
+@Component({
+  selector: 'app-book',
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  template: \`
+    <le-pli display="spread" cover-title="My book">
+${pages('le-pli-page', '      ')}
+    </le-pli>
+  \`,
+})
+export class BookComponent {}`,
   },
-  {
-    id: 'svelte',
-    label: 'Svelte',
-    install: 'npm i le-pli-svelte',
-    code: `import { LePli, LePliPage } from 'le-pli-svelte';\n\n${book('LePli', 'LePliPage')}`,
-  },
+  { id: 'vue', label: 'Vue', soon: true },
+  { id: 'svelte', label: 'Svelte', soon: true },
 ];
 
+/** Those that can be used today. */
+export const ready = frameworks.filter((f) => !f.soon);
 export const defaultFramework = frameworks[0];

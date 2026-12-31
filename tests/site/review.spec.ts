@@ -73,8 +73,8 @@ test('with storage blocked, theme and framework still switch on the page', async
   await gotoHome(page);
   await page.locator('[data-theme-switch]').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.locator('[data-framework-switch] [data-framework="react"]').click();
-  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli-react');
+  await page.locator('[data-code-sample] [data-framework="react"]').click();
+  await expect(page.locator('[data-code-sample] pre')).toContainText('le-pli/react');
   expect(errors).toEqual([]);
 });
 
@@ -146,10 +146,10 @@ test('no physical left or right in any site source, components included', () => 
   expect(lopsided).toEqual([]);
 });
 
-test('320px with the longest install command: still no sideways scroll', async ({ page }) => {
+test('320px with the longest code sample chosen: still no sideways scroll', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await gotoHome(page);
-  await page.locator('[data-framework-switch] [data-framework="angular"]').click();
-  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli-angular');
+  await page.locator('[data-code-sample] [data-framework="angular"]').click();
+  await expect(page.locator('[data-code-sample] pre')).toContainText('CUSTOM_ELEMENTS_SCHEMA');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

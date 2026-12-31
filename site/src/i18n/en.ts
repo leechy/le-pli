@@ -92,6 +92,8 @@ export const en = {
   'epub.pagesPartial': '{title}: {n} pages, the beginning only. The book is longer than this reader takes.',
   'ex.prev': 'Previous example',
   'ex.next': 'Next example',
+  'home.worksWith': 'Works with',
+  'home.soon': 'soon',
 };
 
 export type Key = keyof typeof en;

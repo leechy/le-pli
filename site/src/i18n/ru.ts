@@ -91,4 +91,6 @@ export const ru: Partial<Record<Key, string>> = {
   'epub.pagesPartial': '{title}: страниц — {n}, только начало. Книга длиннее, чем берёт эта читалка.',
   'ex.prev': 'Предыдущий пример',
   'ex.next': 'Следующий пример',
+  'home.worksWith': 'Работает с',
+  'home.soon': 'скоро',
 };
