@@ -42,6 +42,32 @@ import { define } from 'le-pli';
 define();
 ```
 
+## Without a bundler
+
+There is nothing to build. The package is plain ES modules, so a page can take it straight from a CDN:
+
+```html
+<!doctype html>
+<script type="module" src="https://cdn.jsdelivr.net/npm/le-pli@0.1.0/dist/define.js"></script>
+
+<le-pli>
+  <le-pli-page>A page is any markup</le-pli-page>
+  <le-pli-page>…and so is the next</le-pli-page>
+</le-pli>
+```
+
+That is the whole page. The address names a version on purpose: a page that pins one keeps working when the next comes out.
+
+The other entries are files in the same folder, `autoplay.js` for one:
+
+```html
+<script type="module">
+  import { createAutoplay } from 'https://cdn.jsdelivr.net/npm/le-pli@0.1.0/dist/autoplay.js';
+
+  createAutoplay(document.querySelector('le-pli'));
+</script>
+```
+
 ## Give it a size
 
 `<le-pli>` is a block: it is as wide as the place you put it in. Its height it works out by itself from the shape of a page, so in most layouts a width is all you set.
