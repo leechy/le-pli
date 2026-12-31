@@ -41,7 +41,7 @@ export const story: Record<Locale, StoryBlock[]> = {
     p('GTA VI on every screen, and a two-thousand-euro phone cannot turn a page properly. That was when I decided to take the question seriously. Together with Claude, of course.'),
 
     h('The same curl as everyone’s'),
-    p('I told Claude what I was after and asked for the best, most natural page turn it could make. We talked for a long time about what a browser can do. We looked at what others had built. We tried HTML-in-Canvas, which had officially shipped in Chrome only a couple of weeks before, and worked out what to use where it is missing.'),
+    p('I told Claude what I was after and asked for the best, most natural page turn it could make. We talked for a long time about what a browser can do. We looked at what others had built. We tried HTML-in-Canvas, which Chrome already had but had not yet officially shipped, and worked out what to use where it is missing.'),
     p('Then I asked for a first version. And I got exactly the curl that every other library has.'),
     figure('curl.svg', WIDE, 0.44, 'A page with its corner rolled over, the way every page-flip effect does it'),
 
@@ -72,7 +72,7 @@ export const story: Record<Locale, StoryBlock[]> = {
     p('На дворе GTA VI, а телефон за две тысячи евро не может нормально перевернуть страницу. Тут я и решил заняться этим всерьёз. Вместе с Claude, конечно.'),
 
     h('Тот же загиб, что у всех'),
-    p('Я рассказал Claude, чего хочу, и попросил сделать перелистывание как можно лучше и естественнее. Мы долго обсуждали, что умеет браузер. Смотрели, что сделали другие. Проверяли HTML-in-Canvas, который официально вышел в Chrome всего пару недель назад, и чем его заменить там, где его нет.'),
+    p('Я рассказал Claude, чего хочу, и попросил сделать перелистывание как можно лучше и естественнее. Мы долго обсуждали, что умеет браузер. Смотрели, что сделали другие. Проверяли HTML-in-Canvas, который в Chrome тогда уже был, но официально ещё не вышел, и чем его заменить там, где его нет.'),
     p('Потом я попросил собрать пробную версию. И получил ровно тот же загиб, что был и есть у всех остальных библиотек.'),
     figure('curl.svg', WIDE, 0.44, 'Страница с закрученным уголком, как в любом эффекте перелистывания'),
 
