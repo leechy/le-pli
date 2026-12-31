@@ -109,7 +109,7 @@ test('the text in the book can be selected, as the page says it can', async ({ p
   expect(await book.evaluate((el: any) => el.interaction)).toBe('select');
   // On a page of text: selecting is allowed there.
   // WebKit answers under its prefixed name.
-  const selectable = await page.locator('[data-hero-book] le-pli-page.leaf p').first().evaluate((el) => {
+  const selectable = await page.locator('[data-hero-book] le-pli-page.story-page p').first().evaluate((el) => {
     const style = getComputedStyle(el) as CSSStyleDeclaration & { webkitUserSelect?: string };
     return [style.userSelect, style.webkitUserSelect];
   });

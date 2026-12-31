@@ -224,9 +224,9 @@ test('no page of a book is sized in viewport units', async () => {
   for (const slug of readdirSync('site/src/examples/')) {
     expect(strip(readFileSync(`site/src/examples/${slug}/book.css`, 'utf8')), slug).not.toMatch(/\d(vw|vh|vmin|vmax)\b/);
   }
-  // The hero's pages: every rule for .leaf or .cover.
+  // The hero's pages: every rule for .story-page.
   const hero = strip(readFileSync('site/src/components/HeroBook.astro', 'utf8'));
-  const rules = [...hero.matchAll(/\.(?:leaf|cover)[^{]*\{[^}]*\}/g)].map((m) => m[0]);
+  const rules = [...hero.matchAll(/\.story-page[^{]*\{[^}]*\}/g)].map((m) => m[0]);
   expect(rules.length).toBeGreaterThan(3);
   for (const rule of rules) expect(rule).not.toMatch(/\d(vw|vh|vmin|vmax)\b/);
 });

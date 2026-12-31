@@ -1,44 +1,43 @@
 ---
-// The live book on the first screen: ten pages; the hard cover, its endpapers and the page numbers are the
-// library's own (cover-title, cover-color, page-numbers), and so is the turning by itself (le-pli/autoplay).
-// Until the library has taken over (or if it never does) the same pages show as plain HTML, an open spread.
+// The live book on the first screen. Its text is the story of how le-pli came to be (data/story.ts): one flow
+// of text and pictures that the page cuts to fit the book's pages (lib/story-pages.ts), so there is no fixed
+// number of pages. The hard cover, its endpapers and the page numbers are the library's own, and so is the
+// turning by itself (le-pli/autoplay).
+// Served, the book holds the whole story in one page: that is what is read where the book never goes live.
 import AutoTurnControl from './AutoTurnControl.astro';
-import { t, type Locale } from '../i18n';
-import type { Key } from '../i18n/en';
+import { story } from '../data/story';
+import type { Locale } from '../i18n';
 
 interface Props {
   locale: Locale;
 }
 const { locale } = Astro.props;
-// Ten inside pages: a title and a paragraph each. Placeholder copy (see the design's open items).
-const inside = Array.from({ length: 10 }, (_, i) => ({
-  title: t(locale, `hero.page${i + 1}.title` as Key),
-  text: t(locale, `hero.page${i + 1}.text` as Key),
-}));
+const blocks = story[locale];
 ---
-<div class="hero-book book-frame flat flat-cover" data-hero-book>
+<div class="hero-book book-frame flat flat-cover" data-hero-book data-locale={locale}>
   <div class="desk">
     {/* It starts closed: a closed book lies in the middle and moves aside as its cover opens, which the
-        turning by itself shows a moment after the page loads. */}
-    {/* interaction="select": the text on the pages can be selected, as the line under the book says. A leaf is
+        turning by itself shows a moment after the page loads.
+        interaction="select": the text on the pages can be selected, as the line under the book says. A leaf is
         still taken by the blank of a page, by its edge, and from beside the book. */}
     <le-pli display="spread" paper="book" interaction="select" scroll-through page-numbers
       cover-title="le-pli" cover-color="#A8401F" style="--cover: #A8401F">
-      {inside.map((p) => (
-        <le-pli-page class="leaf">
-          <h3>{p.title}</h3>
-          <p>{p.text}</p>
-        </le-pli-page>
-      ))}
+      <le-pli-page class="story-page">
+        {blocks.map((b) =>
+          b.kind === 'heading' ? <h3>{b.text}</h3>
+          : b.kind === 'paragraph' ? <p>{b.text}</p>
+          : <figure><img src={b.src} alt={b.alt} style={`--ratio: ${b.ratio}`} />{b.caption && <figcaption>{b.caption}</figcaption>}</figure>
+        )}
+      </le-pli-page>
     </le-pli>
   </div>
   <AutoTurnControl locale={locale} />
-  {/* With no script the cover would never open either. */}
+  {/* With no script the cover would never open either: show the story to read. */}
   <noscript>
     <style is:inline>
       .book-frame.flat.flat-cover le-pli::before { display: none; }
-      .book-frame.flat.flat-cover le-pli { grid-template-columns: 1fr 1fr; }
-      .book-frame.flat.flat-cover le-pli > le-pli-page:nth-child(-n+2) { display: flex; }
+      .book-frame.flat.flat-cover le-pli { display: block; }
+      .book-frame.flat.flat-cover le-pli > le-pli-page.story-page { display: block; aspect-ratio: auto; overflow: visible; max-inline-size: 560px; margin-inline: auto; }
     </style>
   </noscript>
 </div>
@@ -70,23 +69,6 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
     /* The pages: two 3:4 pages side by side, never taller than about 60% of the window. The room is added on. */
     inline-size: calc(min(100% - 48px, 900px, 92vh) + 2 * var(--room-inline));
   }
-  .leaf { box-sizing: border-box; }
-  .leaf {
-    /* Set here, not inherited: a captured page does not see styles that come down from <body>. */
-    font-family: 'Mulish Variable', system-ui, sans-serif;
-    background: var(--paper);
-    color: var(--ink);
-    /* In em, not %: a percentage is a share of the book's width in the page, of the page's in its picture. */
-    padding: 2.6em 2.8em;
-    display: flex;
-    flex-direction: column;
-    gap: 0.8em;
-    /* In px, not vw: in the picture le-pli takes of a page, viewport units are measured against the page. */
-    font-size: 15px;
-    line-height: 1.55;
-  }
-  .leaf h3 { font-family: 'Viaoda Libre', Georgia, serif; font-weight: 400; margin: 0; font-size: 2.3em; line-height: 1.05; }
-  .leaf p { margin: 0; }
   /* The library's cover, in the site's display face. */
   le-pli { --le-pli-cover-font: 'Viaoda Libre', Georgia, serif; }
 
@@ -97,25 +79,61 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
     /* One 3:4 page: the height is the width over 0.75. */
     .desk { --room-block: 64px; --room-inline: 44px; --gap: 20px; }
     le-pli { inline-size: calc(min(100% - 8px, 44vh) + 2 * var(--room-inline)); }
-    .leaf { font-size: 13px; }
+  }
+</style>
+
+<style is:global>
+  /* A page of the story. Global, not scoped: pages are made by script, and one is made off screen to measure.
+     Everything is set on the page itself, in px and em: a page does not inherit from the document, and in the
+     picture le-pli takes of it % and viewport units are measured against the page, not the window. */
+  .story-page {
+    box-sizing: border-box;
+    display: block;
+    padding: 2.6em 2.8em;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Mulish Variable', system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .story-page h3 { font-family: 'Viaoda Libre', Georgia, serif; font-weight: 400; margin: 0 0 0.45em; font-size: 2.1em; line-height: 1.05; }
+  .story-page p { margin: 0 0 0.8em; }
+  .story-page figure { margin: 0 0 0.9em; }
+  .story-page figure img {
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: var(--ratio);
+    /* Never taller than the page has room for: set by the script, with space left for a caption. */
+    max-block-size: var(--figure-max, none);
+    object-fit: contain;
+  }
+  .story-page figcaption { margin-block-start: 0.5em; font-size: 0.82em; font-style: italic; text-align: center; color: #8a7f70; }
+  /* The page the story is measured in: laid out like a page, never seen, never taller than a page. */
+  .story-page.measure { position: absolute; top: 0; visibility: hidden; overflow: hidden; }
+  @media (max-width: 700px) {
+    .story-page { font-size: 13px; padding: 2.2em 2.2em; }
   }
 </style>
 
 <script>
   // Types only: the library itself is loaded on its own (lib/live-book), so that this script still runs, and
-  // can show the pages flat, where the library cannot be had.
+  // can show the story to read, where the library cannot be had.
   import type { PlayableBook } from 'le-pli/autoplay';
+  import { story, type StoryBlock } from '../data/story';
+  import type { Locale } from '../i18n';
   import { makeLive } from '../lib/live-book';
+  import { paginateStory, renderStoryPage } from '../lib/story-pages';
 
   const narrow = window.matchMedia('(max-width: 700px)');
+  const PAGE = 'story-page';
 
   for (const root of document.querySelectorAll<HTMLElement>('[data-hero-book]')) void live(root);
 
   async function live(root: HTMLElement): Promise<void> {
-    const book = (await makeLive(root)) as (HTMLElement & PlayableBook & { display: string }) | null;
+    const book = (await makeLive(root)) as (HTMLElement & PlayableBook & { display: string; page: number }) | null;
     const button = root.querySelector<HTMLButtonElement>('[data-auto-turn]');
-    // Not live, and not going to be: show the pages themselves instead of a cover that will never open.
-    if (!book) root.classList.replace('flat-cover', 'flat-spread');
+    // Not live, and not going to be: show the story to read instead of a cover that will never open.
+    if (!book) root.classList.replace('flat-cover', 'flat-story');
     if (!book || !button) return;
     root.classList.remove('flat-cover');
 
@@ -136,5 +154,60 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
     const auto = createAutoplay(book, { resumeAfter: 10000, surface: root.querySelector<HTMLElement>('.desk') ?? root, onchange: show });
     show(auto.running);
     button.addEventListener('click', () => (auto.running ? auto.stop() : auto.start()));
+
+    // ---- The story, cut to the book's pages. Cut again whenever a page changes size. ----
+    const blocks = story[(root.dataset.locale as Locale) ?? 'en'];
+    const measure = document.createElement('div');
+    measure.className = `${PAGE} measure`;
+    measure.setAttribute('aria-hidden', 'true');
+    document.body.append(measure);
+    let pages: StoryBlock[][] = [];
+    let size = '';
+    const ours = () => [...book.querySelectorAll<HTMLElement>(`le-pli-page.${PAGE}`)];
+
+    function cut(): void {
+      const old = ours(), first = old[0];
+      const width = first?.clientWidth ?? 0, height = first?.clientHeight ?? 0;
+      if (!first || !width || !height) return;
+      // The block the reader has open, to come back to it.
+      const keep = pages[old.findIndex((p) => p.matches(':state(current)'))]?.[0];
+      size = `${width}x${height}`;
+      measure.style.width = `${width}px`;
+      measure.style.height = `${height}px`;
+      // A picture gets at most the page's height, less its padding and room for a caption of two lines.
+      const style = getComputedStyle(first);
+      const line = parseFloat(style.fontSize) * 1.55;
+      const room = height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - Math.ceil(line * 3.2);
+      measure.style.setProperty('--figure-max', `${room}px`);
+      pages = paginateStory(blocks, measure);
+      const made = pages.map((b) => {
+        const page = renderStoryPage(b, document, PAGE);
+        page.style.setProperty('--figure-max', `${room}px`);
+        return page;
+      });
+      first.before(...made);
+      for (const page of old) page.remove();
+      const at = keep ? pages.findIndex((p) => p.includes(keep)) : -1;
+      if (at > 0) book!.page = at + 2; // past the cover and its endpaper
+      watch();
+    }
+    let timer: number | undefined;
+    const sizes = new ResizeObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const first = ours()[0];
+        if (first && `${first.clientWidth}x${first.clientHeight}` !== size) cut();
+      }, 120);
+    });
+    function watch(): void {
+      sizes.disconnect();
+      const first = ours()[0];
+      if (first) sizes.observe(first);
+    }
+    // Text is measured in the faces it is set in. Until a page has a size nothing is cut; the watch below
+    // calls again when it has.
+    await document.fonts.ready;
+    cut();
+    watch();
   }
 </script>
