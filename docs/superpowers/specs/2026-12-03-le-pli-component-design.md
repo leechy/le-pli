@@ -271,6 +271,12 @@ author's wins over it.
 - **The boards have a thickness** while they turn: `cover-thickness`, px or a share of the page's width (default 0.9 %, `0`
   for none). Their sides have the colour the cover shows at its edge just there, as if its cloth, or its picture, went
   round. Lying down, a board is as it was.
+- **A closed book lies in the middle** of a spread, and moves aside as its cover (or its first page, where there is none)
+  opens; the same at the back. It goes by where the cover's free edge is, so a slow finger moves it slowly and a jump at
+  once. `closed-position`: `center` (default) or `side`, where the pages are when the book is open. A finger is measured
+  from the spine as ever, and the spine moves: the cover comes a little faster than the finger. `--le-pli-left-x` and
+  `--le-pli-right-x` are where the pages lie at rest.
+- **One page shown: the book ends with the back endpaper.** The cover behind it would be seen from below.
 - **What colour shows round the pages:** `cover-color`; without it the cover's own background colour, and for a cover that
   is a picture the picture's colour along its free edge, each board from its own cover. With covers of the author's own
   `cover-color` and `endpaper` say only this, and no others are made.

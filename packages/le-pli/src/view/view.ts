@@ -5,7 +5,7 @@ import { createCapturer } from '../capture';
 import { supportsHtmlInCanvas } from '../capture/html-in-canvas';
 import type { PageCapture, Size } from '../capture/types';
 import { watchElement } from '../capture/watch';
-import type { Answer, Book, Direction, Hand, JumpOptions, PointerKind, Touch } from '../book';
+import { offCentre, type Answer, type Book, type Direction, type Frame, type Hand, type JumpOptions, type PointerKind, type Touch } from '../book';
 import { underPoint } from './under';
 import { LOOK_RAISED, SHOW_THROUGH, createSheetRenderer, type Highlight, type Layer, type Look, type SheetRenderer } from '../render/sheet-renderer';
 
@@ -47,6 +47,10 @@ export interface View {
    * turns they are to be hidden (`shown` false); any no longer in the list goes back into the canvas, to be captured there.
    */
   onrest: ((pages: readonly HTMLElement[], shown: boolean) => void) | null;
+  /** A closed book in a spread lies in the middle, and moves aside as its cover opens (default); else it stays beside the spine. */
+  centred: boolean;
+  /** Told at rest when the book has moved that way, CSS px from where `spine` says: for a host that shows the open pages itself. */
+  onshift: ((x: number) => void) | null;
   perspective: number;
   /** Shown outside a page's content and mixed into a back that shows the front through. 0..1. */
   paperColor: [number, number, number];
@@ -203,6 +207,14 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   /** At rest with an open page still to be captured (the book was set to a far one): what was drawn last stays meanwhile. */
   const early = (): boolean => !book.turning && busy && open().some(p => elements[p] && !picture(p));
   let skipped = false;
+  /** How far the book is from its place, CSS px (see offCentre), and what the host has been told. */
+  let shift = 0, told = 0;
+  function centre(f: Frame): void {
+    const x = view.centred && book.display === 'spread' ? offCentre(f, elements.length, book.mesh, size.page.width) * size.page.width : 0;
+    if (book.turning) { shift = x; return; }
+    shift = Math.round(x); // (whole px, as everything that lies still)
+    if (shift !== told) { told = shift; view.onshift?.(shift); }
+  }
 
   function tick(): void {
     frame = 0;
@@ -229,7 +241,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
     const pointer: PointerKind = e.pointerType === 'mouse' || e.pointerType === 'pen' ? e.pointerType : 'touch';
     let answer: Answer = 'leave';
     for (const c of batch.length ? batch : [e]) {
-      answer = book.touch({ type, id, x: (c.clientX - r.left) / sx - size.spine.x, y: (c.clientY - r.top) / sy - size.spine.y, t: c.timeStamp, over, pointer });
+      answer = book.touch({ type, id, x: (c.clientX - r.left) / sx - size.spine.x - shift, y: (c.clientY - r.top) / sy - size.spine.y, t: c.timeStamp, over, pointer });
     }
     if (book.turning) schedule(); // (a turn may start on any of these: a tap's on `up`)
     if (type === 'up' || type === 'cancel') { fingers.delete(id); waiting.delete(id); if (answer === 'take') e.preventDefault(); return; }
@@ -251,7 +263,7 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   function placePages(left: number | null, right: number | null): void {
     const c = canvas as HTMLCanvasElement & { updateElementGeometry?(el: Element, options: { canvasTransform: DOMMatrix }): void };
     if (typeof c.updateElementGeometry !== 'function') return;
-    for (const [i, x] of [[left, size.spine.x - size.page.width], [right, size.spine.x]] as const) {
+    for (const [i, x] of [[left, size.spine.x + shift - size.page.width], [right, size.spine.x + shift]] as const) {
       const el = i === null ? undefined : elements[i];
       if (el?.parentElement && canvas.contains(el.assignedSlot ?? el)) { try { c.updateElementGeometry(el, { canvasTransform: new DOMMatrix().translate(x, size.spine.y) }); } catch { /* not a drawable child (yet) */ } }
     }
@@ -337,7 +349,8 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
   canvas.addEventListener('webglcontextrestored', onRestored);
 
   const view: View = {
-    onrest: null, onpicture: null,
+    onrest: null, onpicture: null, onshift: null,
+    centred: true,
     perspective: 0.4,
     paperColor: [0.984, 0.965, 0.918],
     showThrough: SHOW_THROUGH,
@@ -371,15 +384,18 @@ export function createView(o: { canvas: HTMLCanvasElement; book: Book; backend?:
       if (page.width <= 0 || page.height <= 0) { gl!.clearColor(0, 0, 0, 0); gl!.clear(gl!.COLOR_BUFFER_BIT); return; }
       book.perspective = view.perspective;
       follow();
-      if ((skipped = early())) return;
-      const f = book.frame(); settle(f);
+      const f = book.frame(); skipped = early();
+      // (Pages the host shows by itself are the new ones already: they go to their place at once.)
+      if (!skipped || !view.onrest) centre(f);
+      if (skipped) return;
+      settle(f);
       const thick = (page: number): number => (book.isCover(page) ? Math.max(0, view.thickness) * size.page.width : 0);
       const front = f.sheet ? layer(f.sheet.front) : null, standing = layer(f.standing ?? null);
       if (!book.turning && !view.onrest) placePages(f.left, f.under);
       const highlights = book.turning ? null : selectionOn([['left', f.left], ['under', f.under]]);
       highlighted = !!highlights;
       renderer.draw({
-        sheet: { x: Math.round(spine.x * dpr), y: Math.round(spine.y * dpr), width: Math.round(page.width * dpr), height: Math.round(page.height * dpr) },
+        sheet: { x: Math.round((spine.x + shift) * dpr), y: Math.round(spine.y * dpr), width: Math.round(page.width * dpr), height: Math.round(page.height * dpr) },
         perspective: view.perspective, paper: view.paperColor, showThrough: view.showThrough, look: book.display === 'single' && book.opening < 180 ? { ...LOOK_RAISED, ...view.look } : view.look, highlights,
         boards: { left: under(f.left, 1), right: under(f.under, elements.length - 2) }, left: layer(f.left), under: layer(f.under),
         // From the back to the front: the page that stands on the other half, then the one in the hand.

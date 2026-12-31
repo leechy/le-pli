@@ -25,6 +25,8 @@ if (params.has('interaction')) el.setAttribute('interaction', params.get('intera
 if (params.has('tap')) el.setAttribute('tap-to-turn', '');
 // ?gutter=none…, ?cover-title=…: these attributes as they are.
 for (const name of ['gutter', 'cover-title', 'cover-author', 'cover-color', 'cover-back', 'endpaper', 'cover-inset', 'cover-thickness', 'page-numbers']) if (params.has(name)) el.setAttribute(name, params.get(name)!);
+// The tests count from the spine: a closed book lies beside it, but with ?centred.
+if (!params.has('centred')) el.setAttribute('closed-position', 'side');
 if (params.get('capture') === 'fo') el.backend = 'foreign-object';
 const clicks: string[] = [];
 document.addEventListener('click', e => { const a = (e.target as Element).closest?.('a'); if (a) { e.preventDefault(); clicks.push(a.getAttribute('href')!); } });

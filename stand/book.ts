@@ -57,6 +57,7 @@ const mode = params.get('interaction');
 if (mode === 'turn' || mode === 'read' || mode === 'select') el.interaction = mode;
 el.tapToTurn = params.has('tap');
 el.scrollThrough = params.has('scroll');
+if (params.get('closed') === 'side') el.closedPosition = 'side';
 if (params.has('opening')) el.opening = Number(params.get('opening'));
 if (params.has('show')) el.showThrough = Number(params.get('show'));
 

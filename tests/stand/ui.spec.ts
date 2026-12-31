@@ -166,11 +166,12 @@ test('the window survives a resize', async ({ page }) => {
 });
 
 test('replay in Rate ends in the same window with the expectation locked', async ({ page }) => {
+  test.slow(); // a replay runs in real time, and here with no graphics card
   await open(page);
   await gesture(page); await answer(page, 'yes', 4);
   const first = await save(page);
   await page.locator(`[data-ui=recordings] [data-id="${first.recordingId}"] [data-ui=replay]`).click();
-  await expect(ui(page, 'outcome')).toHaveText(/^replay: (flipped|returned|unsettled)$/, { timeout: 20000 }); // a replay runs in real time
+  await expect(ui(page, 'outcome')).toHaveText(/^replay: (flipped|returned|unsettled)$/, { timeout: 60000 });
   await expect(ui(page, 'expected-yes')).toBeDisabled();
   await expect(ui(page, 'expected-yes')).toHaveClass(/on/);
   await expect(ui(page, 'save')).toBeDisabled();

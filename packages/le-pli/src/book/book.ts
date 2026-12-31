@@ -192,8 +192,11 @@ export function createBook(options: BookOptions): Book {
   let pageSize: Size = { width: 0, height: 0 };
   let gesture: Gesture | null = null;
   const clamp = (p: number): number => Math.max(0, Math.min(Math.max(0, papers.length - 1), Math.round(p) || 0));
-  /** Single display: a page glued to the back of the one before it (the front endpaper): never shown by itself. */
-  const hidden = (p: number): boolean => !!pasted[p] && p % 2 === 1;
+  /**
+   * Single display: a page glued to the back of the one before it is never shown by itself: the front endpaper behind the
+   * cover, and the back cover behind its endpaper (one would be looking at the book from below). The book ends there.
+   */
+  const hidden = (p: number): boolean => p % 2 === 1 && !!(pasted[p] || pasted[p - 1]);
   /** Single display: the page to stop at that way from page p; null at the end of the book. */
   function beside(p: number, way: 1 | -1): number | null {
     let i = p + way; while (i >= 0 && i < papers.length && hidden(i)) i += way;

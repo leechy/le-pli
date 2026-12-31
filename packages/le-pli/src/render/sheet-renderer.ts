@@ -138,6 +138,19 @@ function restsFlat(mesh: PaperModel['mesh'], size: Size): boolean {
   return true;
 }
 
+/** Whether some of the sheet lies over the rest of it as the lamp sees it (at x, y, z over the sheet, in its units): one part shows its front there, the other its back. */
+function folded(mesh: PaperModel['mesh'], lamp: { x: number; y: number; z: number }): boolean {
+  const { cols, rows, positions: p } = mesh;
+  const x = (i: number): number => lamp.x + ((p[i] - lamp.x) * lamp.z) / Math.max(lamp.z - p[i + 2], lamp.z * 0.1), y = (i: number): number => lamp.y + ((p[i + 1] - lamp.y) * lamp.z) / Math.max(lamp.z - p[i + 2], lamp.z * 0.1);
+  let front = false, back = false;
+  for (let r = 0; r < rows - 1; r++) for (let c = 0; c < cols - 1; c++) {
+    const a = (r * cols + c) * 3, b = a + 3, d = a + cols * 3, x0 = x(a), y0 = y(a);
+    if ((x(b) - x0) * (y(d) - y0) - (y(b) - y0) * (x(d) - x0) < 0) back = true; else front = true;
+    if (front && back) return true;
+  }
+  return false;
+}
+
 /** Which way a board's front looks, from its mesh: it is flat, and turned about the spine. */
 function facing({ cols, positions: p }: PaperModel['mesh']): { x: number; z: number } {
   const i = (cols - 1) * 3, r = Math.hypot(p[i], p[i + 2]) || 1; return { x: -p[i + 2] / r, z: p[i] / r };
@@ -173,7 +186,7 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
   const uniforms = { viewport: u('uViewport'), sheet: u('uSheet'), scale: u('uScale'), perspective: u('uPerspective'), shadow: u('uShadow'),
     texture: u('uTexture'), rect: u('uRect'), paper: u('uPaper'), twoSided: u('uTwoSided'), exact: u('uExact'),
     mirror: u('uMirror'), hasBack: u('uHasBack'), back: u('uBack'), backRect: u('uBackRect'),
-    lamp: u('uLamp'), lift: u('uLift'), shade: u('uShade'), size: u('uSize'), focus: u('uFocus'), show: u('uShow'), gutter: u('uGutter'), leftFlat: u('uLeftFlat'), self: u('uSelf'), above: u('uAbove') };
+    lamp: u('uLamp'), lift: u('uLift'), shade: u('uShade'), size: u('uSize'), focus: u('uFocus'), show: u('uShow'), gutter: u('uGutter'), leftFlat: u('uLeftFlat'), self: u('uSelf'), above: u('uAbove'), coarse: u('uCoarse'), fade: u('uFade') };
   const grids: Grid[] = [];
 
   // The shadow: drawn into a small mask, blurred there, then laid over the pages.
@@ -356,12 +369,12 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         // A side they have nothing on gets no shadow; the shadow comes and goes there over the first CROSS units.
         // With the other half standing beside the page (`still`) its shadow is there all the time: a page only just lifted
         // brings none of it across the spine, above and below the book it comes as the page rises.
-        let left = 0, right = 0, risen = 0; const still = sheets.some(one => one.still);
+        let left = 0, right = 0, risen = 0, over = 0; const still = sheets.some(one => one.still);
         sheets.forEach((one, n) => {
           if (!lifted[n]) return;
           place(one, n); gl.drawElements(gl.TRIANGLES, meshes[n].count, gl.UNSIGNED_SHORT, 0);
           const p = one.mesh.positions, sign = one.mirror ? -1 : 1;
-          for (let i = 0; i < p.length; i += 3) { right = Math.max(right, p[i] * sign); left = Math.max(left, -p[i] * sign); if (!one.still) risen = Math.max(risen, Math.min(p[i] * sign, p[i + 2])); }
+          for (let i = 0; i < p.length; i += 3) { right = Math.max(right, p[i] * sign); left = Math.max(left, -p[i] * sign); if (!one.still) { risen = Math.max(risen, Math.min(p[i] * sign, p[i + 2])); over = Math.max(over, -p[i] * sign); } }
         });
         gl.bindTexture(gl.TEXTURE_2D, raw.texture); gl.generateMipmap(gl.TEXTURE_2D); // coarse copies for wide blurs
         // 2. Blurred across, then down, as wide as the height of what casts it asks (in mask texels).
@@ -389,7 +402,11 @@ export function createSheetRenderer(gl: WebGL2RenderingContext): SheetRenderer {
         gl.useProgram(program);
         // … and on the sheets themselves, from the mask as it was before the blur.
         gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, raw.texture); gl.activeTexture(gl.TEXTURE0);
-        gl.uniform4f(uniforms.self, unit(look.self), SELF_SOFT * scale, SELF_GAP * scale, still ? 0 : unit(Math.min(left, right) / CROSS));
+        // It costs a look at every pixel in the air: only where something is above something.
+        const moving = sheets.filter((one, n) => lifted[n] && !one.still), at = { x: -look.light[0] * distance, y: s.height / 2 / scale - look.light[1] * distance, z: distance };
+        const shades = moving.length > 1 || (still && over > 0) || moving.some(one => folded(one.mesh, one.mirror ? { ...at, x: -at.x } : at));
+        gl.uniform1f(uniforms.coarse, Math.max(0, Math.log2((SELF_SOFT * 0.35 * scale) / MASK))); gl.uniform1f(uniforms.fade, Math.max(0.001, look.fade) * scale);
+        if (shades) gl.uniform4f(uniforms.self, unit(look.self), SELF_SOFT * scale, SELF_GAP * scale, still ? 0 : unit(Math.min(left, right) / CROSS));
       }
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
       gl.uniform1f(uniforms.perspective, scene.perspective); gl.uniform1i(uniforms.shadow, 0); gl.uniform1i(uniforms.twoSided, 1);

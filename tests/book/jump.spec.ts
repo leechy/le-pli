@@ -94,7 +94,7 @@ test('a page glued to its cover is not one of the leaves', () => {
   const papers: (string | undefined)[] = Array(12).fill(undefined); papers[0] = papers[11] = 'hard'; const pasted = papers.map((_, i) => i === 1 || i === 10);
   const b = createBook({ papers, pasted, display: 'single', opening: 105 }); b.setPageSize({ width: W, height: H }); const fronts = new Set<number>();
   b.goToPage(11, 0); play(b, 0, () => { for (const l of b.frame().trailing ?? []) { fronts.add(l.front); if (l.front === 0) expect(l.back).toBe(1); } });
-  expect([...fronts].sort((x, y) => x - y)).toEqual([0, 2, 3, 4, 5, 6, 7, 8, 9, 10]); expect(b.page).toBe(11);
+  expect([...fronts].sort((x, y) => x - y)).toEqual([0, 2, 3, 4, 5, 6, 7, 8, 9]); expect(b.page).toBe(10); // (the back cover is no page to stop at)
 });
 
 test('needs(): the pages around the open one, and on a jump those that will be seen, in that order', () => {

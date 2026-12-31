@@ -95,6 +95,7 @@ test('live gesture and its replay agree', async ({ page }) => {
 });
 
 test('play() repeats a recorded gesture on screen', async ({ page }) => {
+  test.slow(); // a replay runs in real time, and here with no graphics card
   const r = await open(page);
   await drag(page, r, [580, 700], [60, 640]);
   await expect.poll(() => gestures(page)).toBe(1);

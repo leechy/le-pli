@@ -8,7 +8,7 @@ const layer = inCanvas ? canvas : document.getElementById('layer')!;
 const pages = COLORS.map(c => { const p = document.createElement('div'); p.className = 'p'; p.style.background = c; layer.append(p); return p; });
 
 const book = createBook({ papers: COLORS.map(() => undefined) });
-const view = createView({ canvas, book });
+const view = createView({ canvas, book }); view.centred = false; // (the tests count from the spine)
 const l = layoutBook({ width: 800, height: 600 }, { display: 'spread', aspect: 0.75, room: parseRoom(100) });
 book.setPageSize(l.page);
 view.resize({ width: 800, height: 600, dpr: devicePixelRatio, spine: l.spine, page: l.page });

@@ -3,5 +3,6 @@ export type { Answer, Book, BookEvents, BookOptions, Direction, Frame, Hand, Int
 export type { JumpOptions } from './jump';
 export { firstShown, leafCount, leafPaper, leafSides, shown, spreadOf } from './leaves';
 export type { Display } from './leaves';
+export { offCentre } from './centre';
 export { layoutBook, parseRoom } from './layout';
 export type { BookLayout, Inset, Room } from './layout';
