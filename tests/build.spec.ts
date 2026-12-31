@@ -8,7 +8,7 @@ const ROOT = resolve(import.meta.dirname, '..'), DIST = resolve(ROOT, 'packages/
 test.describe.configure({ mode: 'serial', timeout: 180000 });
 test.beforeAll(() => { execSync('npm run build', { cwd: ROOT, stdio: 'pipe' }); });
 
-const WAYS_IN = ['index', 'define', 'autoplay', 'boot', 'core'];
+const WAYS_IN = ['index', 'define', 'autoplay', 'boot', 'core', 'react'];
 test('the package builds an ES module with type declarations for each way in', () => {
   for (const name of WAYS_IN) for (const f of [`${DIST}/${name}.js`, `${DIST}/${name}.d.ts`]) expect(existsSync(f), f).toBe(true);
   const { exports } = JSON.parse(readFileSync(resolve(ROOT, 'packages/le-pli/package.json'), 'utf8')) as { exports: Record<string, { import: string; types: string }> };
@@ -30,13 +30,15 @@ test('the built package imports on a server, every way in but define', async () 
   expect(boot.bootScript()).toContain('le-pli:not(:defined)'); expect(boot.BOOT_CSS).toContain(':not(:defined)');
 });
 
-test('the React package is built on the other, not with it, and imports on a server', async () => {
-  const dist = resolve(ROOT, 'packages/le-pli-react/dist'), code = readFileSync(`${dist}/index.js`, 'utf8');
-  expect(existsSync(`${dist}/index.d.ts`)).toBe(true);
+test('the book for React does not carry React, begins with use client, and imports on a server', async () => {
+  const code = readFileSync(`${DIST}/react.js`, 'utf8');
   expect(code.startsWith(`"use client"`) || code.startsWith(`'use client'`)).toBe(true);
-  expect(code).toMatch(/from\s*["']le-pli["']/); expect(code).toMatch(/from\s*["']le-pli\/boot["']/); expect(code).toMatch(/from\s*["']react["']/);
-  expect(code.length).toBeLessThan(10000);
-  const react = await import(pathToFileURL(`${dist}/index.js`).href);
+  expect(code).toMatch(/from\s*["']react["']/); expect(code.length).toBeLessThan(10000);
+  // (Only that file says so: the others are for a server as well.)
+  for (const name of ['index', 'define', 'boot', 'core', 'autoplay']) expect(readFileSync(`${DIST}/${name}.js`, 'utf8')).not.toContain('use client');
+  const { peerDependencies, peerDependenciesMeta } = JSON.parse(readFileSync(resolve(ROOT, 'packages/le-pli/package.json'), 'utf8'));
+  expect(peerDependencies.react).toBeTruthy(); expect(peerDependenciesMeta.react.optional).toBe(true);
+  const react = await import(pathToFileURL(`${DIST}/react.js`).href);
   expect(typeof react.LePli).toBe('object'); expect(typeof react.LePliPage).toBe('object');
 });
 

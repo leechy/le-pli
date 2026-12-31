@@ -13,8 +13,7 @@ export default defineConfig({
   cacheDir: 'node_modules/.vite-stand',
   resolve: {
     alias: [
-      ...['define', 'autoplay', 'boot', 'core'].map(name => ({ find: new RegExp(`^le-pli/${name}$`), replacement: path.resolve(import.meta.dirname, `packages/le-pli/src/${name}.ts`) })),
-      { find: /^le-pli-react$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli-react/src/index.ts') },
+      ...['define', 'autoplay', 'boot', 'core', 'react'].map(name => ({ find: new RegExp(`^le-pli/${name}$`), replacement: path.resolve(import.meta.dirname, `packages/le-pli/src/${name}.ts`) })),
       { find: /^le-pli$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli/src/index.ts') },
     ],
   },

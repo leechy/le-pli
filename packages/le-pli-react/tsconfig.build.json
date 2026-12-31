@@ -1,9 +1,0 @@
-{
-  "compilerOptions": {
-    "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler", "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "strict": true, "skipLibCheck": true, "types": [],
-    "declaration": true, "emitDeclarationOnly": true, "outDir": "dist", "rootDir": "src",
-    "paths": { "le-pli": ["../le-pli/dist/index.d.ts"], "le-pli/boot": ["../le-pli/dist/boot.d.ts"] }
-  },
-  "include": ["src"]
-}

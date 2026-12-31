@@ -1,10 +1,10 @@
-// le-pli for React: <LePli> and <LePliPage>. Inside they are the web component (<le-pli>, <le-pli-page>): this file only
+// le-pli/react: <LePli> and <LePliPage>. Inside they are the web component (<le-pli>, <le-pli-page>): this file only
 // gives it React's manners. Properties go to the element as its attributes, the same on a server as in the browser; its
 // DOM events come out as `on…` functions; the pages are React's own children, never moved or rewritten by the book.
 // Rendered on a server, the book is in its place before any script has loaded (le-pli/boot).
 import { createElement, forwardRef, Fragment, useEffect, useImperativeHandle, useRef, useSyncExternalStore, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
-import { define, type Direction, type Display, type Hand, type Interaction, type JumpOptions, type LePliElement, type LePliPageElement, type Look } from 'le-pli';
-import { BOOT_CSS, bootScript } from 'le-pli/boot';
+import { define, type Direction, type Display, type Hand, type Interaction, type JumpOptions, type LePliElement, type LePliPageElement, type Look } from './index';
+import { BOOT_CSS, bootScript } from './boot';
 
 export type { Direction, Display, Hand, Interaction, JumpOptions, LePliElement, LePliPageElement, Look };
 

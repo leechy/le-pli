@@ -1,7 +1,7 @@
 // A small React application with a book in it, for tests/react: rendered in the browser, or on a server and taken over.
 // Nothing here touches the document: the tests render it in Node too.
 import { createElement as h, useEffect, useRef, useState } from 'react';
-import { LePli, LePliPage, type LePliElement } from 'le-pli-react';
+import { LePli, LePliPage, type LePliElement } from 'le-pli/react';
 
 export interface Handle { log: string[]; book: LePliElement | null; setPage(n: number): void; setWords(s: string): void; setCount(n: number): void; setTitle(s: string | undefined): void }
 

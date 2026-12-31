@@ -30,8 +30,8 @@
       "le-pli/core": [
         "./packages/le-pli/src/core.ts"
       ],
-      "le-pli-react": [
-        "./packages/le-pli-react/src/index.ts"
+      "le-pli/react": [
+        "./packages/le-pli/src/react.ts"
       ]
     }
   },

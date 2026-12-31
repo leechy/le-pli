@@ -20,7 +20,7 @@ export default defineConfig({
   vite: {
     resolve: {
       alias: [
-        ...['define', 'autoplay', 'boot', 'core'].map((name) => ({ find: new RegExp(`^le-pli/${name}$`), replacement: lib(`le-pli/src/${name}.ts`) })),
+        ...['define', 'autoplay', 'boot', 'core', 'react'].map((name) => ({ find: new RegExp(`^le-pli/${name}$`), replacement: lib(`le-pli/src/${name}.ts`) })),
         { find: /^le-pli$/, replacement: lib('le-pli/src/index.ts') },
       ],
     },

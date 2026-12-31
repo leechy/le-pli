@@ -209,13 +209,17 @@ or `perspective` applies from the next turn (perspective at once at rest).
 
 ### Packaging
 
-A monorepo (npm workspaces), one package per audience. Decided on 2026-12-31; the names were free on npm that day.
+One package for everybody, `le-pli`, with a way in for each use (`exports`); decided on 2026-12-31, when the name was
+free on npm. A separate package for each framework was tried first (`le-pli-react`, for a day) and given up, the
+owner's decision: one install and one name, a wrapper is always of the book's own version, one thing to publish. What it
+costs: a framework is an optional peer dependency, so nobody is warned of one too old; and Angular's own library
+format does not live in such a package. Angular needs no wrapper: it takes custom elements as they are
+(`CUSTOM_ELEMENTS_SCHEMA`), and gets a page of documentation.
 
-- `le-pli` — what `npm i le-pli` gives is the book: `<le-pli>` and `<le-pli-page>` (`src/element/`), `le-pli/define` to
-  register them, `le-pli/autoplay`, `le-pli/boot`. The core (`paper`, `book`, `capture`, `render`, `view`) is inside
-  it, and is exported for whoever builds on it: `le-pli/core`. (Until 2026-12-31 the core was the package `le-pli` and
-  the element `le-pli-element`.)
-- `le-pli-react` — `<LePli>` and `<LePliPage>`, React 18 and later as a peer dependency; 1.4 kB gzipped of its own.
+- `le-pli` — the classes and types of `<le-pli>` and `<le-pli-page>` (`src/element/`); `le-pli/define` registers them.
+  `le-pli/autoplay`, `le-pli/boot`. The core (`paper`, `book`, `capture`, `render`, `view`) is `le-pli/core`, for
+  whoever builds on it. (Until 2026-12-31 the core was the package `le-pli` and the element `le-pli-element`.)
+- `le-pli/react` — `<LePli>` and `<LePliPage>`, React 18 and later (an optional peer dependency); 1.4 kB gzipped.
   - Properties go to the element as its attributes, by their names there (`coverTitle` → `cover-title`): the same on
     a server as in the browser, and what the start before the library reads. `look`, an object, is set as a property.
   - `onPageChange`, `onTurnStart`, `onTurnEnd` get the detail of the element's DOM events (`pagechange`, `turnstart`,
@@ -227,8 +231,8 @@ A monorepo (npm workspaces), one package per audience. Decided on 2026-12-31; th
     registers the elements when it is loaded (in the browser only). The file begins with `'use client'`.
   - The book may be at work before React has taken the server's markup over (it marks pages with `drawable`), and the
     start script marks the book: the wrapper tells React not to mind either (`suppressHydrationWarning`).
-- Then `le-pli-vue`, `le-pli-svelte`, `le-pli-angular`: wrappers of the same kind, each depending on `le-pli`.
-- `le-pli-foliate` — books set by foliate-js (its own design note).
+- Then `le-pli/vue` and `le-pli/svelte`: wrappers of the same kind.
+- `le-pli-foliate` — books set by foliate-js (its own design note): a package of its own, for what it brings with it.
 
 Each package is ES modules with type declarations. Before the first publish: a licence file, a README for npm, and an
 install tried in an empty project.
