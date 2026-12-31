@@ -54,3 +54,9 @@ export interface Capturer {
   onaftercapture: (() => void) | null;
   dispose(): void;
 }
+
+/**
+ * Events on a page element (they do not bubble): its picture is about to be taken, and it is no longer needed. A long
+ * book can keep its pages empty and fill each on the first, in the handler itself; the second is the time to empty it.
+ */
+export const PAGE_NEEDED = 'pageneeded', PAGE_RELEASED = 'pagereleased';

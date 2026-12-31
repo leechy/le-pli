@@ -1,0 +1,73 @@
+<!doctype html><meta charset=utf-8><title>foliate spike</title><body style="margin:0"><script type=module>
+// The spike behind docs/superpowers/specs/2026-12-30-le-pli-foliate-design.md: run it with lab/spike-foliate.mjs.
+import 'foliate-js/paginator.js';
+const W = 400, H = 533, SIDE = 44, V = 48;
+const words = 'A book does not begin with its first line but with the way it opens and the spine holds the leaves so that each leaf has a life of its own you can lift it hold it in the air and let it go'.split(' ');
+const para = (n, k) => `<p id="p${k}">${Array.from({ length: n }, (_, i) => words[(i * 7 + k * 3) % words.length]).join(' ')} <em>${k}</em>.</p>`;
+const css = 'body{font-family:Georgia,serif;font-size:17px;line-height:1.5;hyphens:auto}p{margin:0;text-indent:1.4em;text-align:justify}h1{font-size:1.6em;margin:2em 0 1em}';
+const make = paras => URL.createObjectURL(new Blob([`<html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><title>x</title><style>${css}</style></head><body><h1>Chapter</h1>${Array.from({ length: paras }, (_, k) => para(60 + (k * 37) % 90, k)).join('')}</body></html>`], { type: 'application/xhtml+xml' }));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const median = a => [...a].sort((x, y) => x - y)[a.length >> 1];
+
+function paginator() {
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;contain:strict;overflow:hidden;width:1px;height:1px';
+  const p = document.createElement('foliate-paginator'), gap = 2 * SIDE;
+  p.style.cssText = `position:absolute;width:${W + gap}px;height:${H - 2 * V}px`;
+  p.setAttribute('gap', `${(100 * gap) / (W + gap)}%`); p.setAttribute('margin', '0px');
+  p.setAttribute('max-inline-size', '100000px'); p.setAttribute('max-block-size', '100000px'); p.setAttribute('max-column-count', '1');
+  box.append(p); document.body.append(box); return p;
+}
+/** A page as a shadow root holding a copy of the section, moved so that column n is seen. */
+function windowOn(doc, n) {
+  const page = document.createElement('div'); page.style.cssText = `width:${W}px;height:${H}px;background:#fff;overflow:hidden;position:relative`;
+  const host = document.createElement('div'); host.style.cssText = 'all:initial;position:absolute;inset:0;display:block;overflow:hidden'; page.append(host);
+  const root = host.attachShadow({ mode: 'open' }), style = document.createElement('style');
+  style.textContent = [...doc.styleSheets].map(s => [...s.cssRules].map(r => r.cssText).join('')).join('');
+  const flow = document.createElement('div'); flow.style.cssText = `position:absolute;left:0;top:${V}px;transform:translateX(${-n * W}px)`;
+  const html = document.importNode(doc.documentElement, true); html.style.setProperty('overflow', 'visible', 'important'); flow.append(html); root.append(style, flow); return page;
+}
+async function layout(p, sections) {
+  const out = [];
+  for (let i = 0; i < sections.length; i++) { const t = performance.now(); await p.goTo({ index: i, anchor: 0 }); await p.getContents()[0].doc.fonts.ready; out.push(performance.now() - t); }
+  return out;
+}
+window.spike = async () => {
+  const res = {};
+  const p = paginator(), sections = Array.from({ length: 12 }, () => ({ load: () => make(75), size: 1 }));
+  p.open({ sections });
+  const times = await layout(p, sections);
+  res.section = { median: median(times), max: Math.max(...times), pages: p.pages - 2, size: p.size, chars: p.getContents()[0].doc.body.textContent.length };
+  // Is a copy in a shadow root laid out as the iframe is?
+  const doc = p.getContents()[0].doc, copy = windowOn(doc, 0); document.body.append(copy);
+  const boxes = (root, x0, y0) => [...root.querySelectorAll('p')].flatMap(e => [...e.getClientRects()].map(r => [r.left - x0, r.top - y0, r.width, r.height]));
+  const a = boxes(doc, 0, 0), at = copy.getBoundingClientRect(), b = boxes(copy.firstChild.shadowRoot, at.left, at.top + V);
+  res.copy = { boxes: a.length, same: a.length === b.length, worst: Math.max(...a.map((r, i) => Math.max(...r.map((v, k) => Math.abs(v - b[i][k]))))) };
+  copy.remove();
+  // HTML-in-Canvas: what a window costs, and whether an iframe is painted at all.
+  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; canvas.style.cssText = `width:${W}px;height:${H}px`; canvas.setAttribute('content', 'drawable'); document.body.append(canvas);
+  const gl = canvas.getContext('webgl2');
+  res.hic = typeof gl.texElementSubImage2D === 'function';
+  if (res.hic) {
+    const take = el => new Promise(done => { canvas.onpaint = () => {
+      const t = performance.now(), tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W * devicePixelRatio, H * devicePixelRatio, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      let error = null; try { gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, el); } catch (e) { error = String(e); }
+      const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let dark = 0; for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 200 && px[i] < 100) dark++;
+      done({ ms: performance.now() - t, dark, error }); }; canvas.requestPaint(); });
+    const ms = [], total = []; let dark = 0;
+    for (let n = 0; n < 12; n++) { const t = performance.now(), el = windowOn(doc, n); el.setAttribute('drawable', ''); canvas.append(el); const r = await take(el); ms.push(r.ms); total.push(performance.now() - t); dark = r.dark; el.remove(); }
+    res.hicWindow = { paint: median(ms), withClone: median(total), dark };
+    if (!location.search.includes('noframe')) { const holder = document.createElement('div'); holder.style.cssText = `width:${W}px;height:${H}px;background:#fff`; holder.setAttribute('drawable', '');
+    const f = document.createElement('iframe'); f.style.cssText = `width:${W}px;height:${H}px;border:0`; f.src = make(10); holder.append(f); canvas.append(holder);
+    await new Promise(r => { f.onload = r; setTimeout(r, 3000); }); await wait(300);
+    res.hicIframe = await take(holder); res.hicIframe.loaded = !!f.contentDocument?.body?.textContent.length; holder.remove(); }
+  }
+  // foreignObject: an iframe inside an SVG image.
+  const img = new Image(); img.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><foreignObject width="100%" height="100%"><iframe xmlns="http://www.w3.org/1999/xhtml" style="border:0" width="200" height="200" srcdoc="&lt;body style='background:#000'>"></iframe></foreignObject></svg>`);
+  await img.decode(); await wait(300); const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d'); x.drawImage(img, 0, 0); res.foIframeAlpha = x.getImageData(100, 100, 1, 1).data[3];
+  return res;
+};
+document.title = 'ready';
+</script>

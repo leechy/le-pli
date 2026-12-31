@@ -131,22 +131,74 @@ export function layoutSize(el: HTMLElement): { width: number; height: number } {
   return Math.abs(width - offset.width) < 1 && Math.abs(height - offset.height) < 1 ? { width, height } : offset;
 }
 
-const links = (root: Element): HTMLElement[] => [...(root.matches('a[href]') ? [root] : []), ...root.querySelectorAll('a[href]')] as HTMLElement[];
+// ---- open shadow roots: an SVG has none, so their content takes the place of their host's children ----
+const ROOT = 'data-le-pli-root';
+/** Text of a root's sheet, kept while the sheet has the same rules (pages of one chapter share theirs). */
+const rootCss = new WeakMap<CSSStyleSheet, { rules: number; css: Promise<string> }>();
+function rootSheetText(sheet: CSSStyleSheet, base: string): Promise<string> {
+  const rules = sheet.cssRules.length, known = rootCss.get(sheet);
+  if (known?.rules === rules) return known.css;
+  const css = sheetText(sheet, base);
+  rootCss.set(sheet, { rules, css });
+  return css;
+}
+/** Every element of the page beside its copy, roots included; `roots` gets each shadow root found, in the order numbered. */
+function pairs(src: Element, dst: Element, roots: ShadowRoot[], out: [Element, Element][] = []): [Element, Element][] {
+  out.push([src, dst]);
+  const root = src.shadowRoot;
+  const slotted = src.localName === 'slot' ? (src as HTMLSlotElement).assignedNodes?.() ?? [] : [];
+  const from: Node[] = root ? [...root.childNodes] : slotted.length ? slotted : [...src.childNodes];
+  if (root) { dst.setAttribute(ROOT, String(roots.length)); roots.push(root); }
+  if (root || slotted.length) dst.replaceChildren(...from.map(n => n.cloneNode(true)));
+  const to = [...dst.childNodes];
+  from.forEach((n, i) => {
+    if (n.nodeType !== Node.ELEMENT_NODE) return;
+    // (A root's own styles go into the common sheet, confined to it; here they would reach the whole picture.)
+    if (n.getRootNode() instanceof ShadowRoot && (n as Element).localName === 'style' && root) (to[i] as Element).remove();
+    else pairs(n as Element, to[i] as Element, roots, out);
+  });
+  return out;
+}
+/** The document's styles kept out of the roots (`@scope`); fonts and animations have to stay outside of it. */
+let kept: { css: string; out: string } | null = null;
+function outsideRoots(css: string): string {
+  if (typeof (globalThis as { CSSScopeRule?: unknown }).CSSScopeRule === 'undefined') return css; // an older browser: the styles mix
+  if (kept?.css !== css) {
+    const sheet = new CSSStyleSheet(); sheet.replaceSync(css);
+    let own = '', common = '';
+    for (const r of sheet.cssRules) if (r instanceof CSSStyleRule || r instanceof CSSGroupingRule) own += r.cssText + '\n'; else common += r.cssText + '\n';
+    kept = { css, out: `${common}@scope (svg) to ([${ROOT}] > *) {${own}}` };
+  }
+  return kept.out;
+}
+async function insideRoots(roots: readonly ShadowRoot[]): Promise<string> {
+  const scoped = typeof (globalThis as { CSSScopeRule?: unknown }).CSSScopeRule !== 'undefined';
+  const texts = await Promise.all(roots.map(async (root, i) => {
+    const css = (await Promise.all([...root.styleSheets, ...root.adoptedStyleSheets].map(s => rootSheetText(s, root.ownerDocument.baseURI)))).join('');
+    const own = css.replace(/:host\(([^()]*)\)/g, `[${ROOT}="${i}"]:is($1)`).replace(/:host(?![\w(-])/g, `[${ROOT}="${i}"]`);
+    return own && (scoped ? `@scope ([${ROOT}="${i}"]) {${own}}` : own);
+  }));
+  return texts.join('\n');
+}
 
 /** Renders `el` into an image of its border box × `scale`. Usable as a WebGL texture source. */
 export async function renderToImage(el: HTMLElement, opts: { scale: number; css: string }): Promise<HTMLImageElement> {
-  const { scale, css } = opts;
+  const { scale } = opts;
   // Layout size, not getBoundingClientRect(): ancestor transforms must not change what is captured.
   const { width, height } = layoutSize(el);
-  const clone = el.cloneNode(true) as HTMLElement;
-  const src = el.querySelectorAll('img'), dst = clone.querySelectorAll('img');
-  await Promise.all([...src].map(async (im, i) => {
-    const data = await toDataUrl(im.currentSrc || im.src);
-    if (data) { dst[i].setAttribute('src', data); dst[i].removeAttribute('srcset'); }
-  }));
+  const clone = el.cloneNode(true) as HTMLElement, roots: ShadowRoot[] = [], all = pairs(el, clone, roots);
   // Inside an SVG image <a href> is not a link (Chromium, WebKit), so the UA rule for links (colour, underline) is lost: carry it over.
-  const cloned = links(clone);
-  links(el).forEach((a, i) => { const cs = getComputedStyle(a); cloned[i].style.color = cs.color; cloned[i].style.textDecoration = cs.textDecoration; });
+  for (const [a, copy] of all) if (a.matches('a[href]')) { const cs = getComputedStyle(a), s = (copy as HTMLElement).style; s.color = cs.color; s.textDecoration = cs.textDecoration; }
+  const css = roots.length ? outsideRoots(opts.css) + '\n' + await insideRoots(roots) : opts.css;
+  await Promise.all(all.map(async ([src, dst]) => {
+    if (src.localName === 'img') {
+      const url = (src as HTMLImageElement).currentSrc || (src as HTMLImageElement).src, data = url && await toDataUrl(url);
+      if (data) { dst.setAttribute('src', data); dst.removeAttribute('srcset'); }
+    } else if (src.localName === 'image' && src.namespaceURI === SVG) { // a picture inside an inline SVG
+      const url = (src as SVGImageElement).href.baseVal, data = url && !url.startsWith('data:') && await toDataUrl(new URL(url, src.baseURI).href);
+      if (data) { dst.removeAttributeNS('http://www.w3.org/1999/xlink', 'href'); dst.setAttribute('href', data); }
+    }
+  }));
   // The clone stands alone in the SVG: pin the box the element got from its surroundings (percent sizes, flex,
   // positioning, and its display: a custom element made a block by a rule the clone does not see — a parent's
   // selector, a shadow root's ::slotted — would fall back to inline and ignore its size).

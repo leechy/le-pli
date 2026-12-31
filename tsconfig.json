@@ -32,6 +32,9 @@
       ],
       "le-pli/react": [
         "./packages/le-pli/src/react.ts"
+      ],
+      "le-pli-foliate": [
+        "./packages/le-pli-foliate/src/index.ts"
       ]
     }
   },

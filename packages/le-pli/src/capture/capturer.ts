@@ -2,6 +2,7 @@ import { invalidateCss, layoutSize, prepareCss, renderToImage, warmUp } from './
 import { isCanvasDescendant, supportsHtmlInCanvas, uploadElement, type HicCanvas } from './html-in-canvas';
 import { computeRect } from './placement';
 import { watchElement, watchStyles } from './watch';
+import { PAGE_NEEDED, PAGE_RELEASED } from './types';
 import type { AddOptions, Align, Backend, Capturer, CapturerOptions, Fit, PageCapture, Rect, Size } from './types';
 
 const EMPTY: Size = { width: 0, height: 0 };
@@ -256,7 +257,7 @@ export function createCapturer(options: CapturerOptions): Capturer {
       page.unwatch?.(); page.unwatch = undefined;
       freeTexture(page); asked.delete(page);
       // The browser need not paint a page nobody asks for (unless it is taken again by then).
-      if (pages.get(page.el) === page) { pages.delete(page.el); page.el.removeAttribute('drawable'); }
+      if (pages.get(page.el) === page) { pages.delete(page.el); page.el.removeAttribute('drawable'); page.el.dispatchEvent(new Event(PAGE_RELEASED)); }
       if (unwatchStyles && !fallbackPages().length) { unwatchStyles(); unwatchStyles = undefined; }
     },
   };
@@ -266,6 +267,8 @@ export function createCapturer(options: CapturerOptions): Capturer {
     add(el, o) {
       let page = pages.get(el);
       if (page) { page.configure(o); return page; }
+      // Pages nobody needs may be empty: whoever fills them does it now, before the first picture (see PAGE_NEEDED).
+      el.dispatchEvent(new Event(PAGE_NEEDED));
       page = new Page(el, owner);
       pages.set(el, page);
       page.configure(o);
