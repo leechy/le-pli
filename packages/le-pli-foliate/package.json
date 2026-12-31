@@ -1,7 +1,29 @@
 {
   "name": "le-pli-foliate",
-  "version": "0.0.0",
-  "description": "Books paginated with foliate-js (EPUB and the rest it reads) in <le-pli>.",
+  "version": "0.1.0",
+  "description": "EPUB and other e-books in <le-pli>: set in type by foliate-js, turned like paper.",
+  "keywords": [
+    "epub",
+    "ebook",
+    "reader",
+    "mobi",
+    "fb2",
+    "cbz",
+    "page flip",
+    "page turn",
+    "flipbook",
+    "le-pli",
+    "foliate"
+  ],
+  "homepage": "https://le-pli.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leechy/le-pli.git",
+    "directory": "packages/le-pli-foliate"
+  },
+  "bugs": {
+    "url": "https://github.com/leechy/le-pli/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -11,14 +33,16 @@
     }
   },
   "dependencies": {
-    "foliate-js": "github:johnfactotum/foliate-js#78914aef4466eb960965702401634c2cb348e9b1",
-    "le-pli": "*"
+    "foliate-js": "https://github.com/johnfactotum/foliate-js/archive/78914aef4466eb960965702401634c2cb348e9b1.tar.gz",
+    "le-pli": "^0.2.0"
   },
-  "license": "ISC",
+  "license": "MIT",
+  "author": "leechy",
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json"
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "prepack": "npm run build"
   }
 }

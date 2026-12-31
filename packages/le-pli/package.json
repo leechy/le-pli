@@ -1,6 +1,6 @@
 {
   "name": "le-pli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Realistic page turning for the web: <le-pli>, a book of HTML pages that bend like paper (WebGL).",
   "keywords": [
     "page flip",

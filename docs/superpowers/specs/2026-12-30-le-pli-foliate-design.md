@@ -111,3 +111,13 @@ Read in the source, not run into here:
 11. `fixed-layout.js:20`: a viewport given as a string comes back as an array of pairs. Patch: `Object.fromEntries(…)`.
 12. `fixed-layout.js:275, 280`: sections are loaded and never unloaded.
 13. `comic-book.js:6`: pictures get no MIME type: SVG pages stay empty (seen).
+
+## Publishing
+
+`le-pli-foliate` is a package of its own (the owner's decision, 2026-12-31): it depends on `le-pli` (0.2 and later: the
+events `pageneeded` and `pagereleased`, and pages with shadow roots captured in every browser) and on foliate-js, which
+its author does not publish to npm. It is taken as an archive of one commit over HTTPS
+(`https://github.com/johnfactotum/foliate-js/archive/<commit>.tar.gz`): no git and no key for GitHub are needed to
+install it. Tried as a stranger would: both packages packed, installed into an empty project with an empty npm cache
+and git put out of use, built with Vite, the sample book opened and leafed through in Chromium and WebKit. Vite warns
+of a glob pattern in foliate's `pdf.js` (which is never loaded here); the build is right.
