@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { gotoHome } from '../helpers/site';
+import { gotoHome, SITE } from '../helpers/site';
 
 const book = (page: Page) => page.locator('[data-hero-book] le-pli');
 const pageOf = (page: Page) => book(page).evaluate((el: any) => el.page as number);
@@ -140,4 +140,68 @@ test('what sits around the book stays on top of its room and can be used', async
     return !!hit && (hit === el || el.contains(hit) || hit.contains(el)) && hit.localName !== 'le-pli';
   }));
   expect(tops).toEqual([true, true, true]);
+});
+
+// ---- the book starts closed, in the middle, and opens by itself ----
+
+test('the hero book starts closed, lying in the middle of its place', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await page.clock.install(); // nothing turns until the clock is run
+  await gotoHome(page);
+  await ready(page);
+  expect(await pageOf(page)).toBe(0);
+  await expect.poll(async () => {
+    const host = (await book(page).boundingBox())!;
+    const cover = (await page.locator('[data-hero-book] .le-pli-cover-front').boundingBox())!;
+    return Math.abs(cover.x + cover.width / 2 - (host.x + host.width / 2));
+  }).toBeLessThan(6);
+});
+
+test('then it opens by itself', async ({ page }) => {
+  await page.clock.install();
+  await gotoHome(page);
+  await ready(page);
+  expect(await pageOf(page)).toBe(0);
+  await page.clock.runFor(9000);
+  await expect.poll(() => pageOf(page)).toBeGreaterThan(0);
+});
+
+test('before the book is live its place holds a closed cover, not a spread', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  // Hold the library back, so the page stays as it is served.
+  let release!: () => void;
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route('**/packages/le-pli*/**', async (r) => { await held; await r.continue(); });
+  // Not waiting for the load event: the held library is part of it.
+  await page.goto(SITE + '/', { waitUntil: 'commit' });
+  await expect(page.locator('[data-hero-book] le-pli')).toBeVisible();
+  const frame = page.locator('[data-hero-book]');
+  await expect(frame).toHaveClass(/flat-cover/);
+  await expect(page.locator('[data-hero-book] le-pli-page.leaf').first()).toBeHidden();
+  const stand = await book(page).evaluate((el) => {
+    const host = el.getBoundingClientRect(), cover = getComputedStyle(el, '::before');
+    return { tall: host.height, title: cover.content, ground: cover.backgroundColor };
+  });
+  expect(stand.tall).toBeGreaterThan(300);
+  expect(stand.title).toContain('le-pli');
+  expect(stand.ground).toBe('rgb(168, 64, 31)');
+  release();
+  await ready(page);
+  await expect(frame).not.toHaveClass(/flat/);
+});
+
+test('the book takes the same room before and after it goes live', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  let release!: () => void;
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route('**/packages/le-pli*/**', async (r) => { await held; await r.continue(); });
+  // Not waiting for the load event: the held library is part of it.
+  await page.goto(SITE + '/', { waitUntil: 'commit' });
+  await expect(page.locator('[data-hero-book] le-pli')).toBeVisible();
+  const before = (await book(page).boundingBox())!;
+  release();
+  await ready(page);
+  const after = (await book(page).boundingBox())!;
+  expect(Math.abs(after.height - before.height)).toBeLessThan(3);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(3);
 });
