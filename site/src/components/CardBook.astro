@@ -61,7 +61,7 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
 </style>
 
 <script>
-  import { createAutoplay, type Autoplay, type PlayableBook } from 'le-pli/autoplay';
+  import type { Autoplay, PlayableBook } from 'le-pli/autoplay'; // types only; the library is loaded on its own
   import { makeLive } from '../lib/live-book';
 
   const mouse = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -98,6 +98,8 @@ const pages = live ? exampleFiles(slug).html.split(/(?<=<\/le-pli-page>)/).slice
     if (!book || !stage.isConnected) return stage.remove(); // not live here, or the card left meanwhile
     holder.classList.add('live');
     fit(holder, stage);
+    const { createAutoplay } = await import('le-pli/autoplay');
+    if (!stage.isConnected) return; // the card left while that loaded
     const auto = createAutoplay(book, { interval: EVERY });
     autos.set(holder, auto);
     if (!wanted.has(holder)) auto.stop(); // it starts by itself; a card plays only when asked to
