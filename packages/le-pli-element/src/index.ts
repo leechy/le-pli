@@ -3,6 +3,7 @@ export { LePliElement } from './le-pli';
 export { LePliPageElement } from './le-pli-page';
 export type { PagePlace } from './le-pli-page';
 export { define } from './registry';
+export { BOOT_CSS, bootNow, bootScript } from './boot';
 
 declare global {
   interface HTMLElementTagNameMap {
