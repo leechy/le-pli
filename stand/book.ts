@@ -1,14 +1,14 @@
 // The book stand: a hard-bound book of generated pages in a <le-pli>. All the turning is the component's; this page
 // only builds the pages, scales their type to the page width and offers a few controls.
 // ?thickness=0.5&fall=60… : model parameters over the paper's own (the component's unstable `values` property).
-import 'le-pli-element/define';
-import { LOOK, PAPERS } from 'le-pli';
+import 'le-pli/define';
+import { LOOK, PAPERS } from 'le-pli/core';
 import { createAutoplay } from 'le-pli/autoplay';
-import type { LePliElement } from 'le-pli-element';
+import type { LePliElement } from 'le-pli';
 import { makeBook, scaleType } from './book-pages';
 import { assetsReady } from './fixture';
 import { drawSection } from './side-view';
-import type { Look, Section } from 'le-pli';
+import type { Look, Section } from 'le-pli/core';
 
 const params = new URLSearchParams(location.search);
 // ?pages=200: a longer book (an even number of text pages).

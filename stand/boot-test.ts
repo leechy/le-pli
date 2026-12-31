@@ -2,7 +2,7 @@
 // ?w=801&h=500 (the box; no h: the book's own height), ?pages=8, ?page=3, ?single, ?side, ?room=20px 10px, ?covers (the
 // author's own), ?pasted (with their endpapers), ?made (a cover from attributes), ?inset=12px, ?aspect=2/3, ?flex, ?block.
 // window.bootTest.go() loads the library.
-import { BOOT_CSS, bootScript } from '../packages/le-pli-element/src/boot';
+import { BOOT_CSS, bootScript } from 'le-pli/boot';
 
 const q = new URLSearchParams(location.search), n = Number(q.get('pages') ?? 8);
 const attrs: Record<string, string | null> = {
@@ -30,7 +30,7 @@ const boxes = (): Record<string, number[]> => {
 };
 async function go(): Promise<void> {
   if (q.get('capture') === 'fo') (el as unknown as { backend: string }).backend = 'foreign-object';
-  await import('le-pli-element/define'); await customElements.whenDefined('le-pli');
+  await import('le-pli/define'); await customElements.whenDefined('le-pli');
   await new Promise(r => setTimeout(r, 400)); // first textures, and the open pages shown by the browser itself
 }
 Object.assign(window, { bootTest: { el, boxes, go } });

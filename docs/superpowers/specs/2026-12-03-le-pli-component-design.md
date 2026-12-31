@@ -211,12 +211,23 @@ or `perspective` applies from the next turn (perspective at once at rest).
 
 A monorepo (npm workspaces), one package per audience. Decided on 2026-12-31; the names were free on npm that day.
 
-- `le-pli` — what `npm i le-pli` gives is the book: `<le-pli>` and `<le-pli-page>`, `le-pli/define` to register them,
-  `le-pli/autoplay`, `le-pli/boot`. The core (`paper`, `book`, `capture`, `render`, `view`) is inside it, and is
-  exported for whoever builds on it (`le-pli/core`). Until then the core is the package `le-pli` and the element
-  `le-pli-element`: **the name moves to the element** (to be done; the site and `le-pli-foliate` import both).
-- `le-pli-react` first, then `le-pli-vue`, `le-pli-svelte`, `le-pli-angular`: wrappers, with the framework as a peer
-  dependency. Each depends on `le-pli`.
+- `le-pli` — what `npm i le-pli` gives is the book: `<le-pli>` and `<le-pli-page>` (`src/element/`), `le-pli/define` to
+  register them, `le-pli/autoplay`, `le-pli/boot`. The core (`paper`, `book`, `capture`, `render`, `view`) is inside
+  it, and is exported for whoever builds on it: `le-pli/core`. (Until 2026-12-31 the core was the package `le-pli` and
+  the element `le-pli-element`.)
+- `le-pli-react` — `<LePli>` and `<LePliPage>`, React 18 and later as a peer dependency; 1.4 kB gzipped of its own.
+  - Properties go to the element as its attributes, by their names there (`coverTitle` → `cover-title`): the same on
+    a server as in the browser, and what the start before the library reads. `look`, an object, is set as a property.
+  - `onPageChange`, `onTurnStart`, `onTurnEnd` get the detail of the element's DOM events (`pagechange`, `turnstart`,
+    `turnend`): not React's synthetic events. `page` with `onPageChange` is a controlled value; `ref` is the element,
+    with `next()`, `prev()`, `goToPage()`.
+  - The pages are React's own children: the book never moves or rewrites them, sees what React changes in them, and
+    events on what is in them are React's as anywhere.
+  - Rendered on a server it puts the rules and the start script beside the book; made in the browser, nothing. It
+    registers the elements when it is loaded (in the browser only). The file begins with `'use client'`.
+  - The book may be at work before React has taken the server's markup over (it marks pages with `drawable`), and the
+    start script marks the book: the wrapper tells React not to mind either (`suppressHydrationWarning`).
+- Then `le-pli-vue`, `le-pli-svelte`, `le-pli-angular`: wrappers of the same kind, each depending on `le-pli`.
 - `le-pli-foliate` — books set by foliate-js (its own design note).
 
 Each package is ES modules with type declarations. Before the first publish: a licence file, a README for npm, and an
@@ -224,11 +235,12 @@ install tried in an empty project.
 
 ### Before the library has loaded
 
-A page rendered on a server shows the book before any script has come. `le-pli/boot` (now
-`packages/le-pli-element/src/boot.ts`) puts it in its place then:
+A page rendered on a server shows the book before any script has come. `le-pli/boot` puts it in its place then:
 
 - `BOOT_CSS`, rules for `le-pli:not(:defined)`: the book is a block, its pages are not shown.
-- `bootScript()`, the text of a small script to put in the page right after the book (a wrapper does it; plain HTML
+- `bootScript()`, the text of a small script (the function in `src/element/boot-fn.ts`, kept as written in
+  `boot-text.ts`: a build of the site may change running code into something that no longer stands alone) to put in
+  the page right after the book (a wrapper does it; plain HTML
   takes one `<script>`). It works out the layout as the element will (the same arithmetic, in whole px) and writes
   rules for that one book: its height where the book sets it, the open pages where they will lie, the shade by the
   spine. Rules alone cannot: the layout rounds to whole px and takes the smaller of two sizes, and a book cannot

@@ -1,7 +1,7 @@
 // Everything the site says about using le-pli with a framework lives in this file: the list, each
 // install command and each code sample. Changing how framework support is packaged touches nothing else.
 //
-// PLACEHOLDERS: only `le-pli-element` exists. The package names and component names for React, Vue,
+// PLACEHOLDERS: only `le-pli` (the web component) exists. The package names and component names for React, Vue,
 // Angular and Svelte below are invented until that decision is made (see the site design,
 // "Scope and launch"). Before launch, remove every entry whose package is not published.
 
@@ -25,8 +25,8 @@ export const frameworks: Framework[] = [
   {
     id: 'element',
     label: 'Web Component',
-    install: 'npm i le-pli-element',
-    code: `import 'le-pli-element/define';\n\n${book('le-pli', 'le-pli-page')}`,
+    install: 'npm i le-pli',
+    code: `import 'le-pli/define';\n\n${book('le-pli', 'le-pli-page')}`,
   },
   {
     id: 'react',

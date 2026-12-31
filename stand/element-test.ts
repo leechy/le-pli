@@ -34,10 +34,10 @@ const log: string[] = [];
 for (const type of ['turnstart', 'turnend', 'pagechange']) el.addEventListener(type, e => log.push(`${type} ${JSON.stringify((e as CustomEvent).detail)}`));
 const children = () => [...el.children].map(c => c.outerHTML.replace(/ drawable=""/g, ''));
 const before = children();
-const { underPoint } = await import('le-pli');
+const { underPoint } = await import('le-pli/core');
 const { createAutoplay } = await import('le-pli/autoplay');
 Object.assign(window, { elTest: { el, log, children, before, addPages, underPoint, clicks, createAutoplay } });
-await import('le-pli-element/define');
+await import('le-pli/define');
 await customElements.whenDefined('le-pli');
 await new Promise(r => setTimeout(r, 300)); // first textures
 document.title = 'ready';

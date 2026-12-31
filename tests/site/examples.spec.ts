@@ -21,7 +21,7 @@ test('the source panel shows exactly what runs', async ({ page }) => {
   await open(page, 'spread');
   await expect.poll(() => count(page)).toBe(8);
   const shown = await page.locator('[data-source] pre').innerText();
-  expect(shown).toContain(`import 'le-pli-element/define';`);
+  expect(shown).toContain(`import 'le-pli/define';`);
   expect(shown).toContain('<le-pli display="spread" paper="book" page="1" scroll-through>');
   expect(shown).toContain('<style>');
   // Every page of the running book appears in the shown source, in order.

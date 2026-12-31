@@ -8,11 +8,13 @@ export default defineConfig({
   publicDir: false,
   plugins: [devStore()],
   // The workspace packages from their sources (the published builds are not needed to run the stand).
+  // A cache of its own: the tests run this server beside the one of vite.config.ts, and two servers with different
+  // settings in one cache each throw away what the other has prepared (React, for tests/react).
+  cacheDir: 'node_modules/.vite-stand',
   resolve: {
     alias: [
-      { find: /^le-pli-element\/define$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli-element/src/define.ts') },
-      { find: /^le-pli-element$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli-element/src/index.ts') },
-      { find: /^le-pli\/autoplay$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli/src/autoplay.ts') },
+      ...['define', 'autoplay', 'boot', 'core'].map(name => ({ find: new RegExp(`^le-pli/${name}$`), replacement: path.resolve(import.meta.dirname, `packages/le-pli/src/${name}.ts`) })),
+      { find: /^le-pli-react$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli-react/src/index.ts') },
       { find: /^le-pli$/, replacement: path.resolve(import.meta.dirname, 'packages/le-pli/src/index.ts') },
     ],
   },
@@ -25,6 +27,6 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'esnext',
     // Absolute paths: relative ones are resolved against `root` by the dev server's dependency scan and are not found.
-    rollupOptions: { input: ['index', 'check', 'replay', 'side', 'book', 'view-test', 'element-test', 'boot-test'].map(n => path.resolve(import.meta.dirname, `stand/${n}.html`)) },
+    rollupOptions: { input: ['index', 'check', 'replay', 'side', 'book', 'view-test', 'element-test', 'boot-test', 'react-test'].map(n => path.resolve(import.meta.dirname, `stand/${n}.html`)) },
   },
 });

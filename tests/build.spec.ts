@@ -4,26 +4,40 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const ROOT = resolve(import.meta.dirname, '..'), CORE = resolve(ROOT, 'packages/le-pli/dist'), EL = resolve(ROOT, 'packages/le-pli-element/dist');
+const ROOT = resolve(import.meta.dirname, '..'), DIST = resolve(ROOT, 'packages/le-pli/dist');
 test.describe.configure({ mode: 'serial', timeout: 180000 });
 test.beforeAll(() => { execSync('npm run build', { cwd: ROOT, stdio: 'pipe' }); });
 
-test('each package builds ES modules with type declarations', () => {
-  for (const f of [`${CORE}/index.js`, `${CORE}/index.d.ts`, `${EL}/index.js`, `${EL}/define.js`, `${EL}/index.d.ts`, `${EL}/define.d.ts`]) expect(existsSync(f), f).toBe(true);
+const WAYS_IN = ['index', 'define', 'autoplay', 'boot', 'core'];
+test('the package builds an ES module with type declarations for each way in', () => {
+  for (const name of WAYS_IN) for (const f of [`${DIST}/${name}.js`, `${DIST}/${name}.d.ts`]) expect(existsSync(f), f).toBe(true);
+  const { exports } = JSON.parse(readFileSync(resolve(ROOT, 'packages/le-pli/package.json'), 'utf8')) as { exports: Record<string, { import: string; types: string }> };
+  for (const way of Object.values(exports)) for (const f of [way.import, way.types]) expect(existsSync(resolve(ROOT, 'packages/le-pli', f)), f).toBe(true);
 });
 
-test('the element package imports the core instead of carrying it', () => {
-  // Every module of the package: shared code of the two entries lands in a chunk of its own.
-  const code = readdirSync(EL).filter(f => f.endsWith('.js')).map(f => readFileSync(`${EL}/${f}`, 'utf8')).join('\n');
-  expect(code).toMatch(/from\s*["']le-pli["']/);
-  expect(code).not.toContain('shader failed to compile'); // a string of the core's renderer
+test('the start before the library does not carry the library', () => {
+  // (What the entry itself holds; a chunk it shares is the constants it needs.)
+  const code = readFileSync(`${DIST}/boot.js`, 'utf8');
+  expect(code).not.toContain('shader failed to compile'); // a string of the renderer
+  expect(code.length).toBeLessThan(20000);
 });
 
-test('the built packages import on a server', async () => {
-  const core = await import(pathToFileURL(`${CORE}/index.js`).href);
-  const element = await import(pathToFileURL(`${EL}/index.js`).href);
+test('the built package imports on a server, every way in but define', async () => {
+  const [book, core, boot, autoplay] = await Promise.all(['index', 'core', 'boot', 'autoplay'].map(name => import(pathToFileURL(`${DIST}/${name}.js`).href)));
   expect(typeof core.createBook).toBe('function');
-  expect(typeof element.LePliElement).toBe('function');
+  expect(typeof book.LePliElement).toBe('function'); expect(typeof book.define).toBe('function');
+  expect(typeof autoplay.createAutoplay).toBe('function');
+  expect(boot.bootScript()).toContain('le-pli:not(:defined)'); expect(boot.BOOT_CSS).toContain(':not(:defined)');
+});
+
+test('the React package is built on the other, not with it, and imports on a server', async () => {
+  const dist = resolve(ROOT, 'packages/le-pli-react/dist'), code = readFileSync(`${dist}/index.js`, 'utf8');
+  expect(existsSync(`${dist}/index.d.ts`)).toBe(true);
+  expect(code.startsWith(`"use client"`) || code.startsWith(`'use client'`)).toBe(true);
+  expect(code).toMatch(/from\s*["']le-pli["']/); expect(code).toMatch(/from\s*["']le-pli\/boot["']/); expect(code).toMatch(/from\s*["']react["']/);
+  expect(code.length).toBeLessThan(10000);
+  const react = await import(pathToFileURL(`${dist}/index.js`).href);
+  expect(typeof react.LePli).toBe('object'); expect(typeof react.LePliPage).toBe('object');
 });
 
 test('the built stand registers the elements (define is not shaken out)', () => {

@@ -4,7 +4,12 @@ A web library for realistic page turning. A page should bend like real paper —
 
 Pages are ordinary HTML. le-pli does not lay out text on a canvas: while a page lies flat it is normal DOM with selection and links, and it is captured into a texture only to be bent.
 
-**Status: early.** There is a capture module, a sheet renderer, a first crude paper model and a stand for experimenting with them. The physical paper model, gesture-intent detection and the `<le-pli>` component are not written yet.
+**Status: before the first release.** Nothing is on npm yet. The packages live in `packages/`:
+
+- `le-pli` — the book as a web component, `<le-pli>` with `<le-pli-page>` children (`import 'le-pli/define'`); turning by itself in `le-pli/autoplay`, the book in its place before the scripts have loaded in `le-pli/boot`, and what it is made of in `le-pli/core`.
+- `le-pli-react` — `<LePli>` and `<LePliPage>` for React.
+
+The design is in `docs/superpowers/specs/`. The rest of this file describes the capture module of the core.
 
 ## Capture module
 

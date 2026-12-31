@@ -8,14 +8,14 @@ test('the element is selected by default', async ({ page }) => {
   await gotoHome(page);
   await settled(page);
   await expect(page.locator('[data-framework-switch] [data-framework="element"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli-element');
+  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli');
 });
 
 test('choosing a framework changes the command and the sample everywhere', async ({ page }) => {
   await gotoHome(page);
   await settled(page);
   await page.locator('[data-framework-switch] [data-framework="react"]').click();
-  await expect(page.locator('[data-install-command]')).not.toHaveText('npm i le-pli-element');
+  await expect(page.locator('[data-install-command]')).not.toHaveText('npm i le-pli');
   await expect(page.locator('[data-code-sample] pre')).toContainText('LePli');
   await expect(page.locator('[data-code-sample] [data-framework="react"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-framework-switch] [data-framework="element"]')).toHaveAttribute('aria-pressed', 'false');
@@ -41,7 +41,7 @@ test('an unknown stored framework falls back to the element', async ({ page }) =
   await page.addInitScript(() => localStorage.setItem('le-pli-framework', 'jquery'));
   await gotoHome(page);
   await settled(page);
-  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli-element');
+  await expect(page.locator('[data-install-command]')).toHaveText('npm i le-pli');
   await expect(page.locator('[data-framework-switch] [data-framework="element"]')).toHaveAttribute('aria-pressed', 'true');
 });
 

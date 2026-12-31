@@ -1,26 +1,11 @@
-// The book in its place before this library has loaded: a page rendered on a server shows <le-pli> as an unknown element
-// until the scripts arrive, and without this its pages lie one under another, then jump into a book. A few rules (BOOT_CSS)
-// and a small script to put in the page right after the book (bootScript()) give the book its box and show the open pages
-// exactly where they will lie. Once the element is defined neither does anything: every rule here is for `:not(:defined)`.
-//
-// What is there before the library: the box, the open pages of a book without boards, a cover of the author's own, the
-// shade by the spine, and for a cover made from attributes a board of its colour. What comes with the library: that
-// cover's words, page numbers, the boards round the pages (such a book shows nothing but at its cover), the other half
-// standing beside one page.
-import { GUTTER, GUTTER_TINT, GUTTER_WIDTH } from 'le-pli';
-
-/** Rules for the document (or the shadow root the book is in). They weigh nothing: any style of the page's own wins. */
-export const BOOT_CSS = `
-:where(le-pli:not(:defined)) { display: block; position: relative; overflow: hidden }
-:where(le-pli[hidden]:not(:defined)) { display: none }
-le-pli:not(:defined):not([data-le-pli-boot]) > * { display: none !important }
-`;
-
-interface BootConfig { gutter: Record<string, number>; tint: readonly number[]; gutterWidth: number; board: string }
+// The function that lays a book out before the library has loaded (see ../boot.ts). In a file of its own: its text goes
+// into pages as it is written here.
+export interface BootConfig { gutter: Record<string, number>; tint: readonly number[]; gutterWidth: number; board: string }
 
 /**
- * Lays out every book not yet laid out. It goes into the page as text (see bootScript), so it stands alone: nothing from
- * outside it, and no syntax a build would need a helper for. Its arithmetic is layoutBook's and the element's own; the
+ * Lays out every book not yet laid out. It goes into the page as text (boot-text.ts, made from this file by
+ * scripts/make-boot.mjs: run `npm run boot -w le-pli` after a change here), so it stands alone: no imports, nothing from
+ * outside it, only types that are simply left out. Its arithmetic is layoutBook's and the element's own; the
  * tests hold the two together (tests/element/boot.spec.ts).
  */
 export function boot(cfg: BootConfig): void {
@@ -126,10 +111,3 @@ export function boot(cfg: BootConfig): void {
     if (more) sheet.textContent = css + more;
   }
 }
-
-const CONFIG: BootConfig = { gutter: GUTTER, tint: GUTTER_TINT, gutterWidth: GUTTER_WIDTH, board: '#26364f' };
-
-/** The text of a script that lays out the books before it in the page: `<script>${bootScript()}</script>`, after each book. */
-export function bootScript(): string { return `(${boot.toString()})(${JSON.stringify(CONFIG)})`; }
-/** The same done here and now: for a page built in the browser before `define()` is called. */
-export function bootNow(): void { if (typeof document !== 'undefined') boot(CONFIG); }
