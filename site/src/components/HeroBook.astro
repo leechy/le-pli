@@ -16,10 +16,12 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
   text: t(locale, `hero.page${i + 1}.text` as Key),
 }));
 ---
-<div class="hero-book book-frame flat flat-spread" data-hero-book>
+<div class="hero-book book-frame flat flat-cover" data-hero-book>
   <div class="desk">
-    <le-pli display="spread" paper="book" page="3" scroll-through page-numbers
-      cover-title="le-pli" cover-color="#A8401F">
+    {/* It starts closed: a closed book lies in the middle and moves aside as its cover opens, which the
+        turning by itself shows a moment after the page loads. */}
+    <le-pli display="spread" paper="book" scroll-through page-numbers
+      cover-title="le-pli" cover-color="#A8401F" style="--cover: #A8401F">
       {inside.map((p) => (
         <le-pli-page class="leaf">
           <h3>{p.title}</h3>
@@ -29,6 +31,14 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
     </le-pli>
   </div>
   <AutoTurnControl locale={locale} />
+  {/* With no script the cover would never open either. */}
+  <noscript>
+    <style is:inline>
+      .book-frame.flat.flat-cover le-pli::before { display: none; }
+      .book-frame.flat.flat-cover le-pli { grid-template-columns: 1fr 1fr; }
+      .book-frame.flat.flat-cover le-pli > le-pli-page:nth-child(-n+2) { display: flex; }
+    </style>
+  </noscript>
 </div>
 
 <style>
@@ -89,7 +99,9 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
 </style>
 
 <script>
-  import { createAutoplay, type PlayableBook } from 'le-pli/autoplay';
+  // Types only: the library itself is loaded on its own (lib/live-book), so that this script still runs, and
+  // can show the pages flat, where the library cannot be had.
+  import type { PlayableBook } from 'le-pli/autoplay';
   import { makeLive } from '../lib/live-book';
 
   const narrow = window.matchMedia('(max-width: 700px)');
@@ -99,7 +111,10 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
   async function live(root: HTMLElement): Promise<void> {
     const book = (await makeLive(root)) as (HTMLElement & PlayableBook & { display: string }) | null;
     const button = root.querySelector<HTMLButtonElement>('[data-auto-turn]');
+    // Not live, and not going to be: show the pages themselves instead of a cover that will never open.
+    if (!book) root.classList.replace('flat-cover', 'flat-spread');
     if (!book || !button) return;
+    root.classList.remove('flat-cover');
 
     const fit = () => { book.display = narrow.matches ? 'single' : 'spread'; };
     narrow.addEventListener('change', fit);
@@ -113,6 +128,7 @@ const inside = Array.from({ length: 10 }, (_, i) => ({
       button.setAttribute('aria-label', label);
       button.title = label;
     };
+    const { createAutoplay } = await import('le-pli/autoplay');
     // It carries on ten seconds after the visitor's last touch; left out, a touch would stop it for good.
     const auto = createAutoplay(book, { resumeAfter: 10000, surface: root.querySelector<HTMLElement>('.desk') ?? root, onchange: show });
     show(auto.running);
