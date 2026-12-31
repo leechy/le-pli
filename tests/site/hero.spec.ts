@@ -62,18 +62,19 @@ test('the story is told whole, in order, whatever the size of the pages', async 
     await page.setViewportSize({ width, height: 900 });
     await gotoHome(page);
     await storyReady(page);
-    return page.locator('[data-hero-book] le-pli-page.story-page').evaluateAll((els) =>
-      els.flatMap((e) => [...e.children].map((c) => (c.localName === 'figure' ? c.querySelector('img')!.getAttribute('src') : c.textContent))));
+    const ours = page.locator('[data-hero-book] le-pli-page.story-page');
+    return {
+      pages: await ours.count(),
+      blocks: await ours.evaluateAll((els) =>
+        els.flatMap((e) => [...e.children].map((c) => (c.localName === 'figure' ? c.querySelector('img')!.getAttribute('src') : c.textContent)))),
+    };
   };
   const wide = await read(1360), phone = await read(390);
-  expect(phone).toEqual(wide);
-  expect(wide[0]).toBe('A queue, two phones');
-  expect(wide[wide.length - 1]).toBe('Turn the page.');
-  // And smaller pages mean more of them.
-  await page.setViewportSize({ width: 390, height: 900 });
-  await gotoHome(page);
-  await storyReady(page);
-  expect(await page.locator('[data-hero-book] le-pli-page.story-page').count()).toBeGreaterThan(8);
+  expect(phone.blocks).toEqual(wide.blocks);
+  expect(wide.blocks[0]).toBe('A queue, two phones');
+  expect(wide.blocks[wide.blocks.length - 1]).toBe('Turn the page.');
+  // A phone's page is small and its type does not shrink with it: the story takes at least as many pages.
+  expect(phone.pages).toBeGreaterThanOrEqual(wide.pages);
 });
 
 test('the Russian book tells it in Russian', async ({ page }) => {
@@ -271,4 +272,50 @@ test('the book takes the same room before and after it goes live', async ({ page
   const after = (await book(page).boundingBox())!;
   expect(Math.abs(after.height - before.height)).toBeLessThan(3);
   expect(Math.abs(after.y - before.y)).toBeLessThan(3);
+});
+
+// ---- type follows the page; pictures have sizes of their own ----
+
+for (const [width, height] of [[1024, 768], [1360, 900], [1920, 1080]] as const) {
+  test(`the first page holds the heading, two paragraphs and the first picture (${width}x${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await gotoHome(page);
+    await storyReady(page);
+    const first = page.locator('[data-hero-book] le-pli-page.story-page').first();
+    expect(await first.evaluate((el) => [...el.children].map((c) => c.localName))).toEqual(['h3', 'p', 'p', 'figure']);
+    await expect(first.locator('img')).toHaveAttribute('src', '/story/phones.svg');
+    expect(await first.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  });
+}
+
+test('the type is sized from the page, so a line holds about the same at any size', async ({ page }) => {
+  const measure = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height });
+    await gotoHome(page);
+    await storyReady(page);
+    return page.locator('[data-hero-book] le-pli-page.story-page').first().evaluate((el) => {
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      return { size, ratio: el.clientWidth / size };
+    });
+  };
+  const small = await measure(1024, 768), large = await measure(1920, 1080);
+  expect(large.size).toBeGreaterThan(small.size);
+  expect(Math.abs(large.ratio - small.ratio)).toBeLessThan(1.5);
+});
+
+test('each picture has a size of its own, and none is wider than the text', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await gotoHome(page);
+  await storyReady(page);
+  const sizes = await page.locator('[data-hero-book] le-pli-page.story-page img').evaluateAll((els) =>
+    els.map((img) => {
+      const page = img.closest('le-pli-page')!, style = getComputedStyle(page);
+      const text = page.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return { src: img.getAttribute('src')!.split('/').pop()!, share: Math.round(((img as HTMLElement).offsetHeight / page.clientHeight) * 100), fits: (img as HTMLElement).offsetWidth <= text + 1 };
+    }));
+  expect(sizes.every((s) => s.fits)).toBe(true);
+  const share = Object.fromEntries(sizes.map((s) => [s.src, s.share]));
+  expect(share['phones.svg']).toBeLessThan(35);
+  expect(share['sketch.jpg']).toBeGreaterThan(55);
+  expect(new Set(sizes.map((s) => s.share)).size).toBeGreaterThanOrEqual(3);
 });

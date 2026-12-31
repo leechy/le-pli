@@ -99,19 +99,15 @@ const blocks = story[locale];
   .story-page h3 { font-family: 'Viaoda Libre', Georgia, serif; font-weight: 400; margin: 0 0 0.45em; font-size: 2.1em; line-height: 1.05; }
   .story-page p { margin: 0 0 0.8em; }
   .story-page figure { margin: 0 0 0.9em; }
-  .story-page figure img {
-    display: block;
-    inline-size: 100%;
-    aspect-ratio: var(--ratio);
-    /* Never taller than the page has room for: set by the script, with space left for a caption. */
-    max-block-size: var(--figure-max, none);
-    object-fit: contain;
-  }
+  /* A picture's size is set by the script, in px, picture by picture (data/story.ts). Served, before any
+     script, it fills the column at its own proportions. */
+  .story-page figure img { display: block; margin-inline: auto; max-inline-size: 100%; }
+  .story-page figure img:not([style*="height"]) { inline-size: 100%; aspect-ratio: var(--ratio); }
   .story-page figcaption { margin-block-start: 0.5em; font-size: 0.82em; font-style: italic; text-align: center; color: #8a7f70; }
   /* The page the story is measured in: laid out like a page, never seen, never taller than a page. */
   .story-page.measure { position: absolute; top: 0; visibility: hidden; overflow: hidden; }
   @media (max-width: 700px) {
-    .story-page { font-size: 13px; padding: 2.2em 2.2em; }
+    .story-page { padding: 2.2em 2.2em; }
   }
 </style>
 
@@ -126,6 +122,12 @@ const blocks = story[locale];
 
   const narrow = window.matchMedia('(max-width: 700px)');
   const PAGE = 'story-page';
+  /**
+   * Type size as a share of a page's width (15px on a 410px page), and the bounds it is kept within, px.
+   * Above the lower bound a page is the same page at any size. Below it (a phone, one page shown) the type stays
+   * readable instead of shrinking with the page: a line holds less, and the story takes more pages.
+   */
+  const TYPE = 0.0366, MIN_TYPE = 13, MAX_TYPE = 18;
 
   for (const root of document.querySelectorAll<HTMLElement>('[data-hero-book]')) void live(root);
 
@@ -172,17 +174,23 @@ const blocks = story[locale];
       // The block the reader has open, to come back to it.
       const keep = pages[old.findIndex((p) => p.matches(':state(current)'))]?.[0];
       size = `${width}x${height}`;
+      // The type is sized from the page's width, in px: a page is then the same page at any size, with about as
+      // many letters in a line, and it is cut in much the same places. (Px, not a CSS unit tied to the window or
+      // a container: those are measured differently in the picture le-pli takes of a page.)
+      const type = `${Math.max(MIN_TYPE, Math.min(MAX_TYPE, width * TYPE)).toFixed(2)}px`;
+      measure.style.fontSize = type;
       measure.style.width = `${width}px`;
       measure.style.height = `${height}px`;
-      // A picture gets at most the page's height, less its padding and room for a caption of two lines.
-      const style = getComputedStyle(first);
-      const line = parseFloat(style.fontSize) * 1.55;
-      const room = height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - Math.ceil(line * 3.2);
-      measure.style.setProperty('--figure-max', `${room}px`);
-      pages = paginateStory(blocks, measure);
+      // What a page has for its content: its box less its padding. A picture with a caption leaves room for it.
+      const style = getComputedStyle(measure);
+      const room = {
+        width: width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        height: height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - parseFloat(style.fontSize) * 1.55 * 3.2,
+      };
+      pages = paginateStory(blocks, measure, room);
       const made = pages.map((b) => {
-        const page = renderStoryPage(b, document, PAGE);
-        page.style.setProperty('--figure-max', `${room}px`);
+        const page = renderStoryPage(b, document, PAGE, room);
+        page.style.fontSize = type;
         return page;
       });
       first.before(...made);
