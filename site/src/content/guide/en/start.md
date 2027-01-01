@@ -119,16 +119,9 @@ book.next();
 ## With a framework
 
 - **React**: `le-pli/react` gives you `<LePli>` and `<LePliPage>`. See [React](/guide/react/).
+- **Vue**: `le-pli/vue`. See [Vue](/guide/vue/).
+- **Svelte**: `le-pli/svelte`. See [Svelte](/guide/svelte/).
+- **Solid**: `le-pli/solid`. See [Solid](/guide/solid/).
 - **Angular**: Angular takes the element as it is. See [Angular](/guide/angular/).
-- **Vue, Svelte, Solid**: components for these are on the way, as further entries of the same package. Until then the element works in each of them as it does in plain HTML: import `le-pli/define` and write the tags. In Vue, tell the compiler that the tags are custom elements:
-
-```js
-// vite.config.js
-vue({
-  template: {
-    compilerOptions: { isCustomElement: (tag) => tag.startsWith('le-pli') },
-  },
-})
-```
 
 Everything the book can do is on the next page: [The book](/guide/book/).

@@ -1,8 +1,8 @@
 // Everything the site says about using le-pli with a framework lives in this file.
 //
 // There is one package, `le-pli`, and so one install command. A framework is an entry of that package
-// (`le-pli/react`), or uses the web component as it is (Angular). `soon` marks an entry that is planned and
-// not built yet: it is named, and cannot be chosen.
+// (`le-pli/react`, `le-pli/vue`, `le-pli/svelte`, `le-pli/solid`), or uses the web component as it is (Angular).
+// `soon` marks an entry that is planned and not built yet: it is named, and cannot be chosen. There is none today.
 
 /** The same for everybody. */
 export const INSTALL = 'npm i le-pli';
@@ -38,6 +38,39 @@ ${pages('LePliPage')}
 </LePli>`,
   },
   {
+    id: 'vue',
+    label: 'Vue',
+    code: `<script setup>
+import { LePli, LePliPage } from 'le-pli/vue';
+</script>
+
+<template>
+  <LePli display="spread" cover-title="My book">
+${pages('LePliPage', '    ')}
+  </LePli>
+</template>`,
+  },
+  {
+    id: 'svelte',
+    label: 'Svelte',
+    code: `<script>
+  import { LePli, LePliPage } from 'le-pli/svelte';
+</script>
+
+<LePli display="spread" coverTitle="My book">
+${pages('LePliPage')}
+</LePli>`,
+  },
+  {
+    id: 'solid',
+    label: 'Solid',
+    code: `import { LePli, LePliPage } from 'le-pli/solid';
+
+<LePli display="spread" coverTitle="My book">
+${pages('LePliPage')}
+</LePli>`,
+  },
+  {
     id: 'angular',
     label: 'Angular',
     // No wrapper: Angular takes the custom element as it is.
@@ -55,9 +88,6 @@ ${pages('le-pli-page', '      ')}
 })
 export class BookComponent {}`,
   },
-  { id: 'vue', label: 'Vue', soon: true },
-  { id: 'svelte', label: 'Svelte', soon: true },
-  { id: 'solid', label: 'Solid', soon: true },
 ];
 
 /** Those that can be used today. */

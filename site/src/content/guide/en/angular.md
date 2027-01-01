@@ -2,7 +2,7 @@
 title: Angular
 nav: Angular
 lead: Angular needs no component of its own. It takes the web component as it is, once you tell it the tags are custom elements.
-order: 4
+order: 7
 framework: true
 ---
 

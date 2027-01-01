@@ -10,6 +10,7 @@ One package, `le-pli`, with an entry for each use:
 - `le-pli/define` — registers `<le-pli>` and `<le-pli-page>`. The one entry with a side effect.
 - `le-pli` — the element classes `LePliElement` and `LePliPageElement`, the function `define()`, and the types. Registers nothing by itself.
 - `le-pli/react` — the components `LePli` and `LePliPage`.
+- `le-pli/vue`, `le-pli/svelte`, `le-pli/solid` — the same two components for Vue, Svelte and Solid.
 - `le-pli/autoplay` — a book that turns by itself.
 - `le-pli/boot` — the book in its place before the library has loaded.
 - `le-pli/core` — what the book is made of: the paper models, the capture of pages, the renderer and the view, with no element around them. It is described by its types.
@@ -117,3 +118,47 @@ import { LePli, LePliPage, type LePliElement } from 'le-pli/react';
   - `nonce` — for the style and the script that `boot` adds.
   - `ref` — the `<le-pli>` element itself.
 - `LePliPage` — a page: `paper`, `cover`, `pasted`, and anything a `<div>` takes.
+
+## `le-pli/vue`
+
+```ts
+import { LePli, LePliPage, type LePliElement } from 'le-pli/vue';
+```
+
+Vue 3.3 and later.
+
+- `LePli` — the book. Its props are the attributes above, and also:
+  - `v-model:page` — the page the book is open at, both ways.
+  - `@page-change`, `@turn-start`, `@turn-end` — the three events, each with the event's detail.
+  - `boot`, `nonce` — as in React.
+  - On a template ref: `next()`, `prev()`, `goToPage()`, and `element`, the `<le-pli>` element itself.
+- `LePliPage` — a page: `paper`, `cover`, `pasted`.
+
+## `le-pli/svelte`
+
+```ts
+import { LePli, LePliPage } from 'le-pli/svelte';
+```
+
+Svelte 5.29 and later. The components come as Svelte source, for your build to compile.
+
+- `LePli` — the book. Its props are the attributes above in camelCase, and also:
+  - `bind:page` — the page the book is open at, both ways.
+  - `bind:element` — the `<le-pli>` element itself.
+  - `onpagechange`, `onturnstart`, `onturnend` — the three events, each called with the event's detail.
+  - `boot`, `nonce` — as in React.
+- `LePliPage` — a page: `paper`, `cover`, `pasted`, and `bind:element`.
+
+## `le-pli/solid`
+
+```ts
+import { LePli, LePliPage, type LePliElement } from 'le-pli/solid';
+```
+
+Solid 2 (`solid-js` and `@solidjs/web`). The components come as JSX source, for your build to compile.
+
+- `LePli` — the book. Its props are the attributes above in camelCase, and also:
+  - `onPageChange`, `onTurnStart`, `onTurnEnd` — the three events, each called with the event's detail.
+  - `boot`, `nonce` — as in React.
+  - `ref` — a function given the `<le-pli>` element itself.
+- `LePliPage` — a page: `paper`, `cover`, `pasted`.
