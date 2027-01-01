@@ -20,4 +20,10 @@ const guide = defineCollection({
   }),
 });
 
-export const collections = { guide };
+/** The reference: one page, src/content/reference/<language>.md. */
+const reference = defineCollection({
+  loader: glob({ pattern: '*.md', base: './src/content/reference' }),
+  schema: z.object({ title: z.string(), lead: z.string() }),
+});
+
+export const collections = { guide, reference };
