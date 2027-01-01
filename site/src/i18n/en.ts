@@ -98,6 +98,19 @@ export const en = {
   'guide.next': 'Next',
   'guide.frameworks': 'Frameworks',
   'guide.afterLast': 'See the examples',
+  'lab.page.lead': 'The same page on four papers. Pick one, turn a page, and watch from the side how the sheet bends, slips off the finger and lands.',
+  'lab.papers': 'Paper',
+  'lab.paper.magazine': 'Magazine',
+  'lab.value.thickness': 'Stiffness',
+  'lab.value.weight': 'Weight',
+  'lab.value.air': 'Air drag',
+  'lab.turn': 'Turn a page',
+  'lab.turnSlow': 'Turn it slowly',
+  'lab.hint': 'Or take a page yourself, anywhere on it.',
+  'lab.side': 'The turning sheet seen from the bottom edge of the page',
+  'lab.use': 'In your book',
+  'lab.own': 'A paper of your own. The link in the address bar keeps it.',
+  'lab.unavailable': 'The lab needs WebGL 2 to draw the book, and this browser does not offer it.',
 };
 
 export type Key = keyof typeof en;

@@ -1,0 +1,232 @@
+---
+// The paper lab: one book, four papers, a few of a paper's values to change, and the turning sheet seen from the
+// side. Built on <le-pli> alone: its `paper`, its `values` and its `section`.
+import Base from '../layouts/Base.astro';
+import { PAPERS, createRodModel } from 'le-pli/core';
+import { t, type Locale } from '../i18n';
+import type { Key } from '../i18n/en';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const START = 'book';
+const names = ['newspaper', 'book', 'magazine', 'card'] as const;
+// The values a visitor can feel. Their ranges are the model's own.
+const KEYS = ['thickness', 'weight', 'air'];
+const specs = createRodModel().params;
+const sliders = KEYS.map((key) => { const s = specs.find((p) => p.key === key)!; return { key, min: s.min, max: s.max, step: s.step }; });
+const papers = Object.fromEntries(names.map((n) => [n, Object.fromEntries(KEYS.map((k) => [k, PAPERS[n][k]]))]));
+const pages = [1, 2, 3, 4, 5, 6, 7, 8];
+---
+<Base locale={locale} title={`${t(locale, 'nav.lab')} — le-pli`}>
+  <section class="wrap head">
+    <p class="eyebrow">{t(locale, 'nav.lab')}</p>
+    <h1>{t(locale, 'lab.title')}</h1>
+    <p class="lead">{t(locale, 'lab.page.lead')}</p>
+  </section>
+
+  <section class="wrap lab book-frame flat flat-spread" data-lab data-papers={JSON.stringify(papers)} data-sliders={JSON.stringify(sliders)} data-start={START}>
+    <div class="stage">
+      <div class="desk">
+        <le-pli display="spread" paper={START} page="1" scroll-through>
+          {pages.map((n) => (
+            <le-pli-page class="lab-page">
+              <span class="numeral">{n}</span>
+              <span class="rule"></span>
+              <span class="mark">le-pli</span>
+            </le-pli-page>
+          ))}
+        </le-pli>
+      </div>
+      <p class="unavailable over-book" data-lab-unavailable hidden>{t(locale, 'lab.unavailable')}</p>
+    </div>
+
+    <div class="panel over-book" data-lab-controls>
+      <figure class="side">
+        <canvas data-lab-side data-sheet="flat" role="img" aria-label={t(locale, 'lab.side')}></canvas>
+        <figcaption>{t(locale, 'lab.side')}</figcaption>
+      </figure>
+      <div class="control-group" role="group" aria-label={t(locale, 'lab.papers')}>
+        {names.map((n) => (
+          <button class="control" type="button" data-lab-paper={n} aria-pressed={n === START ? 'true' : 'false'}>{t(locale, `lab.paper.${n}` as Key)}</button>
+        ))}
+      </div>
+      <div class="values">
+        {sliders.map((s) => (
+          <label>
+            <span class="name">{t(locale, `lab.value.${s.key}` as Key)}</span>
+            <output class="mono" data-lab-output={s.key}>{papers[START][s.key]}</output>
+            <input type="range" data-lab-value={s.key} min={s.min} max={s.max} step={s.step} value={papers[START][s.key]} />
+          </label>
+        ))}
+      </div>
+      <div class="turns">
+        <button class="control outlined" type="button" data-lab-turn="once">{t(locale, 'lab.turn')}</button>
+        <button class="control outlined" type="button" data-lab-turn="slow">{t(locale, 'lab.turnSlow')}</button>
+      </div>
+      <p class="note">{t(locale, 'lab.hint')}</p>
+      <p class="note" data-lab-use><span>{t(locale, 'lab.use')}</span> <code class="mono" translate="no">{`<le-pli paper="${START}">`}</code></p>
+      <p class="note" data-lab-own hidden>{t(locale, 'lab.own')}</p>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .head { display: flex; flex-direction: column; gap: 16px; padding-block: 24px 28px; }
+  h1 { font-size: clamp(40px, 4.6vw, 60px); }
+  .lead { max-inline-size: 640px; font-size: 19px; line-height: 1.55; color: var(--muted); }
+
+  /* The book and the sheet seen from the side, one under the other; what changes them beside. */
+  .lab { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+  .stage { display: flex; flex-direction: column; gap: 20px; min-inline-size: 0; }
+
+  /* The desk, as the examples have it: room for a lifted sheet, tucked under the neighbours. */
+  .desk {
+    --room-block: 110px;
+    --room-inline: 60px;
+    display: flex;
+    justify-content: center;
+    isolation: isolate;
+    margin-block: calc(0px - var(--room-block));
+    background:
+      radial-gradient(ellipse 40% 20px at 50% calc(100% - var(--room-block) + 14px), var(--shade), transparent 72%),
+      radial-gradient(ellipse 50% 42% at 50% 50%, var(--glow), transparent 70%);
+  }
+  le-pli {
+    display: block;
+    flex: none;
+    --le-pli-room: var(--room-block) var(--room-inline);
+    /* Never taller than the screen has room for under the heading. */
+    inline-size: calc(min(100%, 78vh) + 2 * var(--room-inline));
+  }
+  le-pli[display="single"] { inline-size: calc(min(100% - 8px, 40vh) + 2 * var(--room-inline)); }
+
+  .side { margin: 0; display: flex; flex-direction: column; gap: 8px; inline-size: 100%; }
+  canvas { inline-size: 100%; block-size: 120px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg2); }
+  figcaption, .note { font-size: 14px; color: var(--muted); }
+
+  .panel { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; min-inline-size: 0; }
+  .lab .panel[hidden] { display: none; }
+  .panel .control-group .control { padding-inline: 14px; font-size: 14px; }
+  .values { display: flex; flex-direction: column; gap: 4px; inline-size: 100%; }
+  label { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 16px; font-size: 15px; }
+  .name { color: var(--muted); }
+  output { font-size: 13px; color: var(--muted); }
+  input[type="range"] { grid-column: 1 / -1; inline-size: 100%; min-inline-size: 0; block-size: 32px; margin: 0; accent-color: var(--fg); }
+  .turns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .outlined { border: 1px solid var(--line); color: var(--fg); }
+  .note code { font-size: 13px; color: var(--fg); background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 0.2em 0.5em; font-variant-ligatures: none; }
+  .unavailable { color: var(--muted); }
+  /* Where the book cannot be drawn its pages are not worth showing (they are only numerals), nor is the side view. */
+  .lab.flat.unsupported .desk { display: none; }
+
+  @media (max-width: 800px) {
+    .lab { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+    /* On a phone the book fills the screen: the side view goes above it, where a thumb on the page does not cover it. */
+    .panel { display: contents; }
+    .side { order: -1; }
+    .desk { --room-block: 64px; --room-inline: 44px; }
+    canvas { block-size: 120px; }
+  }
+</style>
+
+<style is:global>
+  /* A page of the lab's book. (Fonts and colours on the page itself, sizes in em: a page is also shown as its picture.) */
+  .lab-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.1em;
+    box-sizing: border-box;
+    padding: 2em;
+    background: #fffdf8;
+    color: #3a3129;
+    font: 16px/1 'Viaoda Libre', Georgia, serif;
+  }
+  .lab-page .numeral { font-size: 7em; }
+  .lab-page .rule { inline-size: 3em; block-size: 1px; background: #d2c6b2; }
+  .lab-page .mark { font: 0.75em/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0.12em; color: #9a8c79; }
+</style>
+
+<script>
+  import { makeLive } from '../lib/live-book';
+  import { changed, readState, writeState, type LabState, type Slider, type Values } from '../lib/lab';
+  import { drawSide, type Seen } from '../lib/side-view';
+
+  type Book = HTMLElement & {
+    paper: string; display: string; page: number; values: Values; readonly turning: boolean; readonly section: Seen | null;
+    next(hand?: { speed?: number; pause?: number }): boolean; goToPage(page: number): boolean;
+  };
+
+  /** As slowly as a hand goes, with a stop halfway: about three seconds, long enough to watch the sheet. */
+  const SLOW = { speed: 0.2, pause: 700 };
+
+  const root = document.querySelector<HTMLElement>('[data-lab]');
+  if (root) void start(root);
+
+  async function start(lab: HTMLElement): Promise<void> {
+    const papers = JSON.parse(lab.dataset.papers!) as Record<string, Values>;
+    const sliders = JSON.parse(lab.dataset.sliders!) as Slider[];
+    const first = lab.dataset.start!;
+    const el = lab.querySelector<Book>('le-pli')!;
+    // One page at a time where two would be too small to take.
+    const narrow = matchMedia('(max-width: 800px)');
+    const fit = (): void => el.setAttribute('display', narrow.matches ? 'single' : 'spread');
+    fit(); narrow.addEventListener('change', fit);
+
+    const book = (await makeLive(lab)) as Book | null;
+    if (!book) {
+      lab.classList.add('unsupported');
+      lab.querySelector<HTMLElement>('[data-lab-unavailable]')!.hidden = false;
+      lab.querySelector<HTMLElement>('[data-lab-controls]')!.hidden = true;
+      return;
+    }
+
+    const buttons = [...lab.querySelectorAll<HTMLButtonElement>('[data-lab-paper]')];
+    const inputs = [...lab.querySelectorAll<HTMLInputElement>('[data-lab-value]')];
+    const use = lab.querySelector<HTMLElement>('[data-lab-use]')!, own = lab.querySelector<HTMLElement>('[data-lab-own]')!;
+    const side = lab.querySelector<HTMLCanvasElement>('[data-lab-side]')!;
+    let state: LabState = readState(location.hash, papers, sliders, first);
+
+    /** Brings the book, the controls and the address in step with `state`. */
+    function show(): void {
+      const mine = changed(state, papers), plain = !Object.keys(mine).length;
+      book!.paper = state.paper; book!.values = mine;
+      for (const b of buttons) b.setAttribute('aria-pressed', String(plain && b.dataset.labPaper === state.paper));
+      for (const input of inputs) {
+        const key = input.dataset.labValue!;
+        if (Number(input.value) !== state.values[key]) input.value = String(state.values[key]);
+        lab.querySelector(`[data-lab-output="${key}"]`)!.textContent = String(state.values[key]);
+      }
+      use.hidden = !plain; own.hidden = plain;
+      use.querySelector('code')!.textContent = `<le-pli paper="${state.paper}">`;
+      history.replaceState(null, '', location.pathname + location.search + writeState(state, papers, first));
+    }
+    for (const b of buttons) b.addEventListener('click', () => { const paper = b.dataset.labPaper!; state = { paper, values: { ...papers[paper] } }; show(); });
+    for (const input of inputs) input.addEventListener('input', () => { state = { paper: state.paper, values: { ...state.values, [input.dataset.labValue!]: Number(input.value) } }; show(); });
+    addEventListener('hashchange', () => { state = readState(location.hash, papers, sliders, first); show(); });
+
+    for (const b of lab.querySelectorAll<HTMLButtonElement>('[data-lab-turn]')) {
+      b.addEventListener('click', () => {
+        if (!book.next(b.dataset.labTurn === 'slow' ? SLOW : undefined) && !book.turning) book.goToPage(0);
+      });
+    }
+
+    // The side view: drawn for as long as a sheet is in the air, then once more at rest.
+    let watching = false;
+    function frame(): void {
+      const seen = book!.turning ? book!.section : null;
+      side.dataset.sheet = seen ? 'turning' : 'flat';
+      drawSide(side, seen);
+      if (book!.turning) requestAnimationFrame(frame); else watching = false;
+    }
+    const watch = (): void => { if (!watching) { watching = true; requestAnimationFrame(frame); } };
+    book.addEventListener('turnstart', watch);
+    new ResizeObserver(watch).observe(side);
+    new MutationObserver(watch).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    show(); watch();
+  }
+</script>
