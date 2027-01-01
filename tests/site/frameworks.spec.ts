@@ -21,7 +21,8 @@ test('under the book: what it works with, and what is still to come', async ({ p
   const line = page.locator('[data-works-with]');
   for (const name of ['Web Components', 'React', 'Angular', 'Vue', 'Svelte', 'Solid']) await expect(line).toContainText(name);
   const soon = await line.locator('[data-soon]').evaluateAll((els) => els.map((e) => e.textContent!.replace(/\s+/g, ' ').trim()));
-  expect(soon).toEqual(['Vue soon', 'Svelte soon', 'Solid soon']);
+  // (nothing is still to come: all of them are there)
+  expect(soon).toEqual([]);
 });
 
 test('the element is the sample shown first', async ({ page }) => {
@@ -51,17 +52,21 @@ test('Angular: the web component as it is', async ({ page }) => {
   await expect(code(page)).toContainText('<le-pli ');
 });
 
-test('Vue, Svelte and Solid are marked soon and cannot be chosen', async ({ page }) => {
+test('Vue, Svelte and Solid: each its own entry of the same package, in its own manner', async ({ page }) => {
   await gotoHome(page);
   await settled(page);
-  const before = await code(page).textContent();
-  for (const id of ['vue', 'svelte', 'solid']) {
-    await expect(tab(page, id)).toBeDisabled();
-    await expect(tab(page, id)).toContainText('soon');
-    await tab(page, id).click({ force: true });
-    await expect(tab(page, id)).toHaveAttribute('aria-pressed', 'false');
+  const own: Record<string, string[]> = {
+    vue: [`import { LePli, LePliPage } from 'le-pli/vue';`, '<template>', 'cover-title="My book"'],
+    svelte: [`import { LePli, LePliPage } from 'le-pli/svelte';`, '<LePli ', 'coverTitle="My book"'],
+    solid: [`import { LePli, LePliPage } from 'le-pli/solid';`, '<LePli ', 'coverTitle="My book"'],
+  };
+  for (const [id, texts] of Object.entries(own)) {
+    await expect(tab(page, id)).toBeEnabled();
+    await tab(page, id).click();
+    await expect(tab(page, id)).toHaveAttribute('aria-pressed', 'true');
+    for (const text of texts) await expect(code(page)).toContainText(text);
   }
-  expect(await code(page).textContent()).toBe(before);
+  await expect(page.locator('[data-code-sample] [data-framework]:disabled')).toHaveCount(0);
 });
 
 test('the choice survives a reload', async ({ page }) => {
@@ -74,7 +79,8 @@ test('the choice survives a reload', async ({ page }) => {
   await expect(code(page)).toContainText('le-pli/react');
 });
 
-for (const stored of ['jquery', 'vue']) {
+// (a name that was never a framework here, and one that is no longer spelt so)
+for (const stored of ['jquery', 'vue2']) {
   test(`a stored choice of "${stored}" falls back to the element`, async ({ page }) => {
     await page.addInitScript((value) => localStorage.setItem('le-pli-framework', value), stored);
     await gotoHome(page);

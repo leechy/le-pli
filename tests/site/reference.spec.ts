@@ -33,7 +33,7 @@ test('the reference covers the events, the page element and the other entries', 
   await open(page);
   expect(await entries(page, 'events')).toEqual(['pagechange', 'turnstart', 'turnend']);
   expect(await entries(page, 'le-pli-page')).toEqual(['paper', 'cover', 'pasted']);
-  for (const text of ['le-pli/autoplay', 'createAutoplay', 'le-pli/boot', 'bootScript', 'le-pli/react', 'onPageChange', ':state(current)', '--le-pli-room']) await expect(article(page)).toContainText(text);
+  for (const text of ['le-pli/autoplay', 'createAutoplay', 'le-pli/boot', 'bootScript', 'le-pli/react', 'onPageChange', 'le-pli/vue', 'v-model:page', 'le-pli/svelte', 'bind:element', 'le-pli/solid', ':state(current)', '--le-pli-room']) await expect(article(page)).toContainText(text);
 });
 
 test('the list of sections leads to each of them', async ({ page }) => {

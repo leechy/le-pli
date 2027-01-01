@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { SITE } from '../helpers/site';
 
-const PAGES = ['', 'book/', 'react/', 'angular/'];
+const PAGES = ['', 'book/', 'react/', 'vue/', 'svelte/', 'solid/', 'angular/'];
 const open = (page: Page, slug = '', prefix = '') => page.goto(`${SITE}${prefix}/guide/${slug}`);
 const article = (page: Page) => page.locator('[data-guide-article]');
 const nav = (page: Page) => page.locator('[data-guide-nav]');
@@ -23,15 +23,29 @@ test('the header marks the guide as the place you are in', async ({ page }) => {
 test('the guide lists its pages, and marks the one that is open', async ({ page }) => {
   await open(page, 'react/');
   const links = await nav(page).locator('a').evaluateAll((els) => els.map((a) => a.getAttribute('href')));
-  expect(links).toEqual(['/guide/', '/guide/book/', '/guide/react/', '/guide/angular/']);
+  expect(links).toEqual(['/guide/', '/guide/book/', '/guide/react/', '/guide/vue/', '/guide/svelte/', '/guide/solid/', '/guide/angular/']);
   await expect(nav(page).locator('a[aria-current="page"]')).toHaveAttribute('href', '/guide/react/');
 });
 
-test('Vue, Svelte and Solid are named as coming, and lead nowhere yet', async ({ page }) => {
+test('every framework has its page: nothing in the guide is still to come', async ({ page }) => {
   await open(page);
-  const soon = await nav(page).locator('[data-soon]').evaluateAll((els) => els.map((e) => e.textContent!.replace(/\s+/g, ' ').trim()));
-  expect(soon).toEqual(['Vue soon', 'Svelte soon', 'Solid soon']);
-  await expect(nav(page).locator('a [data-soon], a[data-soon]')).toHaveCount(0);
+  await expect(nav(page).locator('[data-soon]')).toHaveCount(0);
+  await expect(article(page)).not.toContainText('on the way');
+});
+
+test('the Vue page is about le-pli/vue', async ({ page }) => {
+  await open(page, 'vue/');
+  for (const text of [`from 'le-pli/vue'`, '<template>', 'v-model:page', '@page-change', 'book.value.next()']) await expect(article(page)).toContainText(text);
+});
+
+test('the Svelte page is about le-pli/svelte', async ({ page }) => {
+  await open(page, 'svelte/');
+  for (const text of [`from 'le-pli/svelte'`, 'bind:page', 'bind:element={book}', 'onpagechange', '$state']) await expect(article(page)).toContainText(text);
+});
+
+test('the Solid page is about le-pli/solid', async ({ page }) => {
+  await open(page, 'solid/');
+  for (const text of [`from 'le-pli/solid'`, 'createSignal', 'page={page()}', 'onPageChange', 'ref={']) await expect(article(page)).toContainText(text);
 });
 
 test('the React page is about le-pli/react', async ({ page }) => {
@@ -71,7 +85,7 @@ test('the guide is there in Russian, with the same code', async ({ page }) => {
   await expect(page.locator('h1')).toContainText(/[а-я]/i);
   await expect(article(page)).toContainText('npm i le-pli');
   const links = await nav(page).locator('a').evaluateAll((els) => els.map((a) => a.getAttribute('href')));
-  expect(links).toEqual(['/ru/guide/', '/ru/guide/book/', '/ru/guide/react/', '/ru/guide/angular/']);
+  expect(links).toEqual(['/ru/guide/', '/ru/guide/book/', '/ru/guide/react/', '/ru/guide/vue/', '/ru/guide/svelte/', '/ru/guide/solid/', '/ru/guide/angular/']);
 });
 
 test('the same samples are shown in both languages', async ({ page }) => {
