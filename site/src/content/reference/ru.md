@@ -10,6 +10,7 @@ lead: Всё, что есть у книги, по именам. Как этим 
 - `le-pli/define` — регистрирует `<le-pli>` и `<le-pli-page>`. Единственный вход с побочным эффектом.
 - `le-pli` — классы элементов `LePliElement` и `LePliPageElement`, функция `define()` и типы. Сам ничего не регистрирует.
 - `le-pli/react` — компоненты `LePli` и `LePliPage`.
+- `le-pli/vue`, `le-pli/svelte`, `le-pli/solid` — те же два компонента для Vue, Svelte и Solid.
 - `le-pli/autoplay` — книга, которая листается сама.
 - `le-pli/boot` — книга на своём месте до загрузки библиотеки.
 - `le-pli/core` — то, из чего сделана книга: модели бумаги, снимки страниц, отрисовка и вид, без элемента вокруг. Этот вход описан своими типами.
@@ -117,3 +118,47 @@ import { LePli, LePliPage, type LePliElement } from 'le-pli/react';
   - `nonce` — для стиля и скрипта, которые добавляет `boot`.
   - `ref` — сам элемент `<le-pli>`.
 - `LePliPage` — страница: `paper`, `cover`, `pasted` и всё, что принимает `<div>`.
+
+## `le-pli/vue`
+
+```ts
+import { LePli, LePliPage, type LePliElement } from 'le-pli/vue';
+```
+
+Vue 3.3 и новее.
+
+- `LePli` — книга. Её свойства — атрибуты выше, а также:
+  - `v-model:page` — страница, на которой открыта книга, в обе стороны.
+  - `@page-change`, `@turn-start`, `@turn-end` — три события, каждое с подробностями события.
+  - `boot`, `nonce` — как в React.
+  - У ссылки из шаблона: `next()`, `prev()`, `goToPage()` и `element` — сам элемент `<le-pli>`.
+- `LePliPage` — страница: `paper`, `cover`, `pasted`.
+
+## `le-pli/svelte`
+
+```ts
+import { LePli, LePliPage } from 'le-pli/svelte';
+```
+
+Svelte 5.29 и новее. Компоненты поставляются исходниками Svelte, их компилирует ваша сборка.
+
+- `LePli` — книга. Её свойства — атрибуты выше в camelCase, а также:
+  - `bind:page` — страница, на которой открыта книга, в обе стороны.
+  - `bind:element` — сам элемент `<le-pli>`.
+  - `onpagechange`, `onturnstart`, `onturnend` — три события; каждой функции передаются подробности события.
+  - `boot`, `nonce` — как в React.
+- `LePliPage` — страница: `paper`, `cover`, `pasted` и `bind:element`.
+
+## `le-pli/solid`
+
+```ts
+import { LePli, LePliPage, type LePliElement } from 'le-pli/solid';
+```
+
+Solid 2 (`solid-js` и `@solidjs/web`). Компоненты поставляются исходниками JSX, их компилирует ваша сборка.
+
+- `LePli` — книга. Её свойства — атрибуты выше в camelCase, а также:
+  - `onPageChange`, `onTurnStart`, `onTurnEnd` — три события; каждой функции передаются подробности события.
+  - `boot`, `nonce` — как в React.
+  - `ref` — функция, которой передаётся сам элемент `<le-pli>`.
+- `LePliPage` — страница: `paper`, `cover`, `pasted`.

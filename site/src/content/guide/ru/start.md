@@ -119,16 +119,9 @@ book.next();
 ## С фреймворком
 
 - **React**: в `le-pli/react` есть компоненты `<LePli>` и `<LePliPage>`. Смотрите страницу [React](/ru/guide/react/).
+- **Vue**: `le-pli/vue`. Смотрите страницу [Vue](/ru/guide/vue/).
+- **Svelte**: `le-pli/svelte`. Смотрите страницу [Svelte](/ru/guide/svelte/).
+- **Solid**: `le-pli/solid`. Смотрите страницу [Solid](/ru/guide/solid/).
 - **Angular**: Angular работает с элементом как есть. Смотрите страницу [Angular](/ru/guide/angular/).
-- **Vue, Svelte, Solid**: компоненты для них скоро появятся, тоже как входы этого же пакета. До тех пор элемент работает в каждом из них так же, как в обычном HTML: импортируйте `le-pli/define` и пишите теги. Во Vue нужно сказать компилятору, что это пользовательские элементы:
-
-```js
-// vite.config.js
-vue({
-  template: {
-    compilerOptions: { isCustomElement: (tag) => tag.startsWith('le-pli') },
-  },
-})
-```
 
 Всё, что умеет книга, описано на следующей странице: [Книга](/ru/guide/book/).
