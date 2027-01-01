@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { SITE } from '../helpers/site';
 
-const PAGES = ['', 'book/', 'react/', 'vue/', 'svelte/', 'solid/', 'angular/'];
+const PAGES = ['', 'book/', 'ebooks/', 'react/', 'vue/', 'svelte/', 'solid/', 'angular/'];
 const open = (page: Page, slug = '', prefix = '') => page.goto(`${SITE}${prefix}/guide/${slug}`);
 const article = (page: Page) => page.locator('[data-guide-article]');
 const nav = (page: Page) => page.locator('[data-guide-nav]');
@@ -23,7 +23,7 @@ test('the header marks the guide as the place you are in', async ({ page }) => {
 test('the guide lists its pages, and marks the one that is open', async ({ page }) => {
   await open(page, 'react/');
   const links = await nav(page).locator('a').evaluateAll((els) => els.map((a) => a.getAttribute('href')));
-  expect(links).toEqual(['/guide/', '/guide/book/', '/guide/react/', '/guide/vue/', '/guide/svelte/', '/guide/solid/', '/guide/angular/']);
+  expect(links).toEqual(['/guide/', '/guide/book/', '/guide/ebooks/', '/guide/react/', '/guide/vue/', '/guide/svelte/', '/guide/solid/', '/guide/angular/']);
   await expect(nav(page).locator('a[aria-current="page"]')).toHaveAttribute('href', '/guide/react/');
 });
 
@@ -85,7 +85,7 @@ test('the guide is there in Russian, with the same code', async ({ page }) => {
   await expect(page.locator('h1')).toContainText(/[а-я]/i);
   await expect(article(page)).toContainText('npm i le-pli');
   const links = await nav(page).locator('a').evaluateAll((els) => els.map((a) => a.getAttribute('href')));
-  expect(links).toEqual(['/ru/guide/', '/ru/guide/book/', '/ru/guide/react/', '/ru/guide/vue/', '/ru/guide/svelte/', '/ru/guide/solid/', '/ru/guide/angular/']);
+  expect(links).toEqual(['/ru/guide/', '/ru/guide/book/', '/ru/guide/ebooks/', '/ru/guide/react/', '/ru/guide/vue/', '/ru/guide/svelte/', '/ru/guide/solid/', '/ru/guide/angular/']);
 });
 
 test('the same samples are shown in both languages', async ({ page }) => {
@@ -116,6 +116,8 @@ for (const slug of PAGES) {
 test('each guide page ends with where to go next', async ({ page }) => {
   await open(page);
   await expect(page.locator('[data-guide-next]')).toHaveAttribute('href', '/guide/book/');
+  await open(page, 'book/');
+  await expect(page.locator('[data-guide-next]')).toHaveAttribute('href', '/guide/ebooks/');
 });
 
 test('without a bundler: the address on the CDN names the version that is published', async ({ page }) => {
@@ -124,4 +126,16 @@ test('without a bundler: the address on the CDN names the version that is publis
     await open(page, '', prefix);
     await expect(article(page)).toContainText(`<script type="module" src="https://cdn.jsdelivr.net/npm/le-pli@${version}/dist/define.js"></script>`);
   }
+});
+
+test('the e-books page is about le-pli-foliate: opening a book, its contents, the place kept', async ({ page }) => {
+  await open(page, 'ebooks/');
+  for (const text of ['npm i le-pli le-pli-foliate', `import { openBook } from 'le-pli-foliate';`, 'book.toc', 'book.goTo(', 'location.cfi', 'setStyles(', 'dispose()', 'EPUB', 'PDF']) await expect(article(page)).toContainText(text);
+  // It says what is not there yet, and where a parser of one's own comes in.
+  await expect(article(page).locator('a[href="/examples/parser/"]')).toHaveCount(1);
+});
+
+test('getting started points to the e-books page', async ({ page }) => {
+  await open(page);
+  await expect(article(page).locator('a[href="/guide/ebooks/"]')).toHaveCount(1);
 });
