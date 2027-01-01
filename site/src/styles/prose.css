@@ -1,0 +1,25 @@
+/* Long-form text written in Markdown: the guide and the reference. */
+.prose h2 { font-size: 36px; margin-block: 56px 16px; }
+.prose h3 { font-family: inherit; font-size: 19px; font-weight: 700; line-height: 1.3; margin-block: 32px 8px; }
+.prose p, .prose ul, .prose ol { margin-block: 0 16px; }
+.prose ul, .prose ol { padding-inline-start: 1.2em; }
+.prose li { margin-block-end: 6px; }
+/* (no ligatures: => is to be read as it is typed) */
+.prose code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.88em; font-variant-ligatures: none; }
+.prose :not(pre) > code { background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 0.1em 0.35em; overflow-wrap: anywhere; }
+.prose pre {
+  margin-block: 0 24px;
+  padding: 20px 24px;
+  background: var(--code);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-x: auto;
+}
+.prose pre code { font-size: inherit; }
+.prose blockquote { margin: 0 0 24px; padding-inline-start: 20px; border-inline-start: 2px solid var(--line); color: var(--muted); }
+
+@media (max-width: 900px) {
+  .prose pre { padding: 16px; font-size: 13px; }
+}
