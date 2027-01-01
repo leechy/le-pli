@@ -106,8 +106,12 @@ const blocks = story[locale];
   .story-page figcaption { margin-block-start: 0.5em; font-size: 0.82em; font-style: italic; text-align: center; color: #8a7f70; }
   /* The page the story is measured in: laid out like a page, never seen, never taller than a page. */
   .story-page.measure { position: absolute; top: 0; visibility: hidden; overflow: hidden; }
+  /* Narrower margins on a phone. Not by a media query on the page: a turning page is shown as a picture of itself,
+     drawn on a sheet one page wide, and a media query is asked there about that sheet, not about the window. The
+     script names the pages `tight`; the query is only for the story before it is a book. */
+  .story-page.tight { padding: 2.2em 2.2em; }
   @media (max-width: 700px) {
-    .story-page { padding: 2.2em 2.2em; }
+    .book-frame.flat .story-page { padding: 2.2em 2.2em; }
   }
 </style>
 
@@ -128,6 +132,8 @@ const blocks = story[locale];
    * readable instead of shrinking with the page: a line holds less, and the story takes more pages.
    */
   const TYPE = 0.0366, MIN_TYPE = 13, MAX_TYPE = 18;
+  /** Where the pages have narrower margins (see the styles). */
+  const TIGHT = matchMedia('(max-width: 700px)');
 
   for (const root of document.querySelectorAll<HTMLElement>('[data-hero-book]')) void live(root);
 
@@ -179,6 +185,8 @@ const blocks = story[locale];
       // a container: those are measured differently in the picture le-pli takes of a page.)
       const type = `${Math.max(MIN_TYPE, Math.min(MAX_TYPE, width * TYPE)).toFixed(2)}px`;
       measure.style.fontSize = type;
+      const tight = TIGHT.matches;
+      measure.classList.toggle('tight', tight);
       measure.style.width = `${width}px`;
       measure.style.height = `${height}px`;
       // What a page has for its content: its box less its padding. A picture with a caption leaves room for it.
@@ -191,6 +199,7 @@ const blocks = story[locale];
       const made = pages.map((b) => {
         const page = renderStoryPage(b, document, PAGE, room);
         page.style.fontSize = type;
+        page.classList.toggle('tight', tight);
         return page;
       });
       first.before(...made);
@@ -200,6 +209,8 @@ const blocks = story[locale];
       watch();
     }
     let timer: number | undefined;
+    // (The margins go by the window, not by the page: a window that crosses the line may leave the page its size.)
+    TIGHT.addEventListener('change', () => cut());
     const sizes = new ResizeObserver(() => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {

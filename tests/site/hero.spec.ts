@@ -319,3 +319,42 @@ test('each picture has a size of its own, and none is wider than the text', asyn
   expect(share['sketch.jpg']).toBeGreaterThan(55);
   expect(new Set(sizes.map((s) => s.share)).size).toBeGreaterThanOrEqual(3);
 });
+
+// A page that turns is shown as a picture of itself, drawn on a sheet as wide as one page. A media query in the
+// page's styles is asked there about that sheet, not about the window: the picture then differs from the page.
+for (const path of ['/', '/examples/spread/', '/examples/covers/', '/lab/']) {
+  test(`${path}: no media query styles the pages of a live book`, async ({ page }) => {
+    await page.goto(SITE + path);
+    await expect(page.locator('.book-frame:not(.flat) le-pli').first()).toBeAttached({ timeout: 20000 });
+    await page.waitForTimeout(500);
+    const found = await page.evaluate(() => {
+      const pages = [...document.querySelectorAll('.book-frame:not(.flat) le-pli-page')];
+      const out: string[] = [];
+      const walk = (rules: CSSRuleList, inMedia: string | null): void => {
+        for (const rule of rules) {
+          if (rule instanceof CSSMediaRule) walk(rule.cssRules, rule.conditionText);
+          else if (rule instanceof CSSStyleRule) {
+            if (inMedia && !/prefers-/.test(inMedia) && pages.some((p) => { try { return p.matches(rule.selectorText) || !!p.querySelector(rule.selectorText); } catch { return false; } })) out.push(`@media ${inMedia} { ${rule.selectorText} }`);
+            walk(rule.cssRules, inMedia);
+          } else if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules, inMedia);
+        }
+      };
+      for (const sheet of document.styleSheets) { try { walk(sheet.cssRules, null); } catch { /* another origin's */ } }
+      return out;
+    });
+    expect(found).toEqual([]);
+  });
+}
+
+test('the story keeps narrower margins on a phone, and the wide ones elsewhere', async ({ page }) => {
+  const margin = async () => {
+    await gotoHome(page);
+    await expect(page.locator('[data-hero-book]:not(.flat)')).toBeAttached({ timeout: 20000 });
+    await expect.poll(() => page.locator('[data-hero-book] le-pli-page.story-page').count()).toBeGreaterThan(3);
+    return page.locator('[data-hero-book] le-pli-page.story-page').nth(1).evaluate((p) => { const s = getComputedStyle(p); return Math.round((parseFloat(s.paddingLeft) / parseFloat(s.fontSize)) * 10) / 10; });
+  };
+  await page.setViewportSize({ width: 1280, height: 900 });
+  expect(await margin()).toBe(2.8);
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await margin()).toBe(2.2);
+});

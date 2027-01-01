@@ -100,10 +100,11 @@ le-pli-page {
 }
 ```
 
-While a page lies flat it is the real page: text can be selected and links followed. While it turns, le-pli shows a picture of it bent like paper. Two habits keep that picture the same as the page:
+While a page lies flat it is the real page: text can be selected and links followed. While it turns, le-pli shows a picture of it bent like paper. Three habits keep that picture the same as the page:
 
 - Set the font and the colour on `le-pli-page` itself. Do not rely on what the page would inherit from `<body>`.
 - Size padding in `em` or `px`. Percentages and viewport units (`vw`, `vh`) can come out differently in the picture.
+- Do not style a page from inside a media query. The picture is drawn on a sheet one page wide, and a media query is asked there about that sheet, not about the window: `@media (max-width: 700px)` can be true in the picture and false on the page. Choose by the window in a script and give the page a class.
 
 ## TypeScript
 
