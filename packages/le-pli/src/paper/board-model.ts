@@ -2,7 +2,7 @@
 // The finger carries the point it took: the edge's shadow on the page stays under the finger. Let go, the board
 // keeps its spin and falls to whichever side its weight is on, and comes to rest with a small bounce.
 import type { Size } from '../capture/types';
-import { flatGrid, type PaperModel, type ParamSpec, type Pose, type Pointer, type Settled } from './model';
+import { flatGrid, type PaperModel, type ParamSpec, type Pose, type Pointer, type Section, type Settled } from './model';
 
 const COLS = 25, ROWS = 33;
 const MIN_REACH = 20;      // a touch at the spine still turns the board, as if taken this far from it
@@ -19,6 +19,8 @@ class BoardModel implements PaperModel {
     { key: 'bounce', label: 'Bounces off the page by (0: lands dead)', min: 0, max: 0.6, step: 0.05, value: 0.15 },
   ];
   readonly mesh = { cols: COLS, rows: ROWS, positions: new Float32Array(COLS * ROWS * 3) };
+  /** Seen from the page's bottom edge a board is one straight line from the spine. No finger: it has no height of its own here. */
+  readonly section: Section = { points: new Float32Array(4), finger: null };
   settled: Settled | null = null;
   private sheet: Size = { width: 600, height: 800 };
   private v: Record<string, number> = {};
@@ -32,7 +34,7 @@ class BoardModel implements PaperModel {
     this.sheet = sheet; this.v = values;
     this.open = pose.opening ?? Math.PI; this.turned = !!pose.turned; this.sent = null;
     this.angle = pose.turned ? this.open : 0; this.spin = 0; this.held = null; this.settled = null;
-    if (pose.turned) this.publish(); else flatGrid(this.mesh.positions, COLS, ROWS, sheet);
+    if (pose.turned) this.publish(); else { flatGrid(this.mesh.positions, COLS, ROWS, sheet); this.section.points.set([0, 0, sheet.width, 0]); }
   }
 
   /** Sent to a side at a steady pace, no weight in it. */
@@ -81,6 +83,7 @@ class BoardModel implements PaperModel {
     // Exact at rest: flat means z = 0 and x on the grid, on either side.
     const c = this.settled === 'returned' ? 1 : this.settled === 'flipped' ? Math.cos(this.open) : Math.cos(this.angle);
     const s = this.settled === 'returned' ? 0 : this.settled === 'flipped' ? (this.open < Math.PI ? Math.sin(this.open) : 0) : Math.sin(this.angle);
+    this.section.points.set([0, 0, width * c, width * s]);
     for (let r = 0; r < ROWS; r++) for (let col = 0; col < COLS; col++) {
       const i = (r * COLS + col) * 3, u = (col * width) / (COLS - 1);
       p[i] = u * c; p[i + 1] = (r * height) / (ROWS - 1); p[i + 2] = u * s;

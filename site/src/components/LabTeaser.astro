@@ -8,7 +8,7 @@ interface Props {
 const { locale } = Astro.props;
 // A picture of the lab's paper presets, not controls: the real ones are on the lab page.
 const papers: { key: Key; chosen?: boolean }[] = [
-  { key: 'lab.paper.newspaper' }, { key: 'lab.paper.book', chosen: true }, { key: 'lab.paper.magazine' }, { key: 'lab.paper.card' },
+  { key: 'lab.paper.newspaper' }, { key: 'lab.paper.book', chosen: true }, { key: 'lab.paper.magazine' }, { key: 'lab.paper.card' }, { key: 'lab.paper.hard' },
 ];
 ---
 <div class="teaser" data-lab-teaser>
