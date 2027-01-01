@@ -125,4 +125,4 @@ book.next();
 - **Solid**: `le-pli/solid`. See [Solid](/guide/solid/).
 - **Angular**: Angular takes the element as it is. See [Angular](/guide/angular/).
 
-Everything the book can do is on the next page: [The book](/guide/book/).
+Everything the book can do is on the next page: [The book](/guide/book/). To open an EPUB in it, see [E-books](/guide/ebooks/).

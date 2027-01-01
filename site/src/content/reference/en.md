@@ -162,3 +162,32 @@ Solid 2 (`solid-js` and `@solidjs/web`). The components come as JSX source, for 
   - `boot`, `nonce` — as in React.
   - `ref` — a function given the `<le-pli>` element itself.
 - `LePliPage` — a page: `paper`, `cover`, `pasted`.
+
+## `le-pli-foliate`
+
+A package of its own, for e-books: `npm i le-pli le-pli-foliate`. See [E-books](/guide/ebooks/).
+
+```ts
+import { openBook } from 'le-pli-foliate';
+
+const book = await openBook(element, source, options);
+```
+
+`element` is a `<le-pli>`. `source` is an address, a `File` or a `Blob`. Options:
+
+- `styles` — styles of the reader's own, over the book's.
+- `margins` — the page's margins, as fractions of its width: `side`, `top`, `bottom`.
+- `start` — where to open the book: a `cfi`, a link from the contents, or a section and how far into it.
+- `before` — the child of `<le-pli>` the book's pages go before. Default: after all it has.
+- `onrelocate` — told when the reader is elsewhere, and when the pages have been laid out anew.
+- `onexternallink` — a link out of the book was followed. Default: it opens in a new tab.
+
+What it gives back:
+
+- `toc` — the contents: items with `label`, `href` and `subitems`.
+- `location` — where the reader is: `page`, `pageCount`, `fraction`, `tocItem`, `cfi`; `null` on a page that is not the book's.
+- `goTo(target)` — leafs through to a place. Answers `false` when there is none such.
+- `setStyles(css)` — other styles of the reader's own; the reader stays at the same words.
+- `complete` — resolves when the whole book has been laid out.
+- `dispose()` — takes the book's pages out and lets go of the book.
+- `book` — the book as foliate-js has it, with its `metadata`.
