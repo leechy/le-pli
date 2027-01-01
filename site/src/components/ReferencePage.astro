@@ -1,0 +1,59 @@
+---
+// The reference: one long page, with the list of its sections beside it. Shared by every language.
+import { getEntry, render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { defaultLocale, t, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+// (English where the language has none yet.)
+const entry = (await getEntry('reference', locale)) ?? (await getEntry('reference', defaultLocale))!;
+const { Content, headings } = await render(entry);
+const sections = headings.filter((h) => h.depth === 2);
+---
+<Base locale={locale} title={`${entry.data.title} — le-pli`}>
+  <div class="wrap reference">
+    <nav class="sections" aria-label={t(locale, 'ref.nav')} data-reference-nav>
+      <p class="eyebrow">{t(locale, 'ref.nav')}</p>
+      <ul>
+        {sections.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}
+      </ul>
+    </nav>
+    <article data-reference>
+      <header>
+        <h1>{entry.data.title}</h1>
+        <p class="lead">{entry.data.lead}</p>
+      </header>
+      <div class="prose"><Content /></div>
+    </article>
+  </div>
+</Base>
+
+<style>
+  .reference {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 720px);
+    gap: 72px;
+    align-items: start;
+    padding-block: 56px 24px;
+  }
+  .sections { position: sticky; inset-block-start: 24px; font-size: 15px; }
+  .sections .eyebrow { font-size: 12px; margin-block-end: 6px; }
+  .sections ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .sections a { display: flex; align-items: center; min-block-size: 36px; color: var(--fg); text-decoration: none; overflow-wrap: anywhere; }
+  .sections a:hover { color: var(--accent); }
+  article { min-inline-size: 0; }
+  header { display: flex; flex-direction: column; gap: 20px; margin-block-end: 40px; }
+  h1 { font-size: clamp(44px, 6vw, 72px); }
+  .lead { font-size: 19px; line-height: 1.55; color: var(--muted); }
+  /* A section reached by its link does not hide under the top of the window. */
+  .prose :global(h2) { scroll-margin-block-start: 24px; }
+
+  @media (max-width: 900px) {
+    .reference { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block-start: 24px; }
+    .sections { position: static; border-block-end: 1px solid var(--line); padding-block-end: 16px; }
+    .sections ul { flex-direction: row; flex-wrap: wrap; column-gap: 20px; }
+  }
+</style>

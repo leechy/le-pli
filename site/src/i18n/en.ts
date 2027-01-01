@@ -111,6 +111,7 @@ export const en = {
   'lab.use': 'In your book',
   'lab.own': 'A paper of your own. The link in the address bar keeps it.',
   'lab.unavailable': 'The lab needs WebGL 2 to draw the book, and this browser does not offer it.',
+  'ref.nav': 'On this page',
 };
 
 export type Key = keyof typeof en;
