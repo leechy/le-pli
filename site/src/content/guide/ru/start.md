@@ -48,7 +48,7 @@ define();
 
 ```html
 <!doctype html>
-<script type="module" src="https://cdn.jsdelivr.net/npm/le-pli@0.2.0/dist/define.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/le-pli@0.3.0/dist/define.js"></script>
 
 <le-pli>
   <le-pli-page>A page is any markup</le-pli-page>
@@ -62,7 +62,7 @@ define();
 
 ```html
 <script type="module">
-  import { createAutoplay } from 'https://cdn.jsdelivr.net/npm/le-pli@0.2.0/dist/autoplay.js';
+  import { createAutoplay } from 'https://cdn.jsdelivr.net/npm/le-pli@0.3.0/dist/autoplay.js';
 
   createAutoplay(document.querySelector('le-pli'));
 </script>
