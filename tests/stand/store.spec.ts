@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const STAND = 'http://127.0.0.1:5189';
+const STAND = process.env.LE_PLI_STAND ?? 'http://127.0.0.1:5189';
 const DATA = path.resolve('stand/data');
 const created: string[] = [];
 const file = (set: string, id: string) => path.join(DATA, set, `${id}.json`);

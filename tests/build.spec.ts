@@ -8,11 +8,12 @@ const ROOT = resolve(import.meta.dirname, '..'), DIST = resolve(ROOT, 'packages/
 test.describe.configure({ mode: 'serial', timeout: 180000 });
 test.beforeAll(() => { execSync('npm run build', { cwd: ROOT, stdio: 'pipe' }); });
 
-const WAYS_IN = ['index', 'define', 'autoplay', 'boot', 'core', 'react'];
+const WAYS_IN = ['index', 'define', 'autoplay', 'boot', 'core', 'react', 'vue'];
 test('the package builds an ES module with type declarations for each way in', () => {
   for (const name of WAYS_IN) for (const f of [`${DIST}/${name}.js`, `${DIST}/${name}.d.ts`]) expect(existsSync(f), f).toBe(true);
-  const { exports } = JSON.parse(readFileSync(resolve(ROOT, 'packages/le-pli/package.json'), 'utf8')) as { exports: Record<string, { import: string; types: string }> };
-  for (const way of Object.values(exports)) for (const f of [way.import, way.types]) expect(existsSync(resolve(ROOT, 'packages/le-pli', f)), f).toBe(true);
+  // Every file the package names for a way in is there, whatever the condition it is named under.
+  const { exports } = JSON.parse(readFileSync(resolve(ROOT, 'packages/le-pli/package.json'), 'utf8')) as { exports: Record<string, Record<string, string>> };
+  for (const [way, files] of Object.entries(exports)) { expect(files.types, way).toBeTruthy(); for (const f of Object.values(files)) expect(existsSync(resolve(ROOT, 'packages/le-pli', f)), f).toBe(true); }
 });
 
 test('the start before the library does not carry the library', () => {
@@ -40,6 +41,25 @@ test('the book for React does not carry React, begins with use client, and impor
   expect(peerDependencies.react).toBeTruthy(); expect(peerDependenciesMeta.react.optional).toBe(true);
   const react = await import(pathToFileURL(`${DIST}/react.js`).href);
   expect(typeof react.LePli).toBe('object'); expect(typeof react.LePliPage).toBe('object');
+});
+
+test('the book for Vue does not carry Vue and renders on a server', async () => {
+  const code = readFileSync(`${DIST}/vue.js`, 'utf8');
+  expect(code).toMatch(/from\s*["']vue["']/); expect(code.length).toBeLessThan(12000); expect(code).not.toContain('use client');
+  const [{ LePli, LePliPage }, { createSSRApp, h }, { renderToString }] = await Promise.all([import(pathToFileURL(`${DIST}/vue.js`).href), import('vue'), import('vue/server-renderer')]);
+  const html = await renderToString(createSSRApp({ render: () => h(LePli, { coverTitle: 'T' }, () => [h(LePliPage, null, () => 'one')]) }));
+  expect(html).toMatch(/<le-pli[^>]*cover-title="T"/); expect(html).toContain('<le-pli-page>one</le-pli-page>'); expect(html).toContain('le-pli:not(:defined)');
+});
+
+test('the books for Svelte and Solid go in as they were written, for whoever uses them to compile', () => {
+  const { exports, peerDependencies, peerDependenciesMeta } = JSON.parse(readFileSync(resolve(ROOT, 'packages/le-pli/package.json'), 'utf8'));
+  for (const f of [exports['./svelte'].svelte, exports['./svelte'].types, exports['./solid'].solid, exports['./solid'].types, './dist/svelte/LePli.svelte', './dist/svelte/LePliPage.svelte']) expect(existsSync(resolve(ROOT, 'packages/le-pli', f)), f).toBe(true);
+  const svelte = readFileSync(`${DIST}/svelte/LePli.svelte`, 'utf8'), solid = readFileSync(`${DIST}/solid.jsx`, 'utf8');
+  // Svelte's tools look for closing tags in a component's text: none may stand in a string there (see the file).
+  expect(svelte.match(/<\/style>/g)).toBeNull(); expect(svelte.match(/<\/script>/g)?.length).toBe(1);
+  expect(solid).toContain('<le-pli'); // (JSX, not compiled)
+  // Every framework is for whoever has it: none is installed with the package.
+  for (const name of ['react', 'vue', 'svelte', 'solid-js', '@solidjs/web']) { expect(peerDependencies[name], name).toBeTruthy(); expect(peerDependenciesMeta[name].optional, name).toBe(true); }
 });
 
 test('the built stand registers the elements (define is not shaken out)', () => {

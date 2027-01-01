@@ -48,6 +48,60 @@ export function Book() {
 `onTurnEnd` are told what the element's events tell, and `ref` is the element with its methods. The pages are your own
 React children. Rendered on a server, the book stands in its place before any script has loaded. React 18 and later.
 
+## Vue, Svelte, Solid
+
+The same book, in each framework's own manner. The framework is not installed with `le-pli`: you have it already.
+
+```vue
+<script setup>
+import { ref } from 'vue';
+import { LePli, LePliPage } from 'le-pli/vue';
+const page = ref(0);
+</script>
+
+<template>
+  <LePli v-model:page="page" cover-title="My book" @page-change="e => console.log(e.reason)">
+    <LePliPage>Anything you like</LePliPage>
+    <LePliPage>…and another page</LePliPage>
+  </LePli>
+</template>
+```
+
+```svelte
+<script>
+  import { LePli, LePliPage } from 'le-pli/svelte';
+  let page = $state(0), book = $state();
+</script>
+
+<LePli bind:page bind:element={book} coverTitle="My book" onpagechange={e => console.log(e.reason)}>
+  <LePliPage>Anything you like</LePliPage>
+  <LePliPage>…and another page</LePliPage>
+</LePli>
+<button onclick={() => book.next()}>next</button>
+```
+
+```jsx
+import { createSignal } from 'solid-js';
+import { LePli, LePliPage } from 'le-pli/solid';
+
+function Book() {
+  const [page, setPage] = createSignal(0);
+  return (
+    <LePli page={page()} onPageChange={e => setPage(e.page)} coverTitle="My book">
+      <LePliPage>Anything you like</LePliPage>
+      <LePliPage>…and another page</LePliPage>
+    </LePli>
+  );
+}
+```
+
+Vue 3.3 and later; Svelte 5.29 and later; Solid 2. Svelte's and Solid's components come as source, for your own build
+to compile (`@sveltejs/vite-plugin-svelte`, `@solidjs/vite-plugin`, SvelteKit and SolidStart do). In Vue the element
+itself is `bookRef.value.element`, with `next()`, `prev()` and `goToPage()` on the component as well.
+
+Angular takes the web component as it is: add `CUSTOM_ELEMENTS_SCHEMA` to the component that uses `<le-pli>`, and
+`import 'le-pli/define'`.
+
 ## What a book can be told
 
 | Attribute | |

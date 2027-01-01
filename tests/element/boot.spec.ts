@@ -3,7 +3,7 @@ import { PNG } from 'pngjs';
 
 // Before the library has loaded the book is laid out by a few rules and a small script (boot.ts); then the element takes
 // over. Nothing may move at that moment, and what was seen stays as it was.
-const STAND = 'http://127.0.0.1:5189';
+const STAND = process.env.LE_PLI_STAND ?? 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 1300, height: 900 } });
 type Bench = { boxes(): Record<string, number[]>; go(): Promise<void> };
 async function open(page: Page, query: string) {

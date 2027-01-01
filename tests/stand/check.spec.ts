@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const STAND = 'http://127.0.0.1:5189';
+const STAND = process.env.LE_PLI_STAND ?? 'http://127.0.0.1:5189';
 
 test('check page captures a page and reports the result', async ({ page }) => {
   await page.goto(`${STAND}/check.html`);

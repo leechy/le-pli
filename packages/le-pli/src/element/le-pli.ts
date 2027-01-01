@@ -73,6 +73,8 @@ function strength(value: number | string | null): number | null {
   return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : null;
 }
 
+// A property set to null or undefined is its default again, as an attribute taken away is: a framework that sets properties
+// (React 19 does, for those an element has) says so that a value is no longer given.
 export class LePliElement extends Base {
   static observedAttributes = ['page', 'display', 'paper', 'interaction', 'tap-to-turn', 'scroll-through', 'opening', 'show-through', 'gutter', 'cover-title', 'cover-author', 'cover-color', 'cover-back', 'endpaper', 'cover-inset', 'cover-thickness', 'closed-position', 'page-numbers', 'perspective', 'aspect', 'room'];
 
@@ -136,6 +138,7 @@ export class LePliElement extends Base {
   /** The current page, 0-based. In a spread, the spread containing it is shown. Setting it jumps there. */
   get page(): number { return this.#wantPage ?? this.#book.page; }
   set page(value: number) {
+    if (value === null || value === undefined) return; // (no page said: the book stays where it is)
     const v = Number(value);
     if (!Number.isFinite(v)) return;
     // Before the pages are known (set before the upgrade, or in the HTML) the page would be clamped to nothing: keep it.
@@ -143,15 +146,16 @@ export class LePliElement extends Base {
   }
   /** 'spread' (default) or 'single'. */
   get display(): Display { return this.#book.display; }
-  set display(value: Display) { if (DISPLAYS.includes(value)) { this.#book.setDisplay(value); this.#number(); this.#layout(); } }
+  set display(value: Display) { value ??= 'spread'; if (DISPLAYS.includes(value)) { this.#book.setDisplay(value); this.#number(); this.#layout(); } }
   /** The paper of pages that name none: newspaper, book (default), magazine, card or hard. */
   get paper(): string { return this.#book.paper; }
-  set paper(value: string) { if (value) { this.#book.setPaper(String(value)); this.#shade(); } }
+  set paper(value: string) { value ??= 'book'; if (value) { this.#book.setPaper(String(value)); this.#shade(); } }
   /** What a touch does: 'turn' (default, any touch can turn), 'read' (a finger along the text does not turn),
    *  'select' (touches on text select it; turning from blank space and from beside the pages).
    *  With `tapToTurn`, a tap on blank space turns the page, in every mode. */
   get interaction(): Interaction { return this.#interaction; }
   set interaction(value: Interaction) {
+    value ??= 'turn';
     if (!INTERACTIONS.includes(value) || value === this.#interaction) return;
     const leaving = this.#interaction;
     // What the finger was doing ends with the mode: a turn goes back, a finger is let go.
@@ -173,11 +177,11 @@ export class LePliElement extends Base {
   /** Single page: the angle the half of the book that is not shown stands at to the page, degrees, 90 to 180 (flat); default 100.
    *  Raised, the page turned last stays standing on it. */
   get opening(): number { return this.#book.opening; }
-  set opening(value: number) { this.#book.setOpening(Number(value)); if (!this.#book.turning) this.#view?.draw(); }
+  set opening(value: number) { this.#book.setOpening(Number(value ?? OPENING)); if (!this.#book.turning) this.#view?.draw(); }
   /** How much of what is printed on a page shows through its blank back (single page), 0 (opaque) to 1. */
   get showThrough(): number { return this.#showThrough; }
   set showThrough(value: number) {
-    const v = Number(value); if (!Number.isFinite(v)) return;
+    const v = Number(value ?? SHOW_THROUGH); if (!Number.isFinite(v)) return;
     this.#showThrough = Math.max(0, Math.min(1, v));
     if (this.#view) { this.#view.showThrough = this.#showThrough; if (!this.#book.turning) this.#view.draw(); }
   }
@@ -227,7 +231,7 @@ export class LePliElement extends Base {
    */
   get pageNumbers(): boolean | number { return this.#numbers ?? false; }
   set pageNumbers(value: boolean | number) {
-    const from = value === true ? 1 : value === false || value === null ? null : Math.round(Number(value));
+    const from = value === true ? 1 : value === false || value === null || value === undefined ? null : Math.round(Number(value));
     this.#numbers = from === null || Number.isFinite(from) ? from : 1; this.#number();
   }
   /** Unstable, for tests and the stand: 'foreign-object' forces the fallback capture (read when first connected). */
@@ -236,14 +240,14 @@ export class LePliElement extends Base {
   /** 0 (flat) … 1. Default 0.4. */
   get perspective(): number { return this.#perspective; }
   set perspective(value: number) {
-    const v = Number(value);
+    const v = Number(value ?? 0.4);
     if (!Number.isFinite(v)) return;
     this.#perspective = Math.max(0, Math.min(1, v));
     if (this.#view) { this.#view.perspective = this.#perspective; if (!this.#book.turning) this.#view.draw(); }
   }
   /** Width / height of one page: a number or '3/4'. Default 0.75. */
   get aspect(): number { return this.#aspect; }
-  set aspect(value: number | string) { const v = ratio(value); if (v !== null) { this.#aspect = v; this.#layout(); } }
+  set aspect(value: number | string) { const v = ratio(value ?? 0.75); if (v !== null) { this.#aspect = v; this.#layout(); } }
   /** Space kept around the pages for the lifted sheet: px, or up to four values like CSS padding. Unset: --le-pli-room, else 0. */
   get room(): string | number | null { return this.#room; }
   set room(value: string | number | null) { this.#room = value; this.#layout(); }
@@ -294,7 +298,13 @@ export class LePliElement extends Base {
       if (name in COVER) this.#setCover(COVER[name], null);
       if (name === 'scroll-through') this.scrollThrough = false;
       if (name === 'tap-to-turn') this.tapToTurn = false; // a boolean attribute: gone is off
-      return; // other settings keep their value: removing an attribute does not reset what a property set
+      // An attribute taken away is the default again: a framework that no longer says `display` means a spread.
+      if (name === 'display') this.display = 'spread';
+      if (name === 'paper') this.paper = 'book';
+      if (name === 'interaction') this.interaction = 'turn';
+      if (name === 'perspective') this.perspective = 0.4;
+      if (name === 'aspect') this.aspect = 0.75;
+      return; // (not `page`: the book stays open where it is)
     }
     switch (name) {
       case 'page': this.page = Number(value); break;

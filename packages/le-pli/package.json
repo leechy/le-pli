@@ -14,7 +14,10 @@
     "react",
     "webgl",
     "epub",
-    "reader"
+    "reader",
+    "vue",
+    "svelte",
+    "solid"
   ],
   "homepage": "https://le-pli.dev",
   "repository": {
@@ -30,7 +33,13 @@
     "./src/define.ts",
     "./dist/define.js",
     "./src/react.ts",
-    "./dist/react.js"
+    "./dist/react.js",
+    "./src/vue.ts",
+    "./dist/vue.js",
+    "./src/svelte/*",
+    "./dist/svelte/*",
+    "./src/solid.jsx",
+    "./dist/solid.jsx"
   ],
   "exports": {
     ".": {
@@ -56,6 +65,19 @@
     "./react": {
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.js"
+    },
+    "./svelte": {
+      "types": "./dist/svelte/index.d.ts",
+      "svelte": "./dist/svelte/index.js",
+      "default": "./dist/svelte/index.js"
+    },
+    "./solid": {
+      "types": "./dist/solid.d.ts",
+      "solid": "./dist/solid.jsx"
     }
   },
   "license": "MIT",
@@ -63,15 +85,31 @@
     "dist"
   ],
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.build.json",
+    "build": "vite build && tsc -p tsconfig.build.json && node scripts/copy-sources.mjs",
     "boot": "node --experimental-strip-types scripts/make-boot.mjs",
     "prepack": "npm run build"
   },
   "peerDependencies": {
-    "react": ">=18"
+    "react": ">=18",
+    "vue": ">=3.3",
+    "svelte": ">=5.29",
+    "solid-js": ">=2",
+    "@solidjs/web": ">=2"
   },
   "peerDependenciesMeta": {
     "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    },
+    "@solidjs/web": {
       "optional": true
     }
   },

@@ -35,6 +35,15 @@
       ],
       "le-pli-foliate": [
         "./packages/le-pli-foliate/src/index.ts"
+      ],
+      "le-pli/vue": [
+        "./packages/le-pli/src/vue.ts"
+      ],
+      "le-pli/svelte": [
+        "./packages/le-pli/src/svelte/index.d.ts"
+      ],
+      "le-pli/solid": [
+        "./packages/le-pli/src/solid.d.ts"
       ]
     }
   },

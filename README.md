@@ -7,7 +7,7 @@ Pages are ordinary HTML. le-pli does not lay out text on a canvas: while a page 
 **Status: the first releases are on npm**: [le-pli](https://www.npmjs.com/package/le-pli) (`npm i le-pli`) and, for EPUB and other e-books, [le-pli-foliate](https://www.npmjs.com/package/le-pli-foliate). The book is one package (in `packages/le-pli`), with a way in for each use:
 
 - `le-pli/define` — the book as a web component: `<le-pli>` with `<le-pli-page>` children.
-- `le-pli/react` — `<LePli>` and `<LePliPage>` for React.
+- `le-pli/react`, `le-pli/vue`, `le-pli/svelte`, `le-pli/solid` — `<LePli>` and `<LePliPage>` for React, Vue, Svelte and Solid.
 - `le-pli/autoplay` — turning by itself; `le-pli/boot` — the book in its place before the scripts have loaded; `le-pli/core` — what it is made of.
 
 The design is in `docs/superpowers/specs/`. The rest of this file describes the capture module of the core.

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 
-const STAND = 'http://127.0.0.1:5189';
+const STAND = process.env.LE_PLI_STAND ?? 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 1200, height: 800 } });
 type El = HTMLElement & { page: number; display: string; turning: boolean; pageCount: number };
 
@@ -116,7 +116,7 @@ test('the mode switch sets interaction', async ({ page }) => {
   await open(page);
   await page.locator('[data-ui=interaction]').selectOption('select');
   expect(await page.evaluate(() => (document.querySelector('le-pli') as HTMLElement & { interaction: string }).interaction)).toBe('select');
-  await page.goto('http://127.0.0.1:5189/book.html?interaction=read');
+  await page.goto(`${STAND}/book.html?interaction=read`);
   await page.waitForFunction(() => document.title === 'ready', null, { timeout: 20000 });
   expect(await page.evaluate(() => (document.querySelector('le-pli') as HTMLElement & { interaction: string }).interaction)).toBe('read');
   await expect(page.locator('[data-ui=interaction]')).toHaveValue('read');
@@ -124,7 +124,7 @@ test('the mode switch sets interaction', async ({ page }) => {
 
 test('one page: a finger put down changes nothing by the spine', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 700 });
-  await page.goto('http://127.0.0.1:5189/book.html?display=single');
+  await page.goto(`${STAND}/book.html?display=single`);
   await page.addStyleTag({ content: '#bar { display: none !important } le-pli { height: 100vh !important }' });
   await page.waitForTimeout(1000);
   await page.evaluate(() => { (document.querySelector('le-pli') as unknown as { page: number }).page = 4; });

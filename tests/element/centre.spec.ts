@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-const STAND = 'http://127.0.0.1:5189';
+const STAND = process.env.LE_PLI_STAND ?? 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 1000, height: 640 } });
 type El = HTMLElement & { page: number; turning: boolean; pageCount: number; closedPosition: string; display: string };
 

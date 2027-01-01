@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 
-const STAND = 'http://127.0.0.1:5189';
+const STAND = process.env.LE_PLI_STAND ?? 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 900, height: 700 } });
 // <le-pli> is 800 wide: two pages of 400×533, the spine at x = 400. The author's six pages are solid colours.
 async function open(page: Page, query: Record<string, string> = {}) {

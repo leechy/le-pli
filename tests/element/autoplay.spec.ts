@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { Autoplay, AutoplayOptions } from '../../packages/le-pli/src/autoplay';
 
-const STAND = 'http://127.0.0.1:5189';
+const STAND = process.env.LE_PLI_STAND ?? 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 900, height: 700 } });
 type Win = { elTest: { el: HTMLElement & { page: number; turning: boolean }; log: string[]; createAutoplay(b: unknown, o?: AutoplayOptions): Autoplay }; auto: Autoplay; runs: boolean[] };
 

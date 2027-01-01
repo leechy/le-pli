@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-const STAND = 'http://127.0.0.1:5189';
+const STAND = process.env.LE_PLI_STAND ?? 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 900, height: 700 } });
 interface ViewTest { book: { page: number; turning: boolean }; view: { dispose(): void }; pixel(x: number, y: number): string; spine: { x: number; y: number }; page: { width: number; height: number } }
 declare global { interface Window { viewTest: ViewTest } }

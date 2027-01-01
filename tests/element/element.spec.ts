@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 
-const STAND = 'http://127.0.0.1:5189';
+const STAND = process.env.LE_PLI_STAND ?? 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 900, height: 700 } });
 // <le-pli> is 800×534 at the top-left corner: a spread of two 400×533 pages, the spine at x = 400.
 const SPINE = { x: 400, y: 0 }, PAGE = { width: 400, height: 533 };

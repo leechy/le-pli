@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 // Real touches (through the browser's own input): only they scroll, and only Chromium can be given them.
-const STAND = 'http://127.0.0.1:5189';
+const STAND = process.env.LE_PLI_STAND ?? 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 420, height: 700 }, hasTouch: true, isMobile: true });
 test.skip(({ browserName }) => browserName !== 'chromium', 'real touches need the DevTools protocol');
 

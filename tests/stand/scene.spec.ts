@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { diffRatio, foLimit, fromDataUrl } from '../helpers/diff';
 
-const STAND = 'http://127.0.0.1:5189';
+const STAND = process.env.LE_PLI_STAND ?? 'http://127.0.0.1:5189';
 test.use({ viewport: { width: 1000, height: 1900 } });
 
 interface Rect { x: number; y: number; width: number; height: number }

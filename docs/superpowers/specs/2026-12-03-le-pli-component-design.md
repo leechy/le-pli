@@ -167,6 +167,9 @@ Attributes and properties:
 
 - `page` — the current page, 0-based. In a spread, the spread that contains it is shown. Setting it jumps there at
   once. Default 0.
+An attribute taken away is its default again (since 0.3: before, `display`, `paper`, `interaction`, `perspective` and
+`aspect` kept what they had), but for `page`: the book stays open where it is.
+
 - `display` — `single` | `spread`. Default `spread`.
 - `paper` — default paper for pages that do not name one: a rod preset name (`newspaper`, `book`, `magazine`,
   `card`) or `hard`. Default `book`.
@@ -231,7 +234,23 @@ format does not live in such a package. Angular needs no wrapper: it takes custo
     registers the elements when it is loaded (in the browser only). The file begins with `'use client'`.
   - The book may be at work before React has taken the server's markup over (it marks pages with `drawable`), and the
     start script marks the book: the wrapper tells React not to mind either (`suppressHydrationWarning`).
-- Then `le-pli/vue` and `le-pli/svelte`: wrappers of the same kind.
+- `le-pli/vue`, `le-pli/svelte`, `le-pli/solid` (2027-01-01): wrappers of the same kind, each in its framework's manner.
+  - **Vue** (3.3 and later): `defineComponent` with a render function, built like the React one. Props as attributes
+    (`^name`, which Vue's server renderer writes too); `@page-change`, `@turn-start`, `@turn-end`, `v-model:page`; the
+    component exposes `element`, `next()`, `prev()`, `goToPage()`. It has three roots, so what is not a prop goes to the
+    book by hand (`inheritAttrs: false`).
+  - **Svelte** (5.29 and later, for attachments): `.svelte` files shipped as source under the `svelte` condition.
+    `bind:page`, `bind:element`, `onpagechange`…; attributes are set by an attachment (Svelte would set those the
+    element has a property for as properties). Its Vite plugin, with hot reloading, looks for `</style>` in a
+    component's text and writes a rule before it: the closing tags of the start markup are written in two pieces.
+  - **Solid** (2.0): JSX shipped as source under the `solid` condition, as Solid's libraries are: its compiler makes
+    other code for a server than for the browser. On an element with a hyphen Solid sets plain attributes, and takes
+    them away for null: nothing to work around. `onPageChange`…, `ref` is the element.
+  - All four pass one set of tests (`tests/frameworks/suite.ts`): the same small application made in the browser, and
+    rendered on a server and taken over, in Chromium and WebKit. What those tests found went into the element itself:
+    an attribute taken away, or a property set to nothing, is the default again.
+  - In each, the start markup beside the book is there on a server and until the component is mounted, so that both
+    sides agree while the server's markup is taken over.
 - `le-pli-foliate` — books set by foliate-js (its own design note): a package of its own, for what it brings with it.
 
 Each package is ES modules with type declarations. Before the first publish: a licence file, a README for npm, and an
