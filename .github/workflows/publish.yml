@@ -1,0 +1,50 @@
+# Publishes a package to npm when its tag is pushed: le-pli@1.2.3 or le-pli-foliate@1.2.3.
+# No token is kept anywhere: npm trusts this workflow of this repository (a "trusted publisher", set for each package on
+# npmjs.com: user leechy, repository le-pli, workflow publish.yml, with `npm publish` allowed).
+# The tests are run before the tag is made, on the computer it is made on: here the types are checked and the packages built.
+name: Publish to npm
+
+on:
+  push:
+    tags:
+      - 'le-pli@*'
+      - 'le-pli-foliate@*'
+
+permissions:
+  id-token: write   # what npm asks for, to know who is publishing
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - name: Which package, and is the tag its version
+        id: which
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          name="${TAG%@*}"; version="${TAG##*@}"
+          case "$name" in
+            le-pli|le-pli-foliate) ;;
+            *) echo "::error::no package for the tag $TAG"; exit 1 ;;
+          esac
+          actual="$(node -p "require('./packages/$name/package.json').version")"
+          if [ "$actual" != "$version" ]; then
+            echo "::error::the tag says $version, packages/$name/package.json says $actual"; exit 1
+          fi
+          echo "dir=packages/$name" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+      - name: Publish
+        working-directory: ${{ steps.which.outputs.dir }}
+        run: npm publish --access public
