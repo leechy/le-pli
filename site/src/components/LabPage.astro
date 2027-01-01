@@ -1,9 +1,10 @@
 ---
-// The paper lab: one book, five papers, a few of a paper's values to change, and over the book the same book seen
+// The paper lab: one book in a hard cover, four papers for its pages, a few of a paper's values to change, and over the book the same book seen
 // from its bottom edge, at the same size: the turning sheet stands exactly over the page it is lifted from.
+// (A closed book stays beside its spine here, not in the middle: the spine must not leave its place under the drawing.)
 // Built on <le-pli> alone: its `paper`, its `values` and its `section`.
 import Base from '../layouts/Base.astro';
-import { PAPERS, createBoardModel, createRodModel } from 'le-pli/core';
+import { PAPERS, createRodModel } from 'le-pli/core';
 import { t, type Locale } from '../i18n';
 import type { Key } from '../i18n/en';
 
@@ -12,10 +13,10 @@ interface Props {
 }
 const { locale } = Astro.props;
 const START = 'book';
-// The values a visitor can feel, by the kind of sheet: paper bends, a board only turns. Their ranges are the models' own.
+// The values a visitor can feel, by the kind of sheet. (One kind today: the pages' paper. The cover is a board and
+// turns as the library has it.) Their ranges are the model's own.
 const KINDS = {
   paper: { model: createRodModel(), keys: ['thickness', 'weight', 'air'] },
-  board: { model: createBoardModel(), keys: ['fall', 'air', 'bounce'] },
 };
 const sliders = Object.fromEntries(Object.entries(KINDS).map(([kind, { model, keys }]) => [kind, keys.map((key) => {
   const s = model.params.find((p) => p.key === key)!;
@@ -24,7 +25,6 @@ const sliders = Object.fromEntries(Object.entries(KINDS).map(([kind, { model, ke
 const pick = (values: Record<string, number>, keys: string[]) => Object.fromEntries(keys.map((k) => [k, values[k]]));
 const papers: Record<string, { kind: keyof typeof KINDS; values: Record<string, number> }> = {
   ...Object.fromEntries((['newspaper', 'book', 'magazine', 'card'] as const).map((n) => [n, { kind: 'paper', values: pick(PAPERS[n], KINDS.paper.keys) }])),
-  hard: { kind: 'board', values: Object.fromEntries(sliders.board.map((s) => [s.key, s.value])) },
 };
 const names = Object.keys(papers);
 const pages = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -37,7 +37,7 @@ const pages = [1, 2, 3, 4, 5, 6, 7, 8];
         <figcaption>{t(locale, 'lab.side')}</figcaption>
       </figure>
       <div class="desk">
-        <le-pli display="spread" paper={START} page="1" scroll-through>
+        <le-pli display="spread" paper={START} page="3" cover-title="le-pli" cover-color="#A8401F" closed-position="side" scroll-through>
           {pages.map((n) => (
             <le-pli-page class="lab-page">
               <span class="numeral">{n}</span>

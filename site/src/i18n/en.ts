@@ -98,7 +98,7 @@ export const en = {
   'guide.next': 'Next',
   'guide.frameworks': 'Frameworks',
   'guide.afterLast': 'See the examples',
-  'lab.page.lead': 'The same page on five papers. Pick one, turn a page, and watch from the side how the sheet bends, slips off the finger and lands.',
+  'lab.page.lead': 'The same page on four papers, in a hard cover. Pick a paper, turn a page, and watch from the side how the sheet bends, slips off the finger and lands.',
   'lab.papers': 'Paper',
   'lab.paper.magazine': 'Magazine',
   'lab.value.thickness': 'Stiffness',
@@ -112,8 +112,6 @@ export const en = {
   'lab.own': 'A paper of your own. The link in the address bar keeps it.',
   'lab.unavailable': 'The lab needs WebGL 2 to draw the book, and this browser does not offer it.',
   'ref.nav': 'On this page',
-  'lab.value.fall': 'Weight',
-  'lab.value.bounce': 'Bounce',
 };
 
 export type Key = keyof typeof en;

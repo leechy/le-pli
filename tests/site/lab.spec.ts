@@ -6,7 +6,8 @@ const book = (page: Page) => page.locator('[data-lab] le-pli');
 const paper = (page: Page, name: string) => page.locator(`[data-lab-paper="${name}"]`);
 // (each kind of paper has sliders of its own: the ones shown)
 const slider = (page: Page, key: string) => page.locator(`[data-lab-value="${key}"]:visible`);
-const live = (page: Page) => expect.poll(() => book(page).evaluate((el: any) => el.pageCount ?? 0)).toBe(8);
+// (eight pages, and a cover with its endpaper at either end)
+const live = (page: Page) => expect.poll(() => book(page).evaluate((el: any) => el.pageCount ?? 0)).toBe(12);
 const pressed = (page: Page) => page.locator('[data-lab-paper][aria-pressed="true"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-lab-paper')));
 const noWebGL2 = (page: Page) => page.addInitScript(() => {
   const real = HTMLCanvasElement.prototype.getContext;
@@ -15,12 +16,12 @@ const noWebGL2 = (page: Page) => page.addInitScript(() => {
   } as any;
 });
 
-test('the lab is a live book on book paper, with five papers to choose from', async ({ page }) => {
+test('the lab is a live book on book paper, with four papers to choose from', async ({ page }) => {
   await open(page);
   await expect(page.locator('h1')).toHaveCount(1);
   await live(page);
   const names = await page.locator('[data-lab-paper]').evaluateAll((els) => els.map((e) => e.getAttribute('data-lab-paper')));
-  expect(names).toEqual(['newspaper', 'book', 'magazine', 'card', 'hard']);
+  expect(names).toEqual(['newspaper', 'book', 'magazine', 'card']);
   expect(await pressed(page)).toEqual(['book']);
   expect(await book(page).evaluate((el: any) => el.paper)).toBe('book');
   await expect(page.locator('header a[data-nav][aria-current="page"]')).toHaveText('Paper lab');
@@ -76,9 +77,10 @@ test('the button turns a page, and the side view shows the sheet in the air', as
   await live(page);
   const side = page.locator('[data-lab-side]');
   await expect(side).toHaveAttribute('data-sheet', 'flat');
+  const from = await book(page).evaluate((el: any) => el.page);
   await page.locator('[data-lab-turn="slow"]').click();
   await expect(side).toHaveAttribute('data-sheet', 'turning');
-  await expect.poll(() => book(page).evaluate((el: any) => el.page), { timeout: 20000 }).toBeGreaterThan(0);
+  await expect.poll(() => book(page).evaluate((el: any) => el.page), { timeout: 20000 }).toBeGreaterThan(from);
   await expect(side).toHaveAttribute('data-sheet', 'flat', { timeout: 20000 });
 });
 
@@ -119,32 +121,32 @@ test('where the book cannot be drawn, the lab says so and offers nothing that wo
 test('the home page leads to the lab and names its papers', async ({ page }) => {
   await page.goto(SITE + '/');
   const teaser = page.locator('[data-lab-teaser]');
-  for (const name of ['Newspaper', 'Book', 'Magazine', 'Card', 'Hard cover']) await expect(teaser).toContainText(name);
+  for (const name of ['Newspaper', 'Book', 'Magazine', 'Card']) await expect(teaser).toContainText(name);
   await expect(teaser.locator('a')).toHaveAttribute('href', '/lab/');
 });
 
-test('a hard cover is a paper too: it has values of its own, and the side view shows the board turning', async ({ page }) => {
+test('the book has a hard cover outside and soft pages inside', async ({ page }) => {
   await open(page);
   await live(page);
-  await paper(page, 'hard').click();
-  expect(await book(page).evaluate((el: any) => el.paper)).toBe('hard');
-  expect(new URL(page.url()).hash).toBe('#paper=hard');
-  const shown = await page.locator('[data-lab-value]:visible').evaluateAll((els) => els.map((e) => e.getAttribute('data-lab-value')));
-  expect(shown).toEqual(['fall', 'air', 'bounce']);
+  const kinds = await book(page).evaluate((el) => [...el.children].map((p) => (p.hasAttribute('cover') ? 'cover' : p.hasAttribute('pasted') ? 'pasted' : 'page')));
+  expect(kinds.slice(0, 2)).toEqual(['cover', 'pasted']);
+  expect(kinds.slice(-2)).toEqual(['pasted', 'cover']);
+  expect(kinds.filter((k) => k === 'page')).toHaveLength(8);
+  // It opens inside, on the paper: the cover is there to be turned to.
+  expect(await book(page).evaluate((el: any) => el.page)).toBeGreaterThan(1);
+});
+
+test('turning the cover shows a board in the side view: one straight line from the spine', async ({ page }) => {
+  await open(page);
+  await live(page);
+  await book(page).evaluate((el: any) => { el.page = 0; });
+  // (closed, the book stays beside its spine: the spine is under the middle of the drawing at every page)
+  expect(await book(page).evaluate((el: any) => el.closedPosition)).toBe('side');
   await page.locator('[data-lab-turn="slow"]').click();
   await expect(page.locator('[data-lab-side]')).toHaveAttribute('data-sheet', 'turning');
-  // A board does not bend: seen from the side it is one straight line from the spine.
   const points = await book(page).evaluate((el: any) => el.section && [...el.section.section.points]);
   expect(points).toHaveLength(4);
   expect(points.slice(0, 2)).toEqual([0, 0]);
-});
-
-test('a board paper changed and shared opens as it was left', async ({ page }) => {
-  await open(page, '#paper=hard&bounce=0.5');
-  await live(page);
-  expect(await book(page).evaluate((el: any) => el.paper)).toBe('hard');
-  await expect(slider(page, 'bounce')).toHaveValue('0.5');
-  expect(await pressed(page)).toEqual([]);
 });
 
 test('the side view stands over the book, as wide as the book and at its scale', async ({ page }) => {
