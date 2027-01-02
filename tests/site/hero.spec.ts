@@ -358,3 +358,15 @@ test('the story keeps narrower margins on a phone, and the wide ones elsewhere',
   await page.setViewportSize({ width: 390, height: 800 });
   expect(await margin()).toBe(2.2);
 });
+
+// A phone or a tablet may draw text larger than the styles say (Android's font size, text inflation). The picture
+// of a page that turns is not drawn so: the text would jump in size when a page is taken.
+for (const path of ['/', '/lab/', '/examples/spread/']) {
+  test(`${path}: the browser is told not to resize the text of a book's pages`, async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'desktop WebKit does not have the property: only the one on phones does');
+    await page.goto(SITE + path);
+    await expect(page.locator('.book-frame:not(.flat) le-pli').first()).toBeAttached({ timeout: 20000 });
+    const adjust = await page.locator('.book-frame le-pli-page').first().evaluate((p) => { const s = getComputedStyle(p) as any; return s.textSizeAdjust ?? s.webkitTextSizeAdjust; });
+    expect(adjust).toBe('100%');
+  });
+}
