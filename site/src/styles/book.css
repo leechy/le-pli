@@ -66,3 +66,11 @@
   .book-frame.flat.flat-spread le-pli { grid-template-columns: 1fr; }
   .book-frame.flat.flat-spread le-pli > le-pli-page:nth-child(3) { display: none; }
 }
+
+/* A phone or a tablet may draw text larger than the styles say (Android's font size, text inflation). The picture
+   le-pli shows of a page while it turns is not drawn so, and the text would jump in size when a page is taken.
+   The pages of a book keep the size they were given. */
+le-pli-page {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
